@@ -16,6 +16,8 @@ export interface AssetCardLayout {
   top: number;
   width: number;
   previewHeight: number;
+  /** Pixel width the image is displayed at; wider than the card when a cover crop enlarges it. */
+  requestWidth?: number;
 }
 
 export interface AssetCardActions {
@@ -100,7 +102,7 @@ function EagleAssetCardView({
           scheduler={scheduler}
           loadService={loadService}
           order={layout ? -layout.top : 0}
-          displayWidth={Math.ceil(layout?.width ?? 0)}
+          displayWidth={Math.ceil(layout?.requestWidth ?? layout?.width ?? 0)}
         />
         {asset.lifecycleStatus !== 'READY' && (
           <span

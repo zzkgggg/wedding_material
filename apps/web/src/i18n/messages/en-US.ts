@@ -937,8 +937,7 @@ export const enUS = {
   '正在加载本地地图…': 'Loading local map…',
   '本地地图加载失败。': 'Could not load the local map.',
   搜索名称或描述画面内容: 'Search names or describe image content',
-  '搜索名称或描述画面内容，回车搜索':
-    'Search names or describe image content, then press Enter',
+  '搜索名称或描述画面内容，回车搜索': 'Search names or describe image content, then press Enter',
   '图片内容搜索暂不可用，当前仅匹配名称和人工标签。':
     'Image content search is unavailable. Matching names and manual tags only.',
   没有匹配的照片: 'No matching photos',
@@ -1575,7 +1574,7 @@ export const enUS = {
   素材库导航: 'Asset Library Navigation',
   素材来源链接: 'Asset source link',
   素材描述: 'Asset Description',
-  素材瀑布流: 'Asset waterfall',
+  素材网格: 'Asset grid',
   素材详情: 'Asset details',
   '缩略图、预览与大图切片': 'Thumbnails, previews, and large image tiles',
   缩略图大小: 'Thumbnail size',

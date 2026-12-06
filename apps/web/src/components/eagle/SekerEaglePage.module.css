@@ -1050,6 +1050,21 @@
 .horizontalViewport {
   padding: 12px 16px 16px 12px;
 }
+/* Uniform 4:3 cards: the image fills the box and is centre-cropped; the viewer shows it whole. */
+.masonry[data-layout='grid'] .preview,
+.masonry[data-layout='grid'] .thumbnailMedia {
+  /* An auto row grows to a tall image's own height and top-aligns it instead of centring the crop. */
+  grid-template-rows: minmax(0, 1fr);
+}
+.masonry[data-layout='grid'] .preview {
+  min-height: 0;
+  max-height: none;
+}
+.masonry[data-layout='grid'] .preview img,
+.masonry[data-layout='grid'] .thumbnailVideo {
+  object-fit: cover;
+  object-position: center;
+}
 .masonry[data-layout='justified'] .assetCard {
   border-radius: 3px;
 }

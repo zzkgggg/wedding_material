@@ -15,6 +15,8 @@ export interface EagleMasonryItem {
   width: number;
   height: number;
   previewHeight: number;
+  /** Pixel width the image is displayed at; wider than the card when a cover crop enlarges it. */
+  requestWidth?: number;
 }
 
 export interface EagleMasonrySection {
@@ -37,12 +39,20 @@ const DESKTOP_MIN_CARD_WIDTH = 210;
 const COMPACT_MIN_CARD_WIDTH = 145;
 const DESKTOP_GAP = 13;
 const COMPACT_GAP = 8;
-const PREVIEW_MIN_HEIGHT = 105;
-const PREVIEW_MAX_HEIGHT = 360;
 const CARD_BORDER_HEIGHT = 2;
+/** Every card is the same 4:3 box; the image fills it and the viewer shows the whole image. */
+const GRID_PREVIEW_RATIO = 3 / 4;
+
+/** A cover crop enlarges images wider than the card ratio, so they need more thumbnail pixels. */
+export function eagleGridImageRequestWidth(asset: EagleMasonryAsset, contentWidth: number): number {
+  const { width, height } = asset;
+  if (width === null || height === null || width <= 0 || height <= 0)
+    return Math.ceil(contentWidth);
+  return Math.ceil(contentWidth * Math.max(1, GRID_PREVIEW_RATIO / (height / width)));
+}
 
 export interface EagleMasonryLayoutOptions {
-  strategy?: 'masonry' | 'justified' | 'square';
+  strategy?: 'grid' | 'justified' | 'square';
   targetCardWidth?: number;
   sectionKeys?: ReadonlyMap<string, string>;
 }
@@ -71,24 +81,16 @@ export function buildEagleMasonryLayout(
   const cardWidth = (safeWidth - gap * (columns - 1)) / columns;
   const contentWidth = Math.max(1, cardWidth - 2);
   const placementContentWidth = Math.max(1, minCardWidth - 2);
+  const requestWidths = new Map(
+    assets.map((asset) => [asset.id, eagleGridImageRequestWidth(asset, contentWidth)]),
+  );
   const layout = layoutMasonryItems(
-    assets.map((asset) => {
-      const ratio = asset.width && asset.height ? asset.height / asset.width : 3 / 4;
-      const previewHeight = Math.min(
-        PREVIEW_MAX_HEIGHT,
-        Math.max(PREVIEW_MIN_HEIGHT, contentWidth * ratio),
-      );
-      const placementPreviewHeight = Math.min(
-        PREVIEW_MAX_HEIGHT,
-        Math.max(PREVIEW_MIN_HEIGHT, placementContentWidth * ratio),
-      );
-      return {
-        id: asset.id,
-        width: cardWidth,
-        height: previewHeight + CARD_BORDER_HEIGHT,
-        placementHeight: placementPreviewHeight + CARD_BORDER_HEIGHT,
-      };
-    }),
+    assets.map((asset) => ({
+      id: asset.id,
+      width: cardWidth,
+      height: contentWidth * GRID_PREVIEW_RATIO + CARD_BORDER_HEIGHT,
+      placementHeight: placementContentWidth * GRID_PREVIEW_RATIO + CARD_BORDER_HEIGHT,
+    })),
     { containerWidth: safeWidth, columnCount: columns, gap },
   );
   const items = layout.items.map((item) => ({
@@ -99,6 +101,7 @@ export function buildEagleMasonryLayout(
     width: cardWidth,
     height: item.height,
     previewHeight: item.height - CARD_BORDER_HEIGHT,
+    requestWidth: requestWidths.get(item.id),
   }));
 
   return {

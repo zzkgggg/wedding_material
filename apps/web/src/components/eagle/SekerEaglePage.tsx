@@ -1002,7 +1002,7 @@ export function SekerEaglePage({
   );
   const { containerRef: masonryRef, layout: masonryLayout } = useEagleMasonryLayout(assets, {
     targetCardWidth: thumbnailSize,
-    strategy: compact ? 'square' : isPhotoTimeline ? 'justified' : 'masonry',
+    strategy: compact ? 'square' : isPhotoTimeline ? 'justified' : 'grid',
     sectionKeys: timelineSectionKeys,
   });
   const prependAnchor = useEaglePrependAnchor(
@@ -2582,7 +2582,7 @@ export function SekerEaglePage({
                   ref={assetViewport.containerRef}
                   className={`${styles.assetViewport} ${isPhotoTimeline ? styles.horizontalViewport : ''}`}
                   role="region"
-                  aria-label={libraryMode === 'PHOTO' ? t('照片时间线') : t('素材瀑布流')}
+                  aria-label={libraryMode === 'PHOTO' ? t('照片时间线') : t('素材网格')}
                   aria-busy={
                     filterInputsPending ||
                     (assetsQuery.isFetching && !assetsQuery.isFetchingNextPage)
@@ -2684,7 +2684,7 @@ export function SekerEaglePage({
                     <div
                       ref={masonryRef}
                       className={styles.masonry}
-                      data-layout={compact ? 'square' : isPhotoTimeline ? 'justified' : 'masonry'}
+                      data-layout={compact ? 'square' : isPhotoTimeline ? 'justified' : 'grid'}
                       style={{ height: masonryLayout.height }}
                     >
                       {visibleSections.map((section) => (

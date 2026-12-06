@@ -719,7 +719,7 @@ describe('SekerEaglePage', () => {
       expect(listEagleAssetsMock.mock.calls.at(-1)?.[0]).toMatchObject({ search: '北京' }),
     );
     expect(screen.getByRole('button', { name: /Owl Reference/ })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: '素材瀑布流' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('region', { name: '素材网格' })).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('status', { name: '正在加载素材…' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Owl Reference/ }));
     expect(screen.queryByRole('complementary', { name: '素材详情' })).not.toBeInTheDocument();
@@ -838,7 +838,7 @@ describe('SekerEaglePage', () => {
     enqueueAssetOperationMock.mockReturnValue(response.promise);
     const view = renderPage('background-owner');
     const card = await screen.findByRole('button', { name: /Owl Reference/ });
-    const region = screen.getByRole('region', { name: '素材瀑布流' });
+    const region = screen.getByRole('region', { name: '素材网格' });
     Object.defineProperty(region, 'scrollTo', { value: vi.fn(), configurable: true });
     const calls = listEagleAssetsMock.mock.calls.length;
     fireEvent.contextMenu(card);
@@ -918,7 +918,7 @@ describe('SekerEaglePage', () => {
       ),
     );
     renderPage();
-    Object.defineProperty(screen.getByRole('region', { name: '素材瀑布流' }), 'scrollTo', {
+    Object.defineProperty(screen.getByRole('region', { name: '素材网格' }), 'scrollTo', {
       configurable: true,
       value: vi.fn(),
     });
@@ -1032,7 +1032,7 @@ describe('SekerEaglePage', () => {
       }),
     ).toHaveValue('Owl Reference');
 
-    fireEvent.click(screen.getByRole('region', { name: '素材瀑布流' }));
+    fireEvent.click(screen.getByRole('region', { name: '素材网格' }));
     expect(screen.getByRole('complementary', { name: '素材详情' })).toHaveTextContent(
       '选择一项素材查看详情',
     );
@@ -2610,7 +2610,7 @@ describe('SekerEaglePage', () => {
     fireEvent.click(card);
     expect(card).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(screen.getByRole('region', { name: '素材瀑布流' }));
+    fireEvent.click(screen.getByRole('region', { name: '素材网格' }));
 
     expect(card).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: '显示素材详情' })).toBeEnabled();

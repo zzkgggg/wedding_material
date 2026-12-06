@@ -33,7 +33,7 @@ function Harness({
         <div
           ref={viewport.containerRef}
           role="region"
-          aria-label="素材瀑布流"
+          aria-label="素材网格"
           onScroll={(event) => viewport.handleScroll(event.currentTarget.scrollTop)}
         />
       ) : null}
@@ -56,7 +56,7 @@ describe('useEagleAssetViewport', () => {
 
   it('restores virtual and physical scroll position after tag navigation', () => {
     render(<Harness />);
-    const firstViewport = screen.getByRole('region', { name: '素材瀑布流' });
+    const firstViewport = screen.getByRole('region', { name: '素材网格' });
     Object.defineProperty(firstViewport, 'scrollTop', {
       configurable: true,
       writable: true,
@@ -69,14 +69,14 @@ describe('useEagleAssetViewport', () => {
     fireEvent.click(screen.getByRole('button', { name: '切换页面' }));
 
     expect(screen.getByLabelText('虚拟滚动位置')).toHaveTextContent('2400');
-    expect(screen.getByRole('region', { name: '素材瀑布流' }).scrollTop).toBe(2400);
+    expect(screen.getByRole('region', { name: '素材网格' }).scrollTop).toBe(2400);
     expect(ResizeObserverMock.instances).toHaveLength(2);
     expect(ResizeObserverMock.instances[0]?.disconnect).toHaveBeenCalled();
   });
   it('restores each query independently and starts new filters at the top', () => {
     const positions = new Map<string, number>();
     const view = render(<Harness scope="all" positions={positions} />);
-    const region = screen.getByRole('region', { name: '素材瀑布流' });
+    const region = screen.getByRole('region', { name: '素材网格' });
     region.scrollTop = 1200;
     fireEvent.scroll(region);
     view.rerender(<Harness scope="search" positions={positions} />);

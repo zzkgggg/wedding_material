@@ -40,13 +40,61 @@ describe('buildEagleMasonryLayout', () => {
     expect(layout.items[1].top).toBeGreaterThan(layout.items[0].top);
   });
 
-  it('sizes every card to the image preview without a metadata row', () => {
+  it('sizes every card to the same 4:3 box whatever the image ratio', () => {
     const layout = buildEagleMasonryLayout([{ id: 'square', width: 800, height: 800 }], 210, {
       targetCardWidth: 210,
     });
 
-    expect(layout.items[0]).toMatchObject({ width: 210, height: 210, previewHeight: 208 });
-    expect(layout.height).toBe(210);
+    expect(layout.items[0]).toMatchObject({
+      width: 210,
+      height: 158,
+      previewHeight: 156,
+      requestWidth: 208,
+    });
+    expect(layout.height).toBe(158);
+  });
+
+  it('keeps card heights and row tops equal for mixed image ratios', () => {
+    const assets = [
+      { id: 'wide', width: 960, height: 540 },
+      { id: 'tall', width: 320, height: 960 },
+      { id: 'square', width: 720, height: 720 },
+      { id: 'unknown', width: null, height: null },
+      { id: 'landscape', width: 840, height: 420 },
+      { id: 'portrait', width: 420, height: 840 },
+    ];
+
+    const layout = buildEagleMasonryLayout(assets, 766);
+
+    expect(new Set(layout.items.map((item) => item.height)).size).toBe(1);
+    expect(new Set(layout.items.map((item) => item.width)).size).toBe(1);
+    const contentWidth = layout.items[0].width - 2;
+    // The column packer rounds the card to whole pixels, preview plus 2px border.
+    expect(layout.items[0].previewHeight).toBe(Math.round(contentWidth * 0.75 + 2) - 2);
+    // Three equal columns pack equal-height cards row by row.
+    expect(layout.items.slice(0, 3).map((item) => item.top)).toEqual([0, 0, 0]);
+    expect(new Set(layout.items.slice(3).map((item) => item.top)).size).toBe(1);
+    expect(layout.items[3].top).toBeGreaterThan(0);
+  });
+
+  it('requests more thumbnail pixels only for images a cover crop enlarges', () => {
+    const assets = [
+      { id: 'wide', width: 960, height: 540 },
+      { id: 'tall', width: 320, height: 960 },
+      { id: 'square', width: 720, height: 720 },
+      { id: 'exact', width: 800, height: 600 },
+      { id: 'unknown', width: null, height: null },
+    ];
+    const layout = buildEagleMasonryLayout(assets, 766);
+    const contentWidth = layout.items[0].width - 2;
+    const requestWidth = (id: string) => layout.items.find((item) => item.id === id)!.requestWidth!;
+
+    expect(requestWidth('wide')).toBe(Math.ceil(contentWidth * (0.75 / (540 / 960))));
+    expect(requestWidth('tall')).toBe(Math.ceil(contentWidth));
+    expect(requestWidth('square')).toBe(Math.ceil(contentWidth));
+    expect(requestWidth('exact')).toBe(Math.ceil(contentWidth));
+    expect(requestWidth('unknown')).toBe(Math.ceil(contentWidth));
+    expect(requestWidth('wide')).toBeGreaterThan(requestWidth('tall'));
   });
 
   it('uses the selected thumbnail size to change the grid density', () => {
