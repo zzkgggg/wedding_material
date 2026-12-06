@@ -100,6 +100,7 @@ export class LibraryAgentQueryDto {
 
   @ApiProperty({ required: false, minimum: 1, maximum: 200 })
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(200)
