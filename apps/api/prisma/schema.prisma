@@ -258,6 +258,7 @@ model User {
   duplicateGroups EagleDuplicateGroup[]
   duplicateDismissals EagleDuplicateDismissal[]
   photoAgentPreferences EaglePhotoAgentPreference[]
+  libraryAgentPreferences LibraryAgentPreference[]
   photoMapStates EaglePhotoMapState[]
   libraryTransfers EagleLibraryTransfer[]
   photoPeople EaglePhotoPerson[]
@@ -511,6 +512,7 @@ model EagleAsset {
   photoMetadata                  EaglePhotoMetadata?
   photoLocation                  EaglePhotoLocation?
   photoAgentSuggestions          EaglePhotoAgentSuggestion[]
+  libraryAgentItems              LibraryAgentRequestItem[]
   photoFaces                     EaglePhotoFace[]
   bestPhotoGroups                EaglePhotoGroup[] @relation("PhotoGroupBestAsset")
   photoGroupMembers              EaglePhotoGroupMember[]
@@ -1666,6 +1668,70 @@ model EaglePhotoAgentSuggestion {
   @@unique([taskId, assetId])
   @@unique([taskId, number])
   @@index([ownerId,libraryMode,assetId,assetRevision,status])
+}
+
+/// An agent submits requests for a person to approve; each item targets one asset and every step is recorded.
+model LibraryAgentPreference {
+  ownerId String
+  libraryMode LibraryMode @default(MATERIAL)
+  instructions String @default("")
+  revision Int @default(1)
+  updatedAt DateTime @updatedAt
+  owner User @relation(fields:[ownerId],references:[id],onDelete:Cascade)
+  @@id([ownerId,libraryMode])
+}
+
+model LibraryAgentRequest {
+  number Int
+  id String @id @default(uuid())
+  ownerId String
+  libraryMode LibraryMode @default(MATERIAL)
+  kind String
+  status String @default("OPEN")
+  title String
+  rationale String?
+  createdAt DateTime @default(now())
+  items LibraryAgentRequestItem[]
+  events LibraryAgentEvent[]
+  @@unique([ownerId, libraryMode, id])
+  @@unique([ownerId, libraryMode, number])
+  @@index([ownerId, libraryMode, createdAt, id])
+}
+
+model LibraryAgentRequestItem {
+  number Int
+  id String @id @default(uuid())
+  ownerId String
+  libraryMode LibraryMode @default(MATERIAL)
+  requestId String
+  assetId String
+  assetRevision Int
+  assetRowVersion Int
+  value Json
+  rationale String?
+  status String @default("PENDING")
+  operation Json?
+  createdAt DateTime @default(now())
+  reviewedAt DateTime?
+  asset EagleAsset @relation(fields:[ownerId,libraryMode,assetId],references:[ownerId,libraryMode,id],onDelete:Cascade)
+  request LibraryAgentRequest @relation(fields:[ownerId,libraryMode,requestId],references:[ownerId,libraryMode,id],onDelete:Cascade)
+  @@unique([requestId, number])
+  @@index([ownerId,libraryMode,assetId,assetRevision,status])
+}
+
+model LibraryAgentEvent {
+  id String @id @default(uuid())
+  ownerId String
+  libraryMode LibraryMode @default(MATERIAL)
+  requestId String
+  itemId String?
+  assetId String?
+  actor String
+  action String
+  details Json
+  createdAt DateTime @default(now())
+  request LibraryAgentRequest @relation(fields:[ownerId,libraryMode,requestId],references:[ownerId,libraryMode,id],onDelete:Restrict)
+  @@index([ownerId,libraryMode,requestId,createdAt,id], map: "LibraryAgentEvent_scope_created_idx")
 }
 
 model EaglePhotoLocation {
