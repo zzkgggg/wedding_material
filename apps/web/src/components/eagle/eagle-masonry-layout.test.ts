@@ -40,18 +40,20 @@ describe('buildEagleMasonryLayout', () => {
     expect(layout.items[1].top).toBeGreaterThan(layout.items[0].top);
   });
 
-  it('sizes every card to the same 4:3 box whatever the image ratio', () => {
+  it('sizes every card to the same upright 3:4 box whatever the image ratio', () => {
     const layout = buildEagleMasonryLayout([{ id: 'square', width: 800, height: 800 }], 210, {
       targetCardWidth: 210,
     });
 
+    // 208px of content width: 208 × 4 / 3 = 277.33, rounded to a whole card of 277 + 2px border.
     expect(layout.items[0]).toMatchObject({
       width: 210,
-      height: 158,
-      previewHeight: 156,
-      requestWidth: 208,
+      height: 279,
+      previewHeight: 277,
+      requestWidth: 278,
     });
-    expect(layout.height).toBe(158);
+    expect(layout.height).toBe(279);
+    expect(layout.items[0].previewHeight! / (layout.items[0].width - 2)).toBeCloseTo(4 / 3, 2);
   });
 
   it('keeps card heights and row tops equal for mixed image ratios', () => {
@@ -70,31 +72,34 @@ describe('buildEagleMasonryLayout', () => {
     expect(new Set(layout.items.map((item) => item.width)).size).toBe(1);
     const contentWidth = layout.items[0].width - 2;
     // The column packer rounds the card to whole pixels, preview plus 2px border.
-    expect(layout.items[0].previewHeight).toBe(Math.round(contentWidth * 0.75 + 2) - 2);
+    expect(layout.items[0].previewHeight).toBe(Math.round(contentWidth * (4 / 3) + 2) - 2);
     // Three equal columns pack equal-height cards row by row.
     expect(layout.items.slice(0, 3).map((item) => item.top)).toEqual([0, 0, 0]);
     expect(new Set(layout.items.slice(3).map((item) => item.top)).size).toBe(1);
     expect(layout.items[3].top).toBeGreaterThan(0);
   });
 
-  it('requests more thumbnail pixels only for images a cover crop enlarges', () => {
+  it('requests more thumbnail pixels only for images wider than the card', () => {
     const assets = [
       { id: 'wide', width: 960, height: 540 },
       { id: 'tall', width: 320, height: 960 },
       { id: 'square', width: 720, height: 720 },
-      { id: 'exact', width: 800, height: 600 },
+      { id: 'exact', width: 600, height: 800 },
       { id: 'unknown', width: null, height: null },
     ];
     const layout = buildEagleMasonryLayout(assets, 766);
     const contentWidth = layout.items[0].width - 2;
     const requestWidth = (id: string) => layout.items.find((item) => item.id === id)!.requestWidth!;
 
-    expect(requestWidth('wide')).toBe(Math.ceil(contentWidth * (0.75 / (540 / 960))));
+    // A landscape image is scaled up to the card height, so it is drawn wider than the card.
+    expect(requestWidth('wide')).toBe(Math.ceil(contentWidth * (4 / 3 / (540 / 960))));
+    // Images at least as tall as the card are never drawn wider than the card.
     expect(requestWidth('tall')).toBe(Math.ceil(contentWidth));
-    expect(requestWidth('square')).toBe(Math.ceil(contentWidth));
     expect(requestWidth('exact')).toBe(Math.ceil(contentWidth));
     expect(requestWidth('unknown')).toBe(Math.ceil(contentWidth));
-    expect(requestWidth('wide')).toBeGreaterThan(requestWidth('tall'));
+    expect(requestWidth('square')).toBe(Math.ceil(contentWidth * (4 / 3)));
+    expect(requestWidth('wide')).toBeGreaterThan(requestWidth('square'));
+    expect(requestWidth('square')).toBeGreaterThan(requestWidth('exact'));
   });
 
   it('uses the selected thumbnail size to change the grid density', () => {

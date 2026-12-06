@@ -1050,7 +1050,7 @@
 .horizontalViewport {
   padding: 12px 16px 16px 12px;
 }
-/* Uniform 4:3 cards: the image fills the box and is centre-cropped; the viewer shows it whole. */
+/* Uniform upright 3:4 cards: the image fills the box and is centre-cropped; the viewer shows it whole. */
 .masonry[data-layout='grid'] .preview,
 .masonry[data-layout='grid'] .thumbnailMedia {
   /* An auto row grows to a tall image's own height and top-aligns it instead of centring the crop. */

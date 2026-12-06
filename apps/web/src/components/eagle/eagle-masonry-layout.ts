@@ -40,10 +40,16 @@ const COMPACT_MIN_CARD_WIDTH = 145;
 const DESKTOP_GAP = 13;
 const COMPACT_GAP = 8;
 const CARD_BORDER_HEIGHT = 2;
-/** Every card is the same 4:3 box; the image fills it and the viewer shows the whole image. */
-const GRID_PREVIEW_RATIO = 3 / 4;
+/** Every card is the same upright 3:4 box (width : height); the image fills it and the viewer shows the whole image. */
+const GRID_CARD_WIDTH = 3;
+const GRID_CARD_HEIGHT = 4;
+/** Preview height of a grid card, per pixel of width. */
+const GRID_PREVIEW_RATIO = GRID_CARD_HEIGHT / GRID_CARD_WIDTH;
 
-/** A cover crop enlarges images wider than the card ratio, so they need more thumbnail pixels. */
+/**
+ * A cover crop scales an image up to the card height when the image is wider than the card, so it
+ * needs more thumbnail pixels than the card is wide.
+ */
 export function eagleGridImageRequestWidth(asset: EagleMasonryAsset, contentWidth: number): number {
   const { width, height } = asset;
   if (width === null || height === null || width <= 0 || height <= 0)
