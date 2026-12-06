@@ -24,6 +24,9 @@ import { EaglePrivacyService } from './eagle-privacy.service';
 import { EagleUploadService } from './eagle-upload.service';
 import { EagleUploadRecoveryService } from './eagle-upload-recovery.service';
 import { EagleUploadInspectionService } from './eagle-upload-inspection.service';
+import { LibraryAgentService } from './agent/library-agent.service';
+import { LibraryAgentCommandSetup } from './agent/library-agent-commands';
+import { LibraryAgentRequestKindRegistry } from './agent/library-agent-request-kind';
 import { PrismaSekerEagleIngestionAdapter } from './adapters/prisma/seker-eagle-ingestion.adapter';
 import { PrismaEagleImportsRepository } from './import/adapters/prisma/eagle-app-import.repository';
 import { EAGLE_IMPORTS_REPOSITORY } from './import/eagle-app-import.repository';
@@ -178,6 +181,19 @@ export const EAGLE_LIBRARY_CAPABILITIES = [
       'EagleProcessingWorkerHeartbeat',
     ],
     dependsOn: ['media'],
+  },
+  {
+    // An agent submits requests, a person approves them; no built-in kind until a feature registers one.
+    id: 'agent',
+    modes: ['MATERIAL'],
+    providers: [LibraryAgentRequestKindRegistry, LibraryAgentService, LibraryAgentCommandSetup],
+    tables: [
+      'LibraryAgentPreference',
+      'LibraryAgentRequest',
+      'LibraryAgentRequestItem',
+      'LibraryAgentEvent',
+    ],
+    dependsOn: ['assets', 'operations'],
   },
   {
     id: 'maintenance',

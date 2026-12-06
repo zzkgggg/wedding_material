@@ -12,6 +12,9 @@ import { PhotoManagementService } from './photos/photo-management.service';
 import { PhotoPersonReviewService } from './photos/photo-person-review.service';
 import { PhotoAgentService } from './photos/photo-agent.service';
 import { PhotoRevisionObserver } from './photos/photo-revision.observer';
+import { registerLibraryAgentCommands } from './eagle/agent/library-agent-commands';
+import { LibraryAgentService } from './eagle/agent/library-agent.service';
+import { LibraryAgentRequestKindRegistry } from './eagle/agent/library-agent-request-kind';
 import { AssetOperationWakeup } from './asset-operation-wakeup';
 import { EagleDuplicateService } from './eagle/eagle-duplicates.service';
 import 'reflect-metadata';
@@ -67,6 +70,11 @@ export function createAssetOperationExecutors(
     const duplicates = new EagleDuplicateService(prisma, storage, mode);
     registerDuplicateCommands(commands, duplicates);
     registerTaskCommands(commands, new EagleTaskCenterService(prisma, mode));
+    if (mode === 'MATERIAL')
+      registerLibraryAgentCommands(
+        commands,
+        new LibraryAgentService(prisma, new LibraryAgentRequestKindRegistry()),
+      );
     if (mode === 'PHOTO') {
       const photos = new PhotoManagementService(prisma);
       registerPhotoLibraryCommands(commands, {

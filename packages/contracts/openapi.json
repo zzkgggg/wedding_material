@@ -5112,6 +5112,381 @@
         "tags": ["EagleVector"]
       }
     },
+    "/api/eagle/agent/kinds": {
+      "get": {
+        "operationId": "LibraryAgentController_kinds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/instructions": {
+      "get": {
+        "operationId": "LibraryAgentController_instructions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      },
+      "put": {
+        "operationId": "LibraryAgentController_saveInstructions",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLibraryAgentInstructionsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/assets": {
+      "get": {
+        "operationId": "LibraryAgentController_assets",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Return the page after this ID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/assets/{id}/preview": {
+      "get": {
+        "operationId": "LibraryAgentController_preview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests": {
+      "get": {
+        "operationId": "LibraryAgentController_requests",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Return the page after this ID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      },
+      "post": {
+        "operationId": "LibraryAgentController_submitRequest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitLibraryAgentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests/{id}/review": {
+      "post": {
+        "operationId": "LibraryAgentController_reviewRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewLibraryAgentRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EagleOperationSummaryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests/{id}/cancel": {
+      "post": {
+        "operationId": "LibraryAgentController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests/by-number/{number}": {
+      "get": {
+        "operationId": "LibraryAgentController_detailByNumber",
+        "parameters": [
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests/{id}/history": {
+      "get": {
+        "operationId": "LibraryAgentController_history",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Return the page after this ID.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests/{id}": {
+      "get": {
+        "operationId": "LibraryAgentController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests/{id}/items/{itemId}/review": {
+      "post": {
+        "operationId": "LibraryAgentController_reviewItem",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewLibraryAgentItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EagleOperationSummaryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
+    "/api/eagle/agent/requests/{id}/items/{itemId}/undo": {
+      "post": {
+        "operationId": "LibraryAgentController_undo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EagleOperationSummaryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["library-agent"]
+      }
+    },
     "/api/photos/assets/{assetId}/processing-retry": {
       "post": {
         "operationId": "PhotosController_retryAssetProcessing",
@@ -10854,7 +11229,9 @@
                 "asset:write",
                 "capture:write",
                 "photo:read",
-                "photo:suggest"
+                "photo:suggest",
+                "agent:read",
+                "agent:suggest"
               ]
             }
           }
@@ -13133,6 +13510,92 @@
       "BatchReviewVectorSuggestionsDto": {
         "type": "object",
         "properties": {}
+      },
+      "UpdateLibraryAgentInstructionsDto": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "maxLength": 8000,
+            "description": "How the owner wants agents to organise the library."
+          },
+          "revision": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Revision last read; 0 creates the instructions."
+          }
+        },
+        "required": ["instructions", "revision"]
+      },
+      "LibraryAgentItemInputDto": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "value": {
+            "type": "object",
+            "description": "Meaning depends on the request kind; the registered kind validates it."
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": ["assetId", "value"]
+      },
+      "SubmitLibraryAgentRequestDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "rationale": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryAgentItemInputDto"
+            }
+          }
+        },
+        "required": ["kind", "title", "items"]
+      },
+      "ReviewLibraryAgentRequestDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["ACCEPT", "REJECT"]
+          },
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": ["action", "itemIds"]
+      },
+      "ReviewLibraryAgentItemDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["ACCEPT", "REJECT"]
+          }
+        },
+        "required": ["action"]
       },
       "PersonReviewDto": {
         "type": "object",

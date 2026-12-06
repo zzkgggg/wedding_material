@@ -15,6 +15,9 @@ import { EagleProcessingController } from '../eagle/eagle-processing.controller'
 import { EagleModule } from '../eagle/eagle.module';
 import { libraryProviders } from '../eagle/library-capabilities';
 import { EagleMaintenanceService } from '../eagle/eagle-maintenance.service';
+import { LibraryAgentService } from '../eagle/agent/library-agent.service';
+import { LibraryAgentCommandSetup } from '../eagle/agent/library-agent-commands';
+import { LibraryAgentRequestKindRegistry } from '../eagle/agent/library-agent-request-kind';
 import { LIBRARY_MODE } from '../eagle/library-mode';
 import {
   PhotoLibraryModule,
@@ -64,13 +67,20 @@ for (const [material, photo] of pairs) {
   });
 }
 test('both registered modules bind the same common providers with separate immutable modes', () => {
+  const materialOnly = new Set<unknown>([
+    EagleMaintenanceService,
+    LibraryAgentRequestKindRegistry,
+    LibraryAgentService,
+    LibraryAgentCommandSetup,
+  ]);
   for (const [module, mode] of [
     [EagleModule, 'MATERIAL'],
     [PhotoLibraryModule, 'PHOTO'],
   ] as const) {
     const providers = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, module) as any[];
     for (const provider of libraryProviders('MATERIAL')) {
-      if (mode === 'PHOTO' && provider === EagleMaintenanceService) continue;
+      // Maintenance and the agent framework exist in the material library only.
+      if (mode === 'PHOTO' && materialOnly.has(provider)) continue;
       const token =
         typeof provider === 'function' ? provider : (provider as { provide: unknown }).provide;
       const matches = providers.filter(

@@ -195,6 +195,7 @@ try {
       'scripts/testing/library-isolation.test.mjs',
       'scripts/testing/library-service-isolation.test.mjs',
       'scripts/testing/photo-agent.test.mjs',
+      'scripts/testing/library-agent.test.mjs',
       'scripts/testing/photo-privacy.test.mjs',
       'scripts/testing/auth-session-security.test.mjs',
     ],

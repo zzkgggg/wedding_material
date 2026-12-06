@@ -7,6 +7,8 @@ export const PAT_SCOPES = [
   'capture:write',
   'photo:read',
   'photo:suggest',
+  'agent:read',
+  'agent:suggest',
 ] as const;
 export type PatScope = (typeof PAT_SCOPES)[number];
 

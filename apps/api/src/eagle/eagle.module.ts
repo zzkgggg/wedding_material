@@ -11,6 +11,7 @@ import { EagleTaskCenterController } from './eagle-task-center.controller';
 import { EagleVectorController } from './eagle-vector.controller';
 import { EagleService } from './eagle.service';
 import { EagleUploadController } from './eagle-upload.controller';
+import { LibraryAgentController } from './agent/library-agent.controller';
 
 export { EAGLE_LIBRARY_CAPABILITIES } from './library-capabilities';
 
@@ -24,6 +25,7 @@ export { EAGLE_LIBRARY_CAPABILITIES } from './library-capabilities';
     EagleProcessingController,
     EagleTaskCenterController,
     EagleVectorController,
+    LibraryAgentController,
   ],
   providers: [...libraryProviders('MATERIAL'), { provide: LIBRARY_MODE, useValue: 'MATERIAL' }],
   exports: [EagleService],

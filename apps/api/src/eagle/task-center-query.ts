@@ -7,6 +7,34 @@ import {
 } from '@sekereagle/library-persistence';
 import { Prisma, type LibraryMode } from '@prisma/client';
 
+/** Agent items that await a person, counted per item like every other task family. */
+function agentApprovalsSql(
+  ownerId: string,
+  libraryMode: LibraryMode,
+  includePrivate: boolean,
+  scope: 'ACTIVE' | 'HISTORY',
+) {
+  if (libraryMode === 'MATERIAL')
+    return Prisma.sql`
+      SELECT 'APPROVALS','APPROVALS','',CASE WHEN s.status='PENDING' THEN 'APPROVAL' ELSE 'FAILED' END,'APPROVAL',NULL::timestamptz,COALESCE(s."reviewedAt",s."createdAt")
+      FROM "LibraryAgentRequestItem" s JOIN "EagleAsset" a ON a.id=s."assetId" AND a."ownerId"=s."ownerId" AND a."libraryMode"=s."libraryMode"
+        JOIN "LibraryAgentRequest" t ON t.id=s."requestId" AND t."ownerId"=s."ownerId" AND t."libraryMode"=s."libraryMode"
+      WHERE s."ownerId"=${ownerId} AND s."libraryMode"='MATERIAL'::"LibraryMode" AND s."assetRevision"=a."mediaRevision"
+        AND a."deletedAt" IS NULL AND (${includePrivate} OR NOT a."isPrivate") AND t.status='OPEN'
+        ${scope === 'HISTORY' ? Prisma.sql`AND s.status IN ('ACCEPTED','REJECTED','UNDONE')` : Prisma.sql`AND s.status IN ('PENDING','FAILED')`}
+`;
+  return Prisma.sql`
+      SELECT 'APPROVALS','APPROVALS','',CASE WHEN s.status='PENDING' THEN 'APPROVAL' WHEN s.status='FAILED' THEN 'FAILED'
+        WHEN s.status='APPLYING' THEN 'RUNNING' ELSE 'COMPLETED' END,'APPROVAL',NULL::timestamptz,COALESCE(s."reviewedAt",s."createdAt")
+      FROM "EaglePhotoAgentSuggestion" s JOIN "EagleAsset" a ON a.id=s."assetId" AND a."ownerId"=s."ownerId" AND a."libraryMode"=s."libraryMode"
+      JOIN "EaglePhotoAgentTask" t ON t.id=s."taskId" AND t."ownerId"=s."ownerId" AND t."libraryMode"=s."libraryMode"
+      WHERE s."ownerId"=${ownerId} AND s."libraryMode"=${libraryMode}::"LibraryMode" AND s."assetRevision"=a."mediaRevision"
+        AND a."deletedAt" IS NULL AND (${includePrivate} OR NOT a."isPrivate")
+        AND (t."expiresAt" IS NULL OR t."expiresAt">now()) AND t.status='OPEN'
+        ${scope === 'HISTORY' ? Prisma.sql`AND s.status IN ('ACCEPTED','REJECTED')` : Prisma.sql`AND s.status IN ('PENDING','APPLYING','FAILED')`}
+`;
+}
+
 /** Aggregate live sources only. External import history has no heartbeat protocol and is not activity evidence. */
 export function taskCenterQuery(
   ownerId: string,
@@ -55,14 +83,7 @@ export function taskCenterQuery(
         ${taskWaitReasonSql(taskBackoffFactsSql(Prisma.sql`"availableAt"`))},"availableAt","updatedAt"
       FROM "EagleObjectDeletion" WHERE "ownerId"=${ownerId} AND "libraryMode"=${libraryMode}::"LibraryMode" AND ${includePrivate} AND ${scope === 'ACTIVE'}
       UNION ALL
-      SELECT 'APPROVALS','APPROVALS','',CASE WHEN s.status='PENDING' THEN 'APPROVAL' WHEN s.status='FAILED' THEN 'FAILED'
-        WHEN s.status='APPLYING' THEN 'RUNNING' ELSE 'COMPLETED' END,'APPROVAL',NULL::timestamptz,COALESCE(s."reviewedAt",s."createdAt")
-      FROM "EaglePhotoAgentSuggestion" s JOIN "EagleAsset" a ON a.id=s."assetId" AND a."ownerId"=s."ownerId" AND a."libraryMode"=s."libraryMode"
-      JOIN "EaglePhotoAgentTask" t ON t.id=s."taskId" AND t."ownerId"=s."ownerId" AND t."libraryMode"=s."libraryMode"
-      WHERE s."ownerId"=${ownerId} AND s."libraryMode"=${libraryMode}::"LibraryMode" AND s."assetRevision"=a."mediaRevision"
-        AND a."deletedAt" IS NULL AND (${includePrivate} OR NOT a."isPrivate")
-        AND (t."expiresAt" IS NULL OR t."expiresAt">now()) AND t.status='OPEN'
-        ${scope === 'HISTORY' ? Prisma.sql`AND s.status IN ('ACCEPTED','REJECTED')` : Prisma.sql`AND s.status IN ('PENDING','APPLYING','FAILED')`}
+      ${agentApprovalsSql(ownerId, libraryMode, includePrivate, scope)}
       UNION ALL
       SELECT 'UPLOADS','UPLOADS','',CASE WHEN j.status='PROCESSING' AND j."lockedAt">${mediaStaleBeforeSql()} THEN 'RUNNING'
         WHEN j.status='FAILED' THEN 'FAILED' WHEN j.status='COMPLETED' THEN 'COMPLETED' ELSE 'QUEUED' END,

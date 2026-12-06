@@ -8,6 +8,7 @@ import { AppModule } from './app.module';
 import { installEditRequestBodyParser } from './eagle/eagle-edit-request-body';
 import { installOperationRequestBodyParser } from './eagle/eagle-operation-request-body';
 import { installPhotoRequestBodyParser } from './photos/photo-request-body';
+import { installLibraryAgentRequestBodyParser } from './eagle/agent/library-agent-request-body';
 import { assertCompiledWorkspaceExports } from './runtime-artifacts';
 
 async function bootstrap(): Promise<void> {
@@ -16,6 +17,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
   installOperationRequestBodyParser(app);
   installPhotoRequestBodyParser(app);
+  installLibraryAgentRequestBodyParser(app);
   installEditRequestBodyParser(app);
   const config = app.get(ConfigService);
   app.set('trust proxy', 1);
