@@ -1,5 +1,4 @@
 import { Logger } from '@nestjs/common';
-import type { LibraryMode } from '@prisma/client';
 import { uploadInspectionTransferConcurrency } from './eagle/media-inspection-budget';
 import type { EagleUploadService } from './eagle/eagle-upload.service';
 import type { EagleImportsService } from './eagle/import/eagle-app-import.service';
@@ -14,7 +13,6 @@ type ClaimedJob = {
   id: string;
   uploadSessionId: string;
   attempts: number;
-  libraryMode: LibraryMode;
 };
 
 /**
@@ -30,7 +28,7 @@ export class UploadFinalizationExecutor {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly uploads: Record<LibraryMode, EagleUploadService>,
+    private readonly uploads: Record<'MATERIAL', EagleUploadService>,
     private readonly imports: EagleImportsService,
     concurrency = uploadInspectionTransferConcurrency(),
   ) {
@@ -70,8 +68,12 @@ export class UploadFinalizationExecutor {
     const [job] = await this.prisma.$queryRaw<ClaimedJob[]>`
       WITH candidate AS (
         SELECT j.id FROM "UploadFinalizationJob" j
-        WHERE (j.status = 'PENDING' AND j."availableAt" <= now())
-           OR (j.status = 'PROCESSING' AND j."lockedAt" < now() - interval '5 minutes')
+        WHERE ((j.status = 'PENDING' AND j."availableAt" <= now())
+           OR (j.status = 'PROCESSING' AND j."lockedAt" < now() - interval '5 minutes'))
+          AND EXISTS (
+            SELECT 1 FROM "UploadSession" s
+            WHERE s.id = j."uploadSessionId" AND s."libraryMode" = 'MATERIAL'
+          )
         ORDER BY j."availableAt", j."createdAt"
         FOR UPDATE OF j SKIP LOCKED
         LIMIT 1
@@ -80,8 +82,7 @@ export class UploadFinalizationExecutor {
       SET status = 'PROCESSING', "lockedAt" = now(), attempts = j.attempts + 1, "updatedAt" = now()
       FROM candidate c
       WHERE j.id = c.id
-      RETURNING j.id, j."uploadSessionId", j.attempts,
-        (SELECT s."libraryMode" FROM "UploadSession" s WHERE s.id = j."uploadSessionId") AS "libraryMode"
+      RETURNING j.id, j."uploadSessionId", j.attempts
     `;
     if (!job) return false;
     const session = await this.prisma.uploadSession.findFirst({
@@ -103,9 +104,7 @@ export class UploadFinalizationExecutor {
       return true;
     }
     try {
-      const completed = await this.uploads[job.libraryMode].recoverUploadSession(
-        job.uploadSessionId,
-      );
+      const completed = await this.uploads.MATERIAL.recoverUploadSession(job.uploadSessionId);
       const current = completed
         ? null
         : await this.prisma.uploadSession.findFirst({

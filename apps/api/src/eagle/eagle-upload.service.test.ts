@@ -21,7 +21,7 @@ test('batch content checks return one boolean per submitted item with one query'
     {} as never,
     {} as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
 
   const result = await service.checkContentBatch(
@@ -51,7 +51,7 @@ test('single content check hides private matches from a locked session', async (
     {} as never,
     {} as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
 
   assert.deepEqual(
@@ -491,7 +491,7 @@ test('new browser captures commit provenance and initial metadata with the uploa
 });
 
 test('upload progress exposes bounded processing status only within authenticated owner and library', async () => {
-  for (const libraryMode of ['MATERIAL', 'PHOTO'] as const) {
+  for (const libraryMode of ['MATERIAL'] as const) {
     let query: unknown;
     const prisma = {
       uploadSession: {
@@ -540,7 +540,7 @@ test('processing progress rejects unavailable sessions without revealing another
     {} as never,
     {} as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(service.getSession(ownerId, sessionId), NotFoundException);
 });
@@ -664,7 +664,7 @@ test('complete refuses a terminal finalization and preserves the retry budget on
     {} as never,
     {} as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(
     refusing.complete(ownerId, sessionId, { parts: [{ partNumber: 1, etag: 'etag-1' }] }),
@@ -701,7 +701,7 @@ test('complete refuses a terminal finalization and preserves the retry budget on
     {} as never,
     {} as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await service.complete(ownerId, sessionId, {
     parts: [{ partNumber: 1, etag: 'etag-1' }],

@@ -1,5 +1,7 @@
 # 多机计算与 Agent 控制
 
+> **2026-12-12 代码变更（分支 `refactor/material-only-library`，未合并或部署）**：`faces` 计算操作随照片模块退役。协调器 `OPERATIONS` 只剩 embedding、image、pyramid、video，`/v1/media/faces` 路由与中继模板里的 faces 路径已删。旧 `state.json` 里登记或策略中的 `faces` 在读取时自动剔除：只登记过 faces 的节点保持登记但停用，只授予 faces 的策略变为停用其登记操作，新输入里的 faces 一律拒绝。现网协调器已停用，本段不改变任何运行状态；重新启用前按[现用运行状态](current-runtime.md)核验。
+
 > **2026-11-02晚主分支发布核验**：唯一Mac业务执行器已正常排空并切到不可变`worker-51f8bc804222`，现场PID85162、心跳新鲜；NAS业务worker保持停止。两媒体节点、MLX环境、模型、驱动及容量未改，三节点READY、在途0，计算修订仍66，原并发和Metal交互预留保持，未改用户暂停／时段或恢复暂停巡检。配套API／operations／reader、85项迁移、回退及核验限制见[本轮发布记录](history/releases/main-production-release-2026-11-02-evening.md)和[现用运行状态](current-runtime.md)。本段是现场快照，不代表全部图库任务已完成。
 
 > **2026-11-02 依赖整合发布核验**：唯一 Mac 业务执行器更新为不可变 `worker-b0423ca614f3`，现场 PID31292、心跳新鲜，旧执行器正常退出；NAS worker继续停止。MLX更新固定依赖环境，原Qwen修订、1024维、模型位置及LaunchAgent保持，隔离新旧五个真实推理样本最差余弦1.0，生产切换后真实推理通过。Windows／Mac正式媒体包、驱动及模型保持，CUDA仍未注册。三节点READY，修订66及原容量／交互预留、用户暂停时段保持，未恢复暂停巡检。部署和回退路径见[现用运行状态](current-runtime.md)及[整合发布记录](history/releases/all-branches-release-2026-11-02.md)；本段不表示全库后台任务已完成。

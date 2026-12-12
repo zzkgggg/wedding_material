@@ -166,12 +166,11 @@ async function bootstrap(config, env) {
           role: 'ADMIN',
         },
       }));
-    for (const libraryMode of ['PHOTO', 'MATERIAL'])
-      await db.eagleProcessingSetting.upsert({
-        where: { ownerId_libraryMode: { ownerId: owner.id, libraryMode } },
-        create: { ownerId: owner.id, libraryMode, mode: 'MANUAL' },
-        update: {},
-      });
+    await db.eagleProcessingSetting.upsert({
+      where: { ownerId_libraryMode: { ownerId: owner.id, libraryMode: 'MATERIAL' } },
+      create: { ownerId: owner.id, libraryMode: 'MATERIAL', mode: 'MANUAL' },
+      update: {},
+    });
   } finally {
     await db.$disconnect();
   }

@@ -47,9 +47,7 @@ export function getEagleAssetThumbnailUrls(
       kind,
       targetPixelWidth,
     );
-    return selected
-      ? [getEagleRenditionContentUrl(asset.id, selected.id, selected.kind, asset.libraryMode)]
-      : [];
+    return selected ? [getEagleRenditionContentUrl(asset.id, selected.id, selected.kind)] : [];
   });
 }
 /** Reuse only an already-authorized blob; opening the viewer adds no thumbnail request. */

@@ -144,21 +144,16 @@ if (hasSingleInstanceLock)
     registerClipboardIpc(ctx);
     const originalDragExporter = new OriginalDragExporter({
       rootPath: path.join(app.getPath('temp'), 'SekerGallery', 'OriginalDrag'),
-      fetchOriginal: (assetId, signal, libraryMode) =>
-        ctx
-          .currentBrowserSession()
-          .fetch(
-            `/api/${libraryMode === 'PHOTO' ? 'photos' : 'eagle'}/assets/${assetId}/original`,
-            {
-              credentials: 'include',
-              signal,
-              headers: {
-                accept: 'application/octet-stream',
-                'accept-encoding': 'identity',
-                'cache-control': 'no-store',
-              },
-            },
-          ),
+      fetchOriginal: (assetId, signal) =>
+        ctx.currentBrowserSession().fetch(`/api/eagle/assets/${assetId}/original`, {
+          credentials: 'include',
+          signal,
+          headers: {
+            accept: 'application/octet-stream',
+            'accept-encoding': 'identity',
+            'cache-control': 'no-store',
+          },
+        }),
     });
     await originalDragExporter.cleanupExpired().catch(() => undefined);
     ctx.clearPreparedOriginalDrags = registerOriginalDragIpc(ctx, owner, originalDragExporter);

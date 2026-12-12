@@ -6,6 +6,7 @@ import { Prisma, type PrismaClient, type EagleSmartFolderSemanticSnapshot } from
 import {
   scheduleSmartFolderSnapshot,
   backgroundScheduleSql,
+  libraryIsRunningSql,
   taskPolicyAllowsSql,
   taskPrioritySql,
 } from '@sekereagle/library-persistence';
@@ -42,14 +43,14 @@ export function smartFolderRetry(attempts: number, now = new Date()) {
 /** Space changes enqueue new snapshots; an active old-space snapshot remains readable. */
 export async function reconcileSmartFolderSpaces(client: PrismaClient, spaceId: string) {
   const folders = await client.$queryRaw<
-    Array<{ id: string; ownerId: string; libraryMode: 'PHOTO' | 'MATERIAL' }>
+    Array<{ id: string; ownerId: string; libraryMode: 'MATERIAL' }>
   >(Prisma.sql`
     SELECT f.id, f."ownerId", f."libraryMode" FROM "EagleSmartFolder" f
     CROSS JOIN LATERAL (SELECT COALESCE(f."queryJson"->'semantic',
       (SELECT jsonb_build_object('text', r->>'value', 'breadth', COALESCE(r->>'breadth','BALANCED'))
        FROM jsonb_array_elements(f."queryJson"->'conditions') c,
             jsonb_array_elements(c->'rules') r WHERE r->>'field'='SEMANTIC' AND length(trim(r->>'value'))>0 LIMIT 1)) AS intent) q
-    WHERE q.intent IS NOT NULL AND NOT EXISTS (
+    WHERE ${libraryIsRunningSql(Prisma.sql`f`)} AND q.intent IS NOT NULL AND NOT EXISTS (
       SELECT 1 FROM "EagleSmartFolderSemanticSnapshot" s WHERE s."folderId"=f.id
         AND s."ownerId"=f."ownerId" AND s."libraryMode"=f."libraryMode"
         AND s."spaceId"=${spaceId} AND s.text=q.intent->>'text'
@@ -93,6 +94,7 @@ export async function runSmartFolderBuildStep(
       "lockedUntil"=now()+interval '12 minutes', "updatedAt"=now()
     WHERE id=(SELECT id FROM "EagleSmartFolderSemanticSnapshot" s
       WHERE "spaceId"=${spaceId} AND status IN ('PENDING','BUILDING') AND "availableAt"<=now()
+        AND ${libraryIsRunningSql(Prisma.sql`s`)}
         AND ("lockedUntil" IS NULL OR "lockedUntil"<now())
         AND (${allowModelRequest} OR s."queryVector" IS NOT NULL)
         AND ${backgroundScheduleSql(Prisma.sql`s."ownerId"`, Prisma.sql`s."libraryMode"`)}

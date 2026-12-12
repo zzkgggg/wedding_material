@@ -36,7 +36,6 @@ export function useEagleProcessingUpdates(input: {
 }) {
   const queryClient = useQueryClient();
   const {
-    libraryMode,
     api: { listEagleAssetUpdates },
   } = useLibraryWorkspace();
 
@@ -70,12 +69,7 @@ export function useEagleProcessingUpdates(input: {
     const updates = updatesQuery.data;
     if (!updates?.length) return;
     input.assetStore.mergeProcessingUpdates(updates);
-    if (
-      updates.some(
-        (row) =>
-          row.lifecycleStatus === 'READY' && (libraryMode === 'PHOTO' || row.livePhotoComponent),
-      )
-    )
+    if (updates.some((row) => row.lifecycleStatus === 'READY' && row.livePhotoComponent === true))
       void queryClient.invalidateQueries({ queryKey: input.assetsQueryKey });
-  }, [input.assetStore, input.assetsQueryKey, updatesQuery.data, libraryMode, queryClient]);
+  }, [input.assetStore, input.assetsQueryKey, updatesQuery.data, queryClient]);
 }

@@ -18,14 +18,6 @@ export async function readMetadataDuplicateGroups(
     }
   };
   add(input.sameName === 'true', Prisma.sql`a."originalName"`, Prisma.sql`a."originalName"<>''`);
-  const rawCaptured = Prisma.sql`coalesce(p."capturedLocal",to_char(p."capturedAt" AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS'))`;
-  const captured = Prisma.sql`CASE WHEN position('.' in ${rawCaptured})>0
-    THEN rtrim(rtrim(${rawCaptured},'0'),'.') ELSE ${rawCaptured} END`;
-  add(
-    input.sameCapturedAt === 'true',
-    captured,
-    Prisma.sql`${captured} IS NOT NULL AND ${captured}<>''`,
-  );
   add(
     input.sameDimensions === 'true',
     Prisma.sql`a.width,a.height`,
@@ -54,8 +46,7 @@ export async function readMetadataDuplicateGroups(
     array_agg(a."rowVersion" ORDER BY ${order}) AS "rowVersions",
     array_agg(a."mediaRevision" ORDER BY ${order}) AS "mediaRevisions",a."isPrivate",
     sum(a."byteSize")::bigint-(array_agg(a."byteSize" ORDER BY ${order}))[1] AS "removableBytes"
-    FROM "EagleAsset" a LEFT JOIN "EaglePhotoMetadata" p ON p."ownerId"=a."ownerId"
-      AND p."libraryMode"=a."libraryMode" AND p."assetId"=a.id AND p."assetRevision"=a."mediaRevision"
+    FROM "EagleAsset" a
     WHERE a."ownerId"=${ownerId} AND a."libraryMode"=${libraryMode}::"LibraryMode"
       AND a."deletedAt" IS NULL AND a."purgeAfter" IS NULL AND NOT a."storageTransferredOut"
       AND (${includePrivate} OR NOT a."isPrivate") AND a."livePhotoRole" IS DISTINCT FROM 'MOTION'

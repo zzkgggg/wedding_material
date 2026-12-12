@@ -7,15 +7,15 @@ test('search compiles the canonical asset filters into a bound, owner-scoped SQL
   const hostile = "相机' OR true --";
   const query = compileSearchPredicate({
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     AND: [
-      { photoMetadata: { is: { cameraModel: { contains: hostile, mode: 'insensitive' } } } },
+      { annotation: { is: { description: { contains: hostile, mode: 'insensitive' } } } },
       { manualTagLinks: { none: { tagId: { in: ['tag'] } } } },
-      { NOT: { photoMetadata: { is: null } } },
+      { NOT: { annotation: { is: null } } },
     ],
   });
   assert.match(query.sql, /EXISTS/);
-  assert.match(query.sql, /"EaglePhotoMetadata"/);
+  assert.match(query.sql, /"EagleAssetAnnotation"/);
   assert.match(query.sql, /"EagleAssetManualTag"/);
   assert.match(query.sql, /::"LibraryMode"/);
   assert.ok(!query.sql.includes(hostile));
@@ -32,14 +32,13 @@ test('the shared rule engine remains the only definition of search filter behavi
           match: 'ANY',
           result: 'NOT_MATCH',
           rules: [
-            { id: 'a', field: 'GPS', operator: 'EQUALS', value: 'WITH' },
             { id: 'b', field: 'RATING', operator: 'EQUALS', value: '0' },
             { id: 'c', field: 'COLOR', operator: 'EQUALS', value: '#aabbcc' },
           ],
         },
       ],
     },
-    'PHOTO',
+    'MATERIAL',
   );
   const query = compileSearchPredicate(where);
   assert.match(query.sql, /NOT/);
@@ -61,7 +60,7 @@ test('unsupported fields and operators fail closed instead of falling back to an
 test('color predicates are exact scoped SQL expressions rather than Lab component boxes', () => {
   const sql = compileSearchPredicate({
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     colorMatch: '#ffffff',
   } as never);
   assert.match(sql.sql, /"mediaRevision"/);
@@ -69,4 +68,20 @@ test('color predicates are exact scoped SQL expressions rather than Lab componen
   assert.match(sql.sql, /IS NOT NULL/);
   assert.ok(sql.values.includes('#ffffff'));
   assert.ok(sql.values.includes('owner'));
+});
+
+test('a query that has already joined the asset row compiles the same predicate under its alias', () => {
+  const where = {
+    ownerId: 'owner',
+    libraryMode: 'MATERIAL' as const,
+    rating: { gte: 3 },
+    manualTagLinks: { some: { tagId: 'tag' } },
+  };
+  const standalone = compileSearchPredicate(where);
+  const joined = compileSearchPredicate(where, undefined, 'a');
+  assert.equal(joined.sql, standalone.sql.replaceAll('asset."', 'a."'));
+  assert.deepEqual(joined.values, standalone.values);
+  assert.match(joined.sql, /a\."ownerId"=\?/);
+  assert.match(joined.sql, /search_scope_1\."assetId"=a\."id"/);
+  assert.doesNotMatch(joined.sql, /"asset"\./);
 });

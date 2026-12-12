@@ -19,33 +19,40 @@ afterEach(() => {
 });
 
 describe('media resolver', () => {
-  it('uses mode-scoped URLs only when the installed client advertises support', () => {
-    const createMediaUrl = vi.fn(
-      (media: DesktopMediaRequest & { libraryMode?: string }) =>
-        `sekereagle-media://rendition/${media.libraryMode?.toLowerCase()}/${'renditionKind' in media ? media.renditionKind.toLowerCase() : ''}/${media.assetId}/${'renditionId' in media ? media.renditionId : ''}`,
-    );
+  it('uses scope-qualified URLs only when the installed client advertises support', () => {
+    const createMediaUrl = vi.fn((media: DesktopMediaRequest & { libraryMode?: string }) => {
+      const scope =
+        'libraryMode' in media && media.libraryMode ? `${media.libraryMode.toLowerCase()}/` : '';
+      return `sekereagle-media://rendition/${scope}${'renditionKind' in media ? media.renditionKind.toLowerCase() : ''}/${media.assetId}/${'renditionId' in media ? media.renditionId : ''}`;
+    });
     const bridge = { version: 1 as const, mediaCacheVersion: 2, createMediaUrl };
     (globalThis as { sekerDesktop?: SekerDesktopBridge }).sekerDesktop = bridge;
-    expect(resolveEagleRenditionUrl(assetId, renditionId, 'THUMBNAIL', 'PHOTO')).toBe(
-      `sekereagle-media://rendition/photo/thumbnail/${assetId}/${renditionId}`,
+    expect(resolveEagleRenditionUrl(assetId, renditionId, 'THUMBNAIL', 'MATERIAL')).toBe(
+      `sekereagle-media://rendition/material/thumbnail/${assetId}/${renditionId}`,
     );
-    expect(resolveEagleRenditionUrl(assetId, renditionId, 'PREVIEW', 'MATERIAL')).toBe(
+    expect(resolveEagleRenditionUrl(assetId, renditionId, 'PREVIEW')).toBe(
       `sekereagle-media://rendition/material/preview/${assetId}/${renditionId}`,
     );
+    // A v1 client predates scoping; the resolver hands it the unscoped identity.
     bridge.mediaCacheVersion = 1;
     createMediaUrl.mockClear();
-    expect(resolveEagleRenditionUrl(assetId, renditionId, 'THUMBNAIL', 'PHOTO')).toBe(
-      `/api/photos/assets/${assetId}/renditions/${renditionId}`,
+    expect(resolveEagleRenditionUrl(assetId, renditionId, 'THUMBNAIL')).toBe(
+      `sekereagle-media://rendition/thumbnail/${assetId}/${renditionId}`,
     );
-    expect(createMediaUrl).not.toHaveBeenCalled();
+    expect(createMediaUrl).toHaveBeenCalledOnce();
   });
 
-  it('copies scoped photo previews using the photo API', () => {
+  it('copies scoped material previews through the material API and rejects retired scopes', () => {
     expect(
+      resolveClipboardImageUrl(
+        `sekereagle-media://rendition/material/preview/${assetId}/${renditionId}`,
+      ),
+    ).toBe(`/api/eagle/assets/${assetId}/renditions/${renditionId}`);
+    expect(() =>
       resolveClipboardImageUrl(
         `sekereagle-media://rendition/photo/preview/${assetId}/${renditionId}`,
       ),
-    ).toBe(`/api/photos/assets/${assetId}/renditions/${renditionId}`);
+    ).toThrow(/复制来源/);
   });
 
   it('keeps ordinary web URLs unchanged when no desktop capability exists', () => {

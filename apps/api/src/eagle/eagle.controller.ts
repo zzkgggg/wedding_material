@@ -44,7 +44,7 @@ import {
 } from './eagle-operation-response.dto';
 import { Optional } from '@nestjs/common';
 import { LIBRARY_MODE } from './library-mode';
-import { PurgeEagleAssetsDto, SendEagleAssetsDto } from './eagle.dto';
+import { PurgeEagleAssetsDto } from './eagle.dto';
 import {
   Body,
   HttpCode,
@@ -250,15 +250,6 @@ export class EagleController {
   ) {
     if (!this.operations) throw new Error('Asset operation service is unavailable');
     return this.operations.cancel(principal, operationId);
-  }
-
-  @ApiAcceptedResponse({ type: EagleOperationSummaryResponseDto })
-  @Post('assets/batch/send')
-  @HttpCode(202)
-  @UseGuards(BrowserOriginGuard)
-  sendAssets(@CurrentPrincipal() principal: AuthPrincipal, @Body() input: SendEagleAssetsDto) {
-    if (!this.operations) throw new Error('Asset operation service is unavailable');
-    return this.operations.enqueue(principal, { ...input, kind: 'SEND' });
   }
 
   @Get('media-capabilities')

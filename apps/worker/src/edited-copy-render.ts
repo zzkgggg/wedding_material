@@ -9,7 +9,6 @@ import {
   buildImageProcessingJobs,
   editedCopyTag,
   inheritEditedCopyDetails,
-  inheritPhotoEditedCopy,
   lockOwnerPrivacyProjection,
 } from '@sekereagle/library-persistence';
 import {
@@ -95,8 +94,6 @@ export async function renderEditedCopy(
     committed = await db.$transaction(
       async (tx) => {
         await lockOwnerPrivacyProjection(tx, job.ownerId, job.libraryMode);
-        if (job.libraryMode === 'PHOTO')
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`photo-groups:${job.ownerId}`}))`;
         await tx.$queryRaw`SELECT id FROM "EagleAsset" WHERE id=${job.assetId} AND "ownerId"=${job.ownerId} AND "libraryMode"=${job.libraryMode}::"LibraryMode" FOR UPDATE`;
         const current = await tx.eagleAsset.findFirst({
           where: {
@@ -152,12 +149,6 @@ export async function renderEditedCopy(
             recipe: recipe as unknown as Prisma.InputJsonValue,
           },
         });
-        if (job.libraryMode === 'PHOTO')
-          await inheritPhotoEditedCopy(
-            tx,
-            { ownerId: job.ownerId, libraryMode: job.libraryMode },
-            { sourceAssetId: job.assetId, assetId: id, mediaRevision: 1 },
-          );
         await tx.eagleAssetProcessingJob.createMany({
           data: buildImageProcessingJobs({
             ownerId: job.ownerId,

@@ -15,7 +15,6 @@ import { t } from '../../i18n';
 import { getEagleEditContentUrl, getEaglePreviewContentUrl } from './eagle-media-sources';
 import { createEagleQueryKeys } from './eagle-query-keys';
 import { refreshAfterNewAsset } from './eagle-write-refresh';
-import { formatPhotoMetadata } from '../media/photo-editor/photo-editor-metadata';
 import type { PhotoMetadata } from '../media/photo-editor/photo-watermark-model';
 import type { SavedPhoto } from '../media/photo-editor/photo-editor-save';
 import type { PhotoSaveStage } from '../media/photo-editor/PhotoEditor';
@@ -49,25 +48,6 @@ export function EagleEditPhotoButton({
       {eaglePhotoEditLabel(asset)}
     </button>
   );
-}
-
-/** Use capture wall time, independent of the browser's timezone. No GPS enters the editor. */
-export function eaglePhotoWatermarkMetadata(asset: EagleAssetListItem): PhotoMetadata {
-  const data = asset.photoMetadata;
-  if (!data) return {};
-  const formatted = formatPhotoMetadata({
-    Make: data.cameraMake,
-    Model: data.cameraModel,
-    FocalLength: data.focalLength,
-    FNumber: data.aperture,
-    ExposureTime: data.exposureSeconds,
-    ISO: data.iso,
-  });
-  const wall = data.capturedLocal?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  return {
-    ...formatted,
-    capturedAt: wall ? `${wall[1]}.${wall[2]}.${wall[3]} ${wall[4]}:${wall[5]}` : undefined,
-  };
 }
 
 export interface PhotoEditSession {
@@ -138,15 +118,9 @@ export function useEaglePhotoEditing({ ownerId, scopeKey }: { ownerId: string; s
     const width = exportMedia?.width,
       height = exportMedia?.height;
     const previewSource = getEaglePreviewContentUrl(asset);
-    // Legacy material imports may need their original EXIF; do not lose watermark metadata.
-    // HEIF always uses the browse preview (browser-decodable) with the original pixel size.
+    // HEIF uses the browse preview (browser-decodable) with the original pixel size.
     const preview =
-      (asset.photoMetadata || cameraHeif) &&
-      previewSource &&
-      width &&
-      height &&
-      width > 0 &&
-      height > 0
+      cameraHeif && previewSource && width && height && width > 0 && height > 0
         ? { previewSource, sourceSize: { width, height } }
         : {};
     const sourceId = asset.id,
@@ -159,7 +133,7 @@ export function useEaglePhotoEditing({ ownerId, scopeKey }: { ownerId: string; s
       ...preview,
       name: asset.displayName,
       sourceMimeType: asset.mimeType,
-      initialMetadata: eaglePhotoWatermarkMetadata(asset),
+      initialMetadata: {},
       initialEdits,
       watermarkPresets,
       onSaveWatermarkPreset: async (templateId, variant) => {

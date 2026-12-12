@@ -94,7 +94,7 @@ export function TaskQueueBrowser({
             </thead>
             <tbody>
               {visible.map((item) => {
-                const { group, schedule, embedding, mode } = item;
+                const { group, schedule, embedding } = item;
                 const { reason } = resolveTaskPresentation(group, schedule, embedding);
                 const running = group.steps.filter((step) => step.running > 0);
                 return (
@@ -110,9 +110,7 @@ export function TaskQueueBrowser({
                         onClick={() => setSelected(keyFor(item))}
                       >
                         <strong>{taskFamilyLabels(group.id)[0]}</strong>
-                        <span className={styles.mode}>
-                          {mode === 'PHOTO' ? t('照片') : t('素材')}
-                        </span>
+                        <span className={styles.mode}>{t('素材')}</span>
                         {(group.unscanned ?? 0) > 0 && (
                           <small>{t('未扫描 {{count}} 张', { count: group.unscanned })}</small>
                         )}

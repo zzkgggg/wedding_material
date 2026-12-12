@@ -133,7 +133,7 @@ export function EagleDuplicates({ includePrivate, scopeRevision = '', onClose }:
   const filtering = filterPending || results.isPlaceholderData;
   const noConditions =
     kind !== 'EXACT' &&
-    !['sameVisual', 'sameName', 'sameCapturedAt', 'sameDimensions', 'sameFormat', 'sameBytes'].some(
+    !['sameVisual', 'sameName', 'sameDimensions', 'sameFormat', 'sameBytes'].some(
       (key) => filters[key as keyof DuplicateFilters] === 'true',
     );
   const narrowed =
@@ -174,14 +174,12 @@ export function EagleDuplicates({ includePrivate, scopeRevision = '', onClose }:
     );
     return { groupBySignature, pendingGlobal, groups };
   }, [allGroups, changes, changesRevision, filterSignature, results.dataUpdatedAt, showIgnored]);
-  const operationQueries = useAssetOperationList(includePrivate),
-    operations = operationQueries
-      .flatMap((q) => q.data ?? [])
-      .filter(
-        (op) =>
-          op.libraryMode === libraryMode &&
-          (op.kind === 'DUPLICATE_SCAN' || op.kind === 'DUPLICATE_CLEANUP'),
-      );
+  const operationList = useAssetOperationList(includePrivate),
+    operations = (operationList.data ?? []).filter(
+      (op) =>
+        op.libraryMode === libraryMode &&
+        (op.kind === 'DUPLICATE_SCAN' || op.kind === 'DUPLICATE_CLEANUP'),
+    );
   const active = operations.filter((op) => op.running || op.queued),
     scanning = active.some((op) => op.kind === 'DUPLICATE_SCAN');
   const stoppedScan = operations.some(
@@ -451,8 +449,7 @@ export function EagleDuplicates({ includePrivate, scopeRevision = '', onClose }:
             {t('查重清理')}
           </h2>
           <p>
-            {libraryMode === 'PHOTO' ? t('照片库') : t('素材库')} ·{' '}
-            {t('检查当前图库全部可访问内容，不含回收站')}
+            {t('素材库')} · {t('检查当前图库全部可访问内容，不含回收站')}
           </p>
         </div>
         <button type="button" aria-label={t('关闭查重清理')} onClick={onClose}>
@@ -1189,12 +1186,6 @@ function DuplicateComparison({
               <span>
                 {t('入库')} {new Date(item.libraryAddedAt).toLocaleDateString()}{' '}
                 {item.rating ? `· ${'★'.repeat(item.rating)}` : ''}
-                {item.photoMetadata?.capturedAt && (
-                  <>
-                    {' '}
-                    · {t('拍摄')} {new Date(item.photoMetadata.capturedAt).toLocaleString()}
-                  </>
-                )}
               </span>
               {item.manualTags.length > 0 && (
                 <span>

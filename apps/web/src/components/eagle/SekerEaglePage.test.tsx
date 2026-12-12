@@ -6,7 +6,6 @@ import { LibraryWorkspaceProvider } from '../../lib/library-workspace';
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import type * as WorkspaceModule from '../../lib/library-workspace';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,35 +49,17 @@ vi.mock('../../lib/eagle-privacy-api', async (original) => {
   return { ...api, createEaglePrivacyApi: () => api };
 });
 vi.mock('openseadragon', () => ({ default: openSeadragonMock }));
-const testWorkspaceMode = vi.hoisted(() => ({ value: 'MATERIAL' as 'MATERIAL' | 'PHOTO' }));
+
 vi.mock('../../lib/library-workspace', async (original) => {
   const actual = await original<typeof WorkspaceModule>();
   return {
     ...actual,
     useLibraryWorkspace: () => ({
       ...actual.useLibraryWorkspace(),
-      libraryMode: testWorkspaceMode.value,
+      libraryMode: 'MATERIAL',
     }),
   };
 });
-vi.mock('../photos/PhotoMap', () => ({
-  PhotoMap: ({
-    onOpen,
-  }: {
-    onOpen: (item: typeof asset, context?: Array<typeof asset>) => void;
-  }) => {
-    const first = { ...asset, id: 'map-photo-a', displayName: 'Map Photo A' };
-    const second = { ...asset, id: 'map-photo-b', displayName: 'Map Photo B' };
-    const video = { ...asset, id: 'map-video', displayName: 'Map Video', mimeType: 'video/mp4' };
-    return (
-      <>
-        <button onClick={() => onOpen(first, [first, second])}>测试地图组照片</button>
-        <button onClick={() => onOpen(video, [video])}>测试地图组视频</button>
-      </>
-    );
-  },
-}));
-
 vi.mock('../media/loading/thumbnailLoadService', () => ({
   ThumbnailLoadError: class ThumbnailLoadError extends Error {},
   ThumbnailLoadService: class ThumbnailLoadService {
@@ -285,7 +266,6 @@ function renderPage(
   ownerId = 'owner-test',
   canManageProcessing = false,
   privacyVisibility?: { enabled: boolean; durationHours: number; expiresAt: string | null },
-  modeSwitcher?: ReactNode,
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (currentOwnerId: string) => (
@@ -293,7 +273,6 @@ function renderPage(
       <MemoryRouter>
         <LibraryWorkspaceProvider ownerId={currentOwnerId} libraryMode="MATERIAL">
           <SekerEaglePage
-            modeSwitcher={modeSwitcher}
             ownerId={currentOwnerId}
             canManageProcessing={canManageProcessing}
             privacyVisibility={privacyVisibility}
@@ -344,7 +323,6 @@ describe('SekerEaglePage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    testWorkspaceMode.value = 'MATERIAL';
     delete (globalThis as { sekerDesktop?: unknown }).sekerDesktop;
     window.localStorage.clear();
     intersectionCallback = null;
@@ -525,40 +503,33 @@ describe('SekerEaglePage', () => {
     });
   });
 
-  it('places the single mode switch in the sidebar brand position without a separate header', () => {
-    renderPage(
-      'owner-test',
-      false,
-      undefined,
-      <nav aria-label="图库模式">
-        <button aria-pressed="true">素材</button>
-        <button aria-pressed="false">照片</button>
-      </nav>,
-    );
+  it('keeps the sidebar navigation header free of a separate banner', () => {
+    renderPage('owner-test');
     const sidebar = screen.getByRole('navigation', { name: '素材库导航' });
-    const switcher = within(sidebar).getByRole('navigation', { name: '图库模式' });
-    expect(screen.getAllByRole('navigation', { name: '图库模式' })).toHaveLength(1);
-    expect(within(switcher).getByRole('button', { name: '素材' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
     expect(within(sidebar).queryByText('SekerGallery')).not.toBeInTheDocument();
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
   });
 
-  it.each(['MATERIAL', 'PHOTO'] as const)(
-    'renders retained %s pages immediately even when the next request cannot finish',
-    async (mode) => {
-      testWorkspaceMode.value = mode;
-      const view = renderPage('returning-owner');
-      await screen.findByRole('button', { name: /Owl Reference/ });
-      view.rerender(<></>);
-      listEagleAssetsMock.mockImplementation(() => new Promise(() => undefined));
-      view.rerender(view.renderForOwner('returning-owner'));
-      expect(screen.getByRole('button', { name: /Owl Reference/ })).toBeInTheDocument();
-      expect(listEagleAssetsMock).toHaveBeenCalledTimes(1);
-    },
-  );
+  it('opens the agent review page from the sidebar entry', async () => {
+    renderPage('owner-test');
+    const sidebar = screen.getByRole('navigation', { name: '素材库导航' });
+    fireEvent.click(await within(sidebar).findByRole('button', { name: '整理审批' }));
+    expect(await screen.findByRole('region', { name: '整理审批' })).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: '整理审批' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('renders retained pages immediately even when the next request cannot finish', async () => {
+    const view = renderPage('returning-owner');
+    await screen.findByRole('button', { name: /Owl Reference/ });
+    view.rerender(<></>);
+    listEagleAssetsMock.mockImplementation(() => new Promise(() => undefined));
+    view.rerender(view.renderForOwner('returning-owner'));
+    expect(screen.getByRole('button', { name: /Owl Reference/ })).toBeInTheDocument();
+    expect(listEagleAssetsMock).toHaveBeenCalledTimes(1);
+  });
 
   it('coalesces rapid quick-filter changes into one list request', async () => {
     const view = renderPage();
@@ -588,18 +559,13 @@ describe('SekerEaglePage', () => {
     }
   });
 
-  it('restores this mode selection, inspector and expanded filters after switching away', async () => {
+  it('restores inspector and expanded filters after switching away and back', async () => {
     const view = renderPage('mode-ui-state');
     const card = await screen.findByRole('button', { name: /Owl Reference/ });
     fireEvent.click(card);
     fireEvent.click(screen.getByRole('button', { name: '显示素材详情' }));
     fireEvent.click(screen.getByRole('button', { name: '展开筛选' }));
     view.rerender(<></>);
-    testWorkspaceMode.value = 'PHOTO';
-    view.rerender(view.renderForOwner('mode-ui-state'));
-    expect(screen.queryByRole('toolbar', { name: '快捷筛选' })).not.toBeInTheDocument();
-    view.rerender(<></>);
-    testWorkspaceMode.value = 'MATERIAL';
     view.rerender(view.renderForOwner('mode-ui-state'));
     expect(screen.getByRole('toolbar', { name: '快捷筛选' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Owl Reference/ })).toHaveAttribute(
@@ -765,12 +731,6 @@ describe('SekerEaglePage', () => {
       expect(listEagleAssetsMock.mock.calls.at(-1)?.[0]).toMatchObject({ search: '北京' }),
     );
     view.rerender(<></>);
-    testWorkspaceMode.value = 'PHOTO';
-    view.rerender(view.renderForOwner('mode-memory'));
-    expect(screen.getByRole('searchbox')).toHaveValue('');
-    await screen.findByRole('button', { name: /Owl Reference/ });
-    view.rerender(<></>);
-    testWorkspaceMode.value = 'MATERIAL';
     view.rerender(view.renderForOwner('mode-memory'));
     expect(screen.getByRole('searchbox', { name: '搜索素材' })).toHaveValue('北京');
     view.rerender(<></>);
@@ -873,36 +833,6 @@ describe('SekerEaglePage', () => {
     ).not.toHaveLength(0);
   });
 
-  it('releases the context menu after accepting a send without hiding an unpublished source', async () => {
-    renderPage();
-    fireEvent.contextMenu(await screen.findByRole('button', { name: /Owl Reference/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '发送到照片' }));
-    await waitFor(() =>
-      expect(enqueueAssetOperationMock).toHaveBeenCalledWith({
-        kind: 'SEND',
-        assetIds: [asset.id],
-        operationId: expect.any(String),
-      }),
-    );
-    expect(await screen.findByText('正在处理 0 / 1 项')).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: '发送到照片' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Owl Reference/ })).toBeInTheDocument();
-    expect(sendEagleAssetsMock).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '查看进度' }));
-    expect(await screen.findByTestId('eagle-processing-page')).toBeInTheDocument();
-  });
-
-  it('keeps the send action visible and explains why a video cannot be sent', async () => {
-    listEagleAssetsMock.mockResolvedValue({
-      items: [{ ...asset, id: 'video-1', format: 'MP4', mimeType: 'video/mp4' }],
-      nextCursor: null,
-    });
-    renderPage();
-    fireEvent.contextMenu(await screen.findByRole('button', { name: /Owl Reference/ }));
-
-    expect(screen.getByRole('menuitem', { name: '发送到照片' })).toBeDisabled();
-    expect(screen.getByRole('note')).toHaveTextContent('发送只支持图片');
-  });
   it('loads newer neighbors after locating into the middle without discarding the current page', async () => {
     const newer = { ...asset, id: 'newer-asset', displayName: 'Newer neighbor' };
     getEagleAssetLocationMock.mockResolvedValue({ assetId: asset.id, cursor: 'middle' });
@@ -1750,7 +1680,6 @@ describe('SekerEaglePage', () => {
 
     const expectedActions = [
       '收藏',
-      '发送到照片',
       '编辑照片',
       '另存为…',
       '复制到剪贴板',
@@ -1952,12 +1881,9 @@ describe('SekerEaglePage', () => {
   it.each([
     ['MATERIAL', false],
     ['MATERIAL', true],
-    ['PHOTO', false],
-    ['PHOTO', true],
   ] as const)(
-    'does not expose a privacy visibility control on the %s home with visibility=%s',
-    async (mode, enabled) => {
-      testWorkspaceMode.value = mode;
+    'does not expose a privacy visibility control on the account home with visibility=%s',
+    async (_mode, enabled) => {
       // Even an older caller supplying the former callback cannot restore the shortcut.
       const props = {
         ownerId: 'owner-test',
@@ -1972,7 +1898,7 @@ describe('SekerEaglePage', () => {
       render(
         <QueryClientProvider client={client}>
           <MemoryRouter>
-            <LibraryWorkspaceProvider ownerId="owner-test" libraryMode={mode}>
+            <LibraryWorkspaceProvider ownerId="owner-test" libraryMode="MATERIAL">
               <SekerEaglePage {...props} />
             </LibraryWorkspaceProvider>
           </MemoryRouter>
@@ -2061,24 +1987,6 @@ describe('SekerEaglePage', () => {
         assetIds: ['asset-1'],
         operationId: expect.any(String),
       }),
-    );
-  });
-
-  it('does not offer photo date ordering inside the trash lifecycle view', async () => {
-    testWorkspaceMode.value = 'PHOTO';
-    listEagleTrashMock.mockResolvedValue({
-      items: [{ ...asset, deletedAt: '2026-11-20T01:00:00.000Z' }],
-      nextCursor: null,
-    });
-    renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: '回收站' }));
-    expect(await screen.findByRole('heading', { name: '回收站' })).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: '照片排序' })).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(listEagleTrashMock).toHaveBeenCalledWith(
-        expect.objectContaining({ sort: undefined }),
-        expect.anything(),
-      ),
     );
   });
 
@@ -2424,32 +2332,6 @@ describe('SekerEaglePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: '保存到文件夹' }));
     await waitFor(() => expect(screen.getAllByText('下载失败')).toHaveLength(2));
     expect(screen.getByRole('button', { name: '保存到文件夹' })).toBeEnabled();
-  });
-
-  it('drags PHOTO originals through a mode-aware desktop capability', async () => {
-    testWorkspaceMode.value = 'PHOTO';
-    const prepareLibraryAssetDrag = vi.fn().mockResolvedValue({ token: 'photo-drag' });
-    const prepareAssetDrag = vi.fn();
-    const startPreparedAssetDrag = vi.fn();
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      prepareAssetDrag,
-      prepareLibraryAssetDrag,
-      startPreparedAssetDrag,
-    };
-    renderPage();
-    const card = await screen.findByRole('button', { name: /Owl Reference/ });
-    expect(card).toHaveAttribute('draggable', 'true');
-    fireEvent.dragStart(card);
-    await waitFor(() =>
-      expect(prepareLibraryAssetDrag).toHaveBeenCalledWith({
-        assetIds: ['asset-1'],
-        libraryMode: 'PHOTO',
-      }),
-    );
-    await waitFor(() => expect(startPreparedAssetDrag).toHaveBeenCalledWith('photo-drag'));
-    expect(prepareAssetDrag).not.toHaveBeenCalled();
   });
 
   it('downloads selected originals only after an explicit drag gesture', async () => {
@@ -2903,7 +2785,6 @@ describe('SekerEaglePage', () => {
   });
 
   it('explains pending first builds instead of claiming the preview matched nothing', async () => {
-    testWorkspaceMode.value = 'PHOTO';
     listEagleAssetsMock.mockResolvedValue({ items: [], nextCursor: null });
     listEagleSmartFoldersMock.mockResolvedValue([
       {
@@ -2931,49 +2812,7 @@ describe('SekerEaglePage', () => {
     expect(screen.queryByText('尝试其他名称或标签。')).not.toBeInTheDocument();
   });
 
-  it('keeps photo color relevance results ungrouped by capture month', async () => {
-    testWorkspaceMode.value = 'PHOTO';
-    listEagleAssetsMock.mockResolvedValue({
-      items: [
-        {
-          ...asset,
-          chronologicalAt: '2026-04-10T12:00:00Z',
-          libraryAddedAt: '2026-04-10T12:00:00Z',
-        },
-      ],
-      nextCursor: null,
-    });
-    renderPage();
-    expect(await screen.findByText('2026年4月')).toBeVisible();
-    fireEvent.click(await screen.findByRole('button', { name: '展开筛选' }));
-    fireEvent.click(await screen.findByRole('button', { name: '添加筛选器' }));
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: '管理快捷筛选器' })).getByRole('button', {
-        name: '固定 颜色',
-      }),
-    );
-    fireEvent.click(screen.getByRole('button', { name: '关闭筛选器管理' }));
-    fireEvent.click(await screen.findByRole('button', { name: '颜色筛选' }));
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: '颜色筛选' })).getByRole('button', {
-        name: '颜色 #2e86ab',
-      }),
-    );
-    await waitFor(() => expect(screen.queryByText('2026年4月')).not.toBeInTheDocument());
-  });
-
-  it('opens semantic folders in relevance order without chronological section headings', async () => {
-    testWorkspaceMode.value = 'PHOTO';
-    listEagleAssetsMock.mockResolvedValue({
-      items: [
-        {
-          ...asset,
-          chronologicalAt: '2026-04-10T12:00:00Z',
-          libraryAddedAt: '2026-04-10T12:00:00Z',
-        },
-      ],
-      nextCursor: null,
-    });
+  it('opens semantic folders in relevance order', async () => {
     listEagleSmartFoldersMock.mockResolvedValue([
       {
         id: 'scene-folder',
@@ -2994,70 +2833,16 @@ describe('SekerEaglePage', () => {
       },
     ]);
     renderPage();
-    expect(await screen.findByText('2026年4月')).toBeVisible();
     fireEvent.click(await screen.findByRole('button', { name: '画面结果' }));
     await waitFor(() =>
       expect(listEagleAssetsMock).toHaveBeenCalledWith(
         expect.objectContaining({
           smartFolderId: 'scene-folder',
           smartFolderOrder: 'RELEVANCE',
-          sort: undefined,
         }),
         expect.anything(),
       ),
     );
-    expect(screen.getByRole('combobox', { name: '照片排序' })).toBeDisabled();
-    expect(screen.queryByText('2026年4月')).not.toBeInTheDocument();
-  });
-
-  it('sends multiple selected photos from a semantic smart folder through the operation queue', async () => {
-    testWorkspaceMode.value = 'PHOTO';
-    const second = { ...asset, id: 'asset-2', displayName: 'Second Photo' };
-    listEagleAssetsMock.mockResolvedValue({ items: [asset, second], nextCursor: null });
-    listEagleSmartFoldersMock.mockResolvedValue([
-      {
-        id: 'scene-folder',
-        name: '画面结果',
-        color: null,
-        parentId: null,
-        queryVersion: 2,
-        queryJson: { version: 2, conditions: [], semantic: { text: '截图', breadth: 'BROAD' } },
-        position: 0,
-        rowVersion: 1,
-        semanticState: {
-          id: 'snapshot',
-          status: 'READY',
-          isActive: true,
-          hasResults: true,
-          updatedAt: '2026-10-29T00:00:00Z',
-        },
-      },
-    ]);
-    renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: '画面结果' }));
-    await waitFor(() =>
-      expect(listEagleAssetsMock.mock.calls.at(-1)?.[0]).toMatchObject({
-        smartFolderId: 'scene-folder',
-      }),
-    );
-    fireEvent.click(await screen.findByRole('button', { name: /Owl Reference/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Second Photo/ }), { ctrlKey: true });
-    fireEvent.click(
-      within(screen.getByRole('toolbar', { name: '图片选择' })).getByRole('button', {
-        name: '操作',
-      }),
-    );
-    fireEvent.click(screen.getByRole('menuitem', { name: '发送到素材' }));
-    await waitFor(() =>
-      expect(enqueueAssetOperationMock).toHaveBeenCalledWith({
-        kind: 'SEND',
-        assetIds: [asset.id, second.id],
-        operationId: expect.any(String),
-      }),
-    );
-    expect(screen.getByRole('button', { name: /Owl Reference/ })).toBeVisible();
-    expect(screen.getByRole('button', { name: /Second Photo/ })).toBeVisible();
-    expect(sendEagleAssetsMock).not.toHaveBeenCalled();
   });
 
   it('keeps saved smart-folder conditions separate from temporary filter controls', async () => {
@@ -3195,170 +2980,146 @@ describe('SekerEaglePage', () => {
     confirm.mockRestore();
   });
 
-  it.each(['MATERIAL', 'PHOTO'] as const)(
-    'returns from a smart folder to the complete cached %s library',
-    async (mode) => {
-      testWorkspaceMode.value = mode;
-      const outsideFolder = { ...asset, id: 'outside-folder', displayName: 'Outside Folder' };
-      listEagleAssetsMock.mockImplementation(async (filters) => ({
-        items: filters.smartFolderId ? [asset] : [asset, outsideFolder],
-        nextCursor: null,
-      }));
-      listEagleSmartFoldersMock.mockResolvedValue([
-        {
-          id: 'folder-1',
-          name: '常用集合',
-          color: null,
-          parentId: null,
-          queryVersion: 1,
-          queryJson: { version: 1, filters: {} },
-          position: 0,
-          rowVersion: 1,
-        },
-      ]);
-      renderPage();
-      expect(await screen.findByRole('button', { name: /Outside Folder/ })).toBeVisible();
-      fireEvent.click(await screen.findByRole('button', { name: '常用集合' }));
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: /Outside Folder/ })).not.toBeInTheDocument(),
-      );
-      expect(listEagleAssetsMock.mock.lastCall?.[0]).toEqual(
-        expect.objectContaining({ smartFolderId: 'folder-1' }),
-      );
+  it('returns from a smart folder to the complete cached library', async () => {
+    const outsideFolder = { ...asset, id: 'outside-folder', displayName: 'Outside Folder' };
+    listEagleAssetsMock.mockImplementation(async (filters) => ({
+      items: filters.smartFolderId ? [asset] : [asset, outsideFolder],
+      nextCursor: null,
+    }));
+    listEagleSmartFoldersMock.mockResolvedValue([
+      {
+        id: 'folder-1',
+        name: '常用集合',
+        color: null,
+        parentId: null,
+        queryVersion: 1,
+        queryJson: { version: 1, filters: {} },
+        position: 0,
+        rowVersion: 1,
+      },
+    ]);
+    renderPage();
+    expect(await screen.findByRole('button', { name: /Outside Folder/ })).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: '常用集合' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Outside Folder/ })).not.toBeInTheDocument(),
+    );
+    expect(listEagleAssetsMock.mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({ smartFolderId: 'folder-1' }),
+    );
 
-      fireEvent.click(screen.getByRole('button', { name: '全部' }));
-      expect(await screen.findByRole('heading', { name: '全部' })).toBeVisible();
-      expect(await screen.findByRole('button', { name: /Outside Folder/ })).toBeVisible();
-      expect(listEagleAssetsMock).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: '全部' }));
+    expect(await screen.findByRole('heading', { name: '全部' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /Outside Folder/ })).toBeVisible();
+    expect(listEagleAssetsMock).toHaveBeenCalledTimes(2);
 
-      fireEvent.click(screen.getByRole('button', { name: '常用集合' }));
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: /Outside Folder/ })).not.toBeInTheDocument(),
-      );
-      expect(listEagleAssetsMock).toHaveBeenCalledTimes(2);
-    },
-  );
+    fireEvent.click(screen.getByRole('button', { name: '常用集合' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Outside Folder/ })).not.toBeInTheDocument(),
+    );
+    expect(listEagleAssetsMock).toHaveBeenCalledTimes(2);
+  });
 
   it.each(
-    (['MATERIAL', 'PHOTO'] as const).flatMap((mode) =>
-      [
-        '标签',
-        '任务中心',
-        '待处理',
-        '设置',
-        '回收站',
-        mode === 'PHOTO' ? '隐私照片' : '隐私素材',
-        ...(mode === 'PHOTO' ? ['地图', '人物', '整理审批', '照片统计'] : []),
-      ].map((destination) => ({ mode, destination })),
-    ),
-  )(
-    'exits smart-folder scope when $mode sidebar opens $destination',
-    async ({ mode, destination }) => {
-      testWorkspaceMode.value = mode;
-      listEagleSmartFoldersMock.mockResolvedValue([
-        {
-          id: 'folder-sidebar',
-          name: '侧栏集合',
-          color: null,
-          parentId: null,
-          queryVersion: 1,
-          queryJson: { version: 1, filters: {} },
-          position: 0,
-          rowVersion: 1,
-        },
-      ]);
-      renderPage(
-        'owner-test',
-        false,
-        destination.startsWith('隐私')
-          ? { enabled: true, durationHours: 1, expiresAt: null }
-          : undefined,
-      );
-      const sidebar = screen.getByRole('navigation', {
-        name: mode === 'PHOTO' ? '照片库导航' : '素材库导航',
-      });
-      fireEvent.click(await within(sidebar).findByRole('button', { name: '侧栏集合' }));
-      expect(within(sidebar).getByRole('treeitem', { name: '侧栏集合' })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      );
-      const button = within(sidebar).getByRole('button', { name: new RegExp(`^${destination}`) });
-      fireEvent.click(button);
-      expect(within(sidebar).getByRole('treeitem', { name: '侧栏集合' })).toHaveAttribute(
-        'aria-selected',
-        'false',
-      );
-      expect(button).toHaveAttribute('aria-current', 'page');
-      expect(sidebar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-      fireEvent.click(within(sidebar).getByRole('button', { name: /^全部/ }));
-      expect(await screen.findByRole('heading', { name: '全部' })).toBeVisible();
-      expect(within(sidebar).getByRole('button', { name: /^全部/ })).toHaveAttribute(
-        'aria-current',
-        'page',
-      );
-    },
-  );
+    ['标签', '任务中心', '待处理', '设置', '回收站', '隐私素材', '整理审批'].map((destination) => ({
+      destination,
+    })),
+  )('exits smart-folder scope when the sidebar opens $destination', async ({ destination }) => {
+    listEagleSmartFoldersMock.mockResolvedValue([
+      {
+        id: 'folder-sidebar',
+        name: '侧栏集合',
+        color: null,
+        parentId: null,
+        queryVersion: 1,
+        queryJson: { version: 1, filters: {} },
+        position: 0,
+        rowVersion: 1,
+      },
+    ]);
+    renderPage(
+      'owner-test',
+      false,
+      destination.startsWith('隐私')
+        ? { enabled: true, durationHours: 1, expiresAt: null }
+        : undefined,
+    );
+    const sidebar = screen.getByRole('navigation', { name: '素材库导航' });
+    fireEvent.click(await within(sidebar).findByRole('button', { name: '侧栏集合' }));
+    expect(within(sidebar).getByRole('treeitem', { name: '侧栏集合' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const button = within(sidebar).getByRole('button', { name: new RegExp(`^${destination}`) });
+    fireEvent.click(button);
+    expect(within(sidebar).getByRole('treeitem', { name: '侧栏集合' })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+    expect(button).toHaveAttribute('aria-current', 'page');
+    expect(sidebar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    fireEvent.click(within(sidebar).getByRole('button', { name: /^全部/ }));
+    expect(await screen.findByRole('heading', { name: '全部' })).toBeVisible();
+    expect(within(sidebar).getByRole('button', { name: /^全部/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
 
-  it.each(['MATERIAL', 'PHOTO'] as const)(
-    'opens a %s smart folder immediately when navigation clears temporary filters',
-    async (mode) => {
-      testWorkspaceMode.value = mode;
-      listEagleSmartFoldersMock.mockResolvedValue([
-        {
-          id: 'immediate-folder',
-          name: '即时集合',
-          color: null,
-          parentId: null,
-          queryVersion: 1,
-          queryJson: { version: 1, filters: {} },
-          position: 0,
-          rowVersion: 1,
-        },
-      ]);
-      const view = renderPage();
-      await screen.findByRole('button', { name: /Owl Reference/ });
-      fireEvent.click(screen.getByRole('button', { name: '展开筛选' }));
-      fireEvent.click(screen.getByRole('button', { name: '格式筛选' }));
-      fireEvent.click(
-        within(screen.getByRole('dialog', { name: '格式筛选' })).getByRole('checkbox', {
-          name: 'WEBP',
-        }),
-      );
-      await waitFor(() =>
-        expect(JSON.stringify(listEagleAssetsMock.mock.lastCall?.[0])).toContain('webp'),
-      );
-      const searchInput = screen.getByRole('searchbox', {
-        name: mode === 'PHOTO' ? '搜索照片' : '搜索素材',
+  it('opens a smart folder immediately when navigation clears temporary filters', async () => {
+    listEagleSmartFoldersMock.mockResolvedValue([
+      {
+        id: 'immediate-folder',
+        name: '即时集合',
+        color: null,
+        parentId: null,
+        queryVersion: 1,
+        queryJson: { version: 1, filters: {} },
+        position: 0,
+        rowVersion: 1,
+      },
+    ]);
+    const view = renderPage();
+    await screen.findByRole('button', { name: /Owl Reference/ });
+    fireEvent.click(screen.getByRole('button', { name: '展开筛选' }));
+    fireEvent.click(screen.getByRole('button', { name: '格式筛选' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '格式筛选' })).getByRole('checkbox', {
+        name: 'WEBP',
+      }),
+    );
+    await waitFor(() =>
+      expect(JSON.stringify(listEagleAssetsMock.mock.lastCall?.[0])).toContain('webp'),
+    );
+    const searchInput = screen.getByRole('searchbox', { name: '搜索素材' });
+    fireEvent.change(searchInput, { target: { value: '北京' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    await waitFor(() =>
+      expect(listEagleAssetsMock.mock.lastCall?.[0]).toMatchObject({ search: '北京' }),
+    );
+    const before = listEagleAssetsMock.mock.calls.length;
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '即时集合' }));
       });
-      fireEvent.change(searchInput, { target: { value: '北京' } });
-      fireEvent.keyDown(searchInput, { key: 'Enter' });
-      await waitFor(() =>
-        expect(listEagleAssetsMock.mock.lastCall?.[0]).toMatchObject({ search: '北京' }),
-      );
-      const before = listEagleAssetsMock.mock.calls.length;
-      vi.useFakeTimers();
-      try {
-        await act(async () => {
-          fireEvent.click(screen.getByRole('button', { name: '即时集合' }));
-        });
-        expect(listEagleAssetsMock).toHaveBeenCalledTimes(before + 1);
-        expect(listEagleAssetsMock.mock.lastCall?.[0]).toMatchObject({
-          smartFolderId: 'immediate-folder',
-          search: '北京',
-          rules: undefined,
-        });
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(300);
-        });
-        expect(listEagleAssetsMock).toHaveBeenCalledTimes(before + 1);
-        expect(screen.queryByText('正在更新结果…')).not.toBeInTheDocument();
-        expect(screen.queryByRole('status', { name: '正在加载…' })).not.toBeInTheDocument();
-      } finally {
-        view.unmount();
-        vi.useRealTimers();
-      }
-    },
-  );
+      expect(listEagleAssetsMock).toHaveBeenCalledTimes(before + 1);
+      expect(listEagleAssetsMock.mock.lastCall?.[0]).toMatchObject({
+        smartFolderId: 'immediate-folder',
+        search: '北京',
+        rules: undefined,
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300);
+      });
+      expect(listEagleAssetsMock).toHaveBeenCalledTimes(before + 1);
+      expect(screen.queryByText('正在更新结果…')).not.toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: '正在加载…' })).not.toBeInTheDocument();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
 
   it('only shows nonblocking loading feedback for a slow smart-folder request', async () => {
     listEagleSmartFoldersMock.mockResolvedValue([
@@ -3862,46 +3623,5 @@ describe('SekerEaglePage', () => {
     fireEvent.keyDown(menu, { key: 'Escape' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
-  });
-  it('opens photos and videos outside the loaded timeline through the shared viewer and uses location-page navigation', async () => {
-    testWorkspaceMode.value = 'PHOTO';
-    const view = renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: '地图' }));
-    fireEvent.click(await screen.findByRole('button', { name: '测试地图组照片' }));
-    expect(await screen.findByRole('dialog', { name: 'Map Photo A' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '下一张' }));
-    expect(await screen.findByRole('dialog', { name: 'Map Photo B' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    fireEvent.click(screen.getByRole('button', { name: '测试地图组视频' }));
-    expect(await screen.findByRole('dialog', { name: 'Map Video' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '载入更多照片' })).not.toBeInTheDocument();
-    view.rerender(view.renderForOwner('another-owner'));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Map Video' })).not.toBeInTheDocument(),
-    );
-  });
-  it('switches photo ordering to added time and remembers it for the workspace', async () => {
-    testWorkspaceMode.value = 'PHOTO';
-    renderPage();
-    const select = await screen.findByRole('combobox', { name: '照片排序' });
-    expect(select).toHaveValue('CAPTURED_AT');
-    await waitFor(() =>
-      expect(listEagleAssetsMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({ sort: 'CAPTURED_AT' }),
-        expect.anything(),
-      ),
-    );
-    fireEvent.change(select, { target: { value: 'ADDED_AT' } });
-    await waitFor(() =>
-      expect(listEagleAssetsMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({ sort: 'ADDED_AT' }),
-        expect.anything(),
-      ),
-    );
-    expect(
-      JSON.parse(
-        window.localStorage.getItem('seker-eagle.preferences.v1:["owner-test","PHOTO"]') ?? '{}',
-      ),
-    ).toMatchObject({ photoSort: 'ADDED_AT' });
   });
 });

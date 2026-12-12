@@ -2,8 +2,6 @@ import { requireApi } from './api-dependencies.mjs';
 import { createPrismaAdapter } from '../../packages/library-persistence/dist/index.js';
 import { verifyUploadPublication } from './upload-publication-probe.mjs';
 import { verifyServerEdits } from './server-edits-acceptance.mjs';
-import { URLSearchParams } from 'node:url';
-import { serveMapArchive } from '../maps/serve-map-archive.mjs';
 import { DEFAULT_PHOTO_EDITS } from '../../packages/library-core/dist/index.js';
 /* global setTimeout, clearTimeout, console */
 import assert from 'node:assert/strict';
@@ -197,12 +195,6 @@ try {
       req.pipe(upstream);
       return;
     }
-    if (await serveMapArchive(req, res, join(root, '.local/maps/data'))) return;
-    if (req.url.startsWith('/maps/')) {
-      res.writeHead(404);
-      res.end();
-      return;
-    }
     try {
       const path = resolve(root, 'apps/web/dist', `.${decodeURIComponent(req.url.split('?')[0])}`);
       if (
@@ -268,8 +260,6 @@ try {
     S3_ACCESS_KEY_ID: accessKey,
     S3_SECRET_ACCESS_KEY: secretKey,
     MLX_EMBEDDING_URL: 'http://127.0.0.1:9',
-    PHOTO_FACE_PYTHON: process.env.PHOTO_FACE_PYTHON || resolve('.omx/photo-face/venv/bin/python'),
-    PHOTO_FACE_MODEL_DIR: process.env.PHOTO_FACE_MODEL_DIR || resolve('.omx/photo-face/models'),
   };
   assertSafeRuntimeTarget({
     databaseUrl: env.DATABASE_URL,
@@ -319,12 +309,6 @@ try {
       role: 'ADMIN',
     },
   });
-  if (process.env.PHOTO_WORKBENCH_STATISTICS_SAMPLES)
-    await writeFile(
-      join(artifacts, 'photo-statistics-credentials.json'),
-      JSON.stringify({ origin, email: owner.email, password: testPassword }),
-      { mode: 0o600 },
-    );
   browserLogin = () =>
     fetch(`${origin}/api/auth/login`, {
       method: 'POST',
@@ -341,10 +325,9 @@ try {
     },
     { expiresIn: '24h' },
   );
-  for (const libraryMode of ['MATERIAL', 'PHOTO'])
-    await db.eagleProcessingSetting.create({
-      data: { ownerId: owner.id, libraryMode, mode: 'MANUAL' },
-    });
+  await db.eagleProcessingSetting.create({
+    data: { ownerId: owner.id, libraryMode: 'MATERIAL', mode: 'MANUAL' },
+  });
   const s3 = new S3Client({
     endpoint: env.S3_ENDPOINT,
     region: env.S3_REGION,
@@ -383,7 +366,7 @@ try {
         .catch(() => false),
     'API readiness',
   );
-  const rejected = await fetch(`${origin}/api/photos/assets`, {
+  const rejected = await fetch(`${origin}/api/eagle/assets`, {
     headers: { cookie: `sekereagle_access=${legacyAccessToken}` },
   });
   assert.equal(rejected.status, 401, 'signed tokens without a session family are rejected');
@@ -529,16 +512,13 @@ try {
     }
     throw new Error('upload validation timed out');
   }
-  const a = await upload('photos', sharpPhoto, 'public-sample-synthetic-exif.jpg'),
-    b = await upload('photos', blurryPhoto, 'public-sample-blurred.jpg'),
+  const a = await upload('eagle', sharpPhoto, 'public-sample-synthetic-exif.jpg'),
+    b = await upload('eagle', blurryPhoto, 'public-sample-blurred.jpg'),
     material = await upload('eagle', sharpPhoto, 'material-independent.jpg');
   assert.notEqual(a.assetId, material.assetId);
   assert.notEqual(a.assetId, b.assetId);
-  for (const [mode, assetId] of [
-    ['photos', a.assetId],
-    ['eagle', material.assetId],
-  ]) {
-    const response = await fetch(`${origin}/api/${mode}/assets/${assetId}/original`, {
+  for (const assetId of [a.assetId, material.assetId]) {
+    const response = await fetch(`${origin}/api/eagle/assets/${assetId}/original`, {
       headers: { cookie: `sekereagle_access=${accessToken}` },
     });
     assert.equal(response.status, 200);
@@ -561,53 +541,26 @@ try {
       .extract({ left: sample.left, top: sample.top, width: sample.width, height: sample.height })
       .jpeg({ quality: 95 })
       .toBuffer();
-    for (const mode of ['photos', 'eagle']) {
-      const uploaded = await upload(mode, bytes, `public-sample-${sample.name}.jpg`);
-      aspectAssetIds.set(`${mode}:${sample.name}`, uploaded.assetId);
-    }
+    const uploaded = await upload('eagle', bytes, `public-sample-${sample.name}.jpg`);
+    aspectAssetIds.set(`eagle:${sample.name}`, uploaded.assetId);
   }
   child('apps/worker/dist/main.js', env, 'worker');
   await waitFor(
     async () =>
-      (await db.eagleAsset.count({ where: { ownerId: owner.id, lifecycleStatus: 'READY' } })) === 7,
+      (await db.eagleAsset.count({ where: { ownerId: owner.id, lifecycleStatus: 'READY' } })) === 5,
     'generated previews',
     240,
   );
-  const photos = await api('/photos/assets?limit=20');
-  assert.equal(photos.items.length, 4);
   const materials = await api('/eagle/assets?limit=20');
-  assert.equal(materials.items.length, 3);
+  assert.equal(materials.items.length, 5);
   for (const sample of aspectSamples) {
-    for (const [mode, items] of [
-      ['photos', photos.items],
-      ['eagle', materials.items],
-    ]) {
-      const item = items.find((item) => item.id === aspectAssetIds.get(`${mode}:${sample.name}`));
-      assert.ok(item, `${sample.name} sample exists in each isolated mode`);
-      assert.equal(item.width, sample.width);
-      assert.equal(item.height, sample.height);
-    }
+    const item = materials.items.find(
+      (row) => row.id === aspectAssetIds.get(`eagle:${sample.name}`),
+    );
+    assert.ok(item, `${sample.name} sample exists`);
+    assert.equal(item.width, sample.width);
+    assert.equal(item.height, sample.height);
   }
-  const shareAssetId = aspectAssetIds.get('photos:landscape');
-  const shareHeaders = { cookie: `sekereagle_access=${accessToken}` };
-  const shareResponse = await fetch(`${origin}/api/photos/assets/${shareAssetId}/share-image`, {
-    headers: shareHeaders,
-  });
-  assert.equal(shareResponse.status, 200);
-  assert.equal(shareResponse.headers.get('content-type'), 'image/jpeg');
-  assert.equal(shareResponse.headers.get('cache-control'), 'private, no-store');
-  const shareBytes = Buffer.from(await shareResponse.arrayBuffer());
-  assert.equal(shareBytes.subarray(0, 2).toString('hex'), 'ffd8');
-  const shareMetadata = await sharp(shareBytes).metadata();
-  assert.ok(Math.max(shareMetadata.width, shareMetadata.height) <= 4_096);
-  const crossModeShare = await fetch(`${origin}/api/eagle/assets/${shareAssetId}/share-image`, {
-    headers: shareHeaders,
-  });
-  assert.equal(crossModeShare.status, 404);
-  const capturedPhoto = photos.items.find((item) => item.id === b.assetId);
-  assert.equal(capturedPhoto.photoMetadata.cameraModel, 'Test Camera');
-  assert.equal(capturedPhoto.photoMetadata.capturedAt, '2024-03-01T04:30:01.000Z');
-  assert.equal((await api('/photos/assets?limit=20&gps=WITH')).items.length, 1);
   if (basic) {
     if (process.env.PHOTO_WORKBENCH_EDITED_COPY === '1') {
       const editedBytes = await sharp(sharpPhoto)
@@ -615,10 +568,9 @@ try {
         .rotate(90)
         .png()
         .toBuffer();
-      for (const [mode, sourceId] of [
-        ['eagle', material.assetId],
-        ['photos', a.assetId],
-      ]) {
+      {
+        const mode = 'eagle';
+        const sourceId = material.assetId;
         const detail = await api(`/${mode}/assets/${sourceId}`);
         const editRecipe = { version: 1, edits: { ...DEFAULT_PHOTO_EDITS, exposure: 0.25 } };
         await api(
@@ -654,23 +606,6 @@ try {
         );
         assert.equal(copy.width, 512);
         assert.equal(copy.height, 256);
-        if (mode === 'photos') {
-          assert.equal(
-            copy.chronologicalAt,
-            detail.chronologicalAt,
-            'pixel processing must retain source timeline position',
-          );
-          assert.equal(copy.photoMetadata.captureMetadataInherited, true);
-          assert.equal(copy.photoMetadata.cameraModel, detail.photoMetadata.cameraModel);
-          assert.equal(copy.photoMetadata.capturedAt, detail.photoMetadata.capturedAt);
-          const photoPage = await api('/photos/assets?limit=100');
-          const stack = photoPage.photoStacks.find((row) => row.assetIds.includes(sourceId));
-          assert.ok(
-            stack?.assetIds.includes(copy.id),
-            'published edited copy belongs to source stack',
-          );
-          assert.equal(stack.cover.id, copy.id, 'processed edited copy becomes the default cover');
-        }
         const original = await fetch(`${origin}/api/${mode}/assets/${sourceId}/original`, {
           headers: { cookie: `sekereagle_access=${accessToken}` },
         });
@@ -685,89 +620,24 @@ try {
             source: detail,
             bytes: editedBytes,
           });
-        const other = mode === 'photos' ? 'eagle' : 'photos';
-        const denied = await fetch(`${origin}/api/${other}/uploads`, {
-          method: 'POST',
-          headers: {
-            cookie: `sekereagle_access=${accessToken}`,
-            origin,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({
-            originalName: 'edited.png',
-            mimeType: 'image/png',
-            size: editedBytes.length,
-            duplicatePolicy: 'CREATE_COPY',
-            copySourceAssetId: sourceId,
-            copySourceRowVersion: detail.rowVersion,
-          }),
-        });
-        assert.equal(denied.status, 404);
       }
       console.log(
         'Existing editor copy HTTP upload, original preservation, previews and mode boundaries passed.',
       );
     }
   }
-  let people, groups;
-  if (!basic) {
-    const faceScan = await api('/photos/photography/people/scan', {});
-    // Starting a scan accepts missing work without promoting existing jobs or bypassing pause.
-    assert.equal(faceScan.queued, 0, 'preview publication already queued every face job');
-    assert.equal(
-      await db.eagleAssetProcessingJob.count({
-        where: { ownerId: owner.id, kind: 'ANALYZE_PHOTO_FACES', lane: 'BACKGROUND' },
-      }),
-      4,
-    );
-    assert.equal(
-      (
-        await db.eagleProcessingSetting.findUnique({
-          where: { ownerId_libraryMode: { ownerId: owner.id, libraryMode: 'PHOTO' } },
-        })
-      ).mode,
-      'MANUAL',
-    );
-    assert.equal(await db.eaglePhotoFace.count({ where: { ownerId: owner.id } }), 0);
-    await db.eagleProcessingSetting.update({
-      where: { ownerId_libraryMode: { ownerId: owner.id, libraryMode: 'PHOTO' } },
-      data: { mode: 'ALWAYS' },
-    });
-    await waitFor(
-      async () =>
-        (await db.eagleAssetProcessingJob.count({
-          where: { ownerId: owner.id, kind: 'ANALYZE_PHOTO_FACES', status: 'COMPLETED' },
-        })) === 4,
-      'local face inference',
-      240,
-    );
-    await db.eagleProcessingSetting.update({
-      where: { ownerId_libraryMode: { ownerId: owner.id, libraryMode: 'PHOTO' } },
-      data: { mode: 'MANUAL' },
-    });
-    people = await api('/photos/photography/people');
-    assert.ok(people.people.length >= 1);
-    const automaticGroups = await api('/photos/photography/groups');
-    assert.equal(automaticGroups.length, 1, 'worker automatically stacks matching photographs');
-    const groupScan = await api('/photos/photography/groups/scan', {});
-    assert.equal(groupScan.created, 0, 'batch scan preserves the existing automatic stack');
-    groups = await api('/photos/photography/groups');
-    assert.equal(groups[0].bestAssetId, a.assetId);
-  }
   const cameraCases = [];
   if (process.env.PHOTO_WORKBENCH_CAMERA === '1') {
     const fixtures = await createCameraFixtures(join(root, '.omx/test-camera/workbench'));
     for (const fixture of fixtures) {
       const bytes = await readFile(fixture.path);
-      for (const mode of ['photos', 'eagle']) {
-        const uploaded = await upload(mode, bytes, fixture.name, fixture.mimeType);
-        cameraCases.push({
-          ...fixture,
-          mode,
-          assetId: uploaded.assetId,
-          sha256: createHash('sha256').update(bytes).digest('hex'),
-        });
-      }
+      const uploaded = await upload('eagle', bytes, fixture.name, fixture.mimeType);
+      cameraCases.push({
+        ...fixture,
+        mode: 'eagle',
+        assetId: uploaded.assetId,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      });
     }
     await waitFor(
       async () =>
@@ -832,18 +702,10 @@ try {
           (await api(`/${sample.mode}/assets/${sample.assetId}`)).mimeType,
           sample.mimeType,
         );
-        const otherMode = sample.mode === 'photos' ? 'eagle' : 'photos';
-        const denied = await fetch(
-          `${origin}/api/${otherMode}/assets/${sample.assetId}/renditions/${edit.id}`,
-          {
-            headers: { cookie: `sekereagle_access=${accessToken}` },
-          },
-        );
-        assert.equal(denied.status, 404, 'RAW edit derivative remains mode scoped');
         const { readMediaProcessingFacts } =
           await import('../../apps/api/dist/eagle/media-processing-facts.js');
         const stored = await db.eagleAsset.findUniqueOrThrow({ where: { id: sample.assetId } });
-        const mode = sample.mode === 'photos' ? 'PHOTO' : 'MATERIAL';
+        const mode = 'MATERIAL';
         const preview = detail.renditions.find(
           (row) => row.kind === 'PREVIEW' && row.variant === 'default',
         );
@@ -860,10 +722,7 @@ try {
             false,
             `RAW missing ${variant} copy must be repairable`,
           );
-          await api(
-            `/admin/${sample.mode === 'photos' ? 'photo' : 'eagle'}-processing/reconcile`,
-            {},
-          );
+          await api('/admin/eagle-processing/reconcile', {});
           await waitFor(
             async () => {
               const row = await api(`/${sample.mode}/assets/${sample.assetId}`);
@@ -901,12 +760,6 @@ try {
         assert.equal(ranged.status, 206);
         assert.match(ranged.headers.get('content-range'), /^bytes 0-31\//);
         assert.equal((await ranged.arrayBuffer()).byteLength, 32);
-        const otherMode = sample.mode === 'photos' ? 'eagle' : 'photos';
-        const denied = await fetch(
-          `${origin}/api/${otherMode}/assets/${sample.assetId}/renditions/${playback.id}`,
-          { headers: { cookie: `sekereagle_access=${accessToken}`, range: 'invalid' } },
-        );
-        assert.equal(denied.status, 404, 'scope denial precedes range validation');
       }
     }
   }
@@ -918,7 +771,8 @@ try {
     );
     // Movie-first imports verify pairing does not depend on upload order.
     const ordered = [fixtures[1], fixtures[0], fixtures[2], fixtures[3]];
-    for (const mode of ['photos', 'eagle']) {
+    {
+      const mode = 'eagle';
       const samples = [];
       for (const fixture of ordered) {
         const row = await upload(mode, fixture.bytes, fixture.name, fixture.mimeType);
@@ -948,7 +802,6 @@ try {
           (row) => row.kind === 'PREVIEW' && row.mimeType.startsWith('image/'),
         ),
       );
-      const otherMode = mode === 'photos' ? 'eagle' : 'photos';
       for (const [assetId, renditionId] of [
         [movie.assetId, paired.livePhotoMotion.renditionId],
         [
@@ -962,14 +815,6 @@ try {
         );
         assert.equal(response.status, 206);
         assert.equal((await response.arrayBuffer()).byteLength, 32);
-        assert.equal(
-          (
-            await fetch(`${origin}/api/${otherMode}/assets/${assetId}/renditions/${renditionId}`, {
-              headers: { cookie: `sekereagle_access=${accessToken}` },
-            })
-          ).status,
-          404,
-        );
       }
       await db.eagleAsset.update({ where: { id: movie.assetId }, data: { isPrivate: true } });
       assert.equal((await api(`/${mode}/assets/${still.assetId}`)).livePhotoMotion, undefined);
@@ -1002,333 +847,6 @@ try {
       }
     }
   }
-  const sendCases = [];
-  if (process.env.PHOTO_WORKBENCH_SEND === '1') {
-    const sendAndAwait = async (mode, input) => {
-      const receipt = await api(`/${mode}/assets/batch/send`, input);
-      assert.equal(receipt.id, input.operationId);
-      await waitFor(
-        async () => {
-          const current = (await api(`/${mode}/operations`)).find((row) => row.id === receipt.id);
-          if (current?.failed) throw new Error('Sending smoke operation failed');
-          return current?.completed === current?.total;
-        },
-        'independent send operation',
-        480,
-      );
-      const items = await db.eagleAssetOperationItem.findMany({
-        where: { operationId: receipt.id },
-        select: { id: true },
-      });
-      const transfers = await db.eagleLibraryTransfer.findMany({
-        where: { id: { in: items.map((row) => row.id) }, status: 'COMPLETED' },
-      });
-      const assets = transfers.flatMap((row) => row.result.assets);
-      return {
-        targetMode: transfers[0].targetMode,
-        movedCount: receipt.total,
-        componentCount: assets.length,
-        assets,
-      };
-    };
-
-    const sample = liveCases.find((row) => row.mode === 'eagle' && row.name === 'apple-live.jpg');
-    if (!sample) throw new Error('Sending smoke requires PHOTO_WORKBENCH_LIVE=1');
-    const input = { operationId: randomUUID(), assetIds: [sample.assetId] };
-    const original = await api(`/eagle/assets/${sample.assetId}`);
-    const sourceHashes = new Map();
-    for (const id of [sample.assetId, original.livePhotoMotion.assetId]) {
-      const response = await fetch(`${origin}/api/eagle/assets/${id}/original`, {
-        headers: { cookie: `sekereagle_access=${accessToken}` },
-      });
-      assert.equal(response.status, 200);
-      sourceHashes.set(
-        id,
-        createHash('sha256')
-          .update(Buffer.from(await response.arrayBuffer()))
-          .digest('hex'),
-      );
-    }
-    const existingPhoto = liveCases.find(
-      (row) => row.mode === 'photos' && row.name === 'apple-live.jpg',
-    );
-    await api('/photos/assets/batch/trash', { assetIds: [existingPhoto.assetId] });
-    const result = await sendAndAwait('eagle', input);
-    assert.equal(result.targetMode, 'PHOTO');
-    assert.equal(result.componentCount, 2);
-    assert.deepEqual(await sendAndAwait('eagle', input), result);
-    assert.equal(
-      (
-        await fetch(`${origin}/api/eagle/assets/${sample.assetId}`, {
-          headers: { cookie: `sekereagle_access=${accessToken}` },
-        })
-      ).status,
-      404,
-    );
-    for (const row of result.assets) {
-      const before = await fetch(`${origin}/api/eagle/assets/${row.sourceId}/original`, {
-        headers: { cookie: `sekereagle_access=${accessToken}` },
-      });
-      const after = await fetch(`${origin}/api/photos/assets/${row.assetId}/original`, {
-        headers: { cookie: `sekereagle_access=${accessToken}` },
-      });
-      assert.equal(before.status, 404, 'sent sources cannot be read from the recycle bin');
-      assert.equal(after.status, 200);
-      assert.equal(
-        sourceHashes.get(row.sourceId),
-        createHash('sha256')
-          .update(Buffer.from(await after.arrayBuffer()))
-          .digest('hex'),
-      );
-    }
-    await waitFor(
-      async () =>
-        (await db.eagleAsset.count({
-          where: { id: { in: result.assets.map((row) => row.assetId) }, lifecycleStatus: 'READY' },
-        })) === result.assets.length,
-      'sent live photo previews',
-      480,
-    );
-    const targetId = result.assets.find((row) => row.sourceId === sample.assetId).assetId;
-    const target = await api(`/photos/assets/${targetId}`);
-    assert.equal(
-      target.livePhotoMotion.assetId,
-      result.assets.find((row) => row.sourceId !== sample.assetId).assetId,
-    );
-    assert.equal(target.displayName, original.displayName);
-    sendCases.push(result);
-    const reverse = await sendAndAwait('photos', {
-      operationId: randomUUID(),
-      assetIds: [targetId],
-    });
-    assert.equal(reverse.targetMode, 'MATERIAL');
-    assert.equal(reverse.componentCount, 2);
-    await waitFor(
-      async () =>
-        (await db.eagleAsset.count({
-          where: { id: { in: reverse.assets.map((row) => row.assetId) }, lifecycleStatus: 'READY' },
-        })) === reverse.assets.length,
-      'reverse sent live photo previews',
-      480,
-    );
-    const materialTargetId = reverse.assets.find((row) => row.sourceId === targetId).assetId;
-    const materialTarget = await api(`/eagle/assets/${materialTargetId}`);
-    assert.equal(
-      materialTarget.livePhotoMotion.assetId,
-      reverse.assets.find((row) => row.sourceId !== targetId).assetId,
-    );
-    sendCases.push(reverse);
-  }
-  if (process.env.PHOTO_WORKBENCH_STATISTICS_SAMPLES) {
-    const fixture = JSON.parse(
-      await readFile(process.env.PHOTO_WORKBENCH_STATISTICS_SAMPLES, 'utf8'),
-    );
-    assert.equal(fixture.source, 'read-only-nas-originals');
-    assert.ok(fixture.samples.length > 0 && fixture.samples.length <= 32);
-    let sampleBytes = 0;
-    const sampleIds = [];
-    for (const [index, sample] of fixture.samples.entries()) {
-      const bytes = Buffer.from(sample.bytes, 'base64');
-      sampleBytes += bytes.length;
-      assert.ok(bytes.length <= 3 * 1024 * 1024 && sampleBytes <= 48 * 1024 * 1024);
-      const uploaded = await upload(
-        'photos',
-        bytes,
-        `nas-statistics-sample-${index + 1}.jpg`,
-        'image/jpeg',
-      );
-      sampleIds.push(uploaded.assetId);
-    }
-    await waitFor(
-      async () =>
-        (await db.eaglePhotoMetadata.count({
-          where: { ownerId: owner.id, libraryMode: 'PHOTO', assetId: { in: sampleIds } },
-        })) === new Set(sampleIds).size,
-      'sample photography metadata',
-      720,
-    );
-    const stats = await api('/photos/photography/statistics');
-    assert.ok(stats.total >= new Set(sampleIds).size);
-    assert.equal(
-      stats.cameras.reduce((n, x) => n + x.count, 0),
-      stats.total,
-    );
-    assert.equal(
-      stats.lenses.reduce((n, x) => n + x.count, 0),
-      stats.total,
-    );
-    assert.equal(
-      stats.points.reduce((n, x) => n + x.count, 0),
-      stats.total - stats.unknownDate,
-    );
-    const endpoint = '/api/photos/photography/statistics';
-    assert.equal((await fetch(`${origin}${endpoint}`)).status, 401);
-    for (const suffix of [
-      '?ownerId=other',
-      '?includePrivate=true',
-      '?start=2024-02-30',
-      '?grain=hour',
-    ]) {
-      assert.equal(
-        (
-          await fetch(`${origin}${endpoint}${suffix}`, {
-            headers: { cookie: `sekereagle_access=${accessToken}` },
-          })
-        ).status,
-        400,
-      );
-    }
-    assert.equal(
-      (
-        await fetch(`${origin}/api/eagle/photography/statistics`, {
-          headers: { cookie: `sekereagle_access=${accessToken}` },
-        })
-      ).status,
-      404,
-    );
-    const query = new URLSearchParams({
-      cameras: stats.cameras.find((x) => x.key)?.key ?? '',
-      lenses: stats.lenses.find((x) => x.key)?.key ?? '',
-      groupBy: 'lens',
-    });
-    const filtered = await api(`/photos/photography/statistics?${query}`);
-    assert.ok(filtered.total <= stats.total);
-    await writeFile(
-      join(artifacts, 'photo-statistics-real-samples.json'),
-      JSON.stringify(
-        {
-          sampleCount: fixture.samples.length,
-          photoCount: stats.total,
-          cameraCount: stats.cameras.length,
-          lensCount: stats.lenses.length,
-          periods: stats.periods.length,
-          unknownDate: stats.unknownDate,
-          checks: 'passed',
-          source: 'read-only NAS originals imported through local authenticated uploads',
-        },
-        null,
-        2,
-      ),
-    );
-    console.log(
-      `Real NAS samples imported into isolated workbench: ${fixture.samples.length}; statistics HTTP validation passed.`,
-    );
-  }
-  if (process.env.PHOTO_WORKBENCH_MAP_DISTRIBUTION === '1') {
-    // Independent synthetic originals: never relocate or relabel the user's sample photographs.
-    const ids = [];
-    const dms = (value) => {
-      const degrees = Math.floor(value),
-        minutes = Math.floor((value - degrees) * 60);
-      return `${degrees}/1 ${minutes}/1 ${Math.round(((value - degrees) * 60 - minutes) * 600000)}/10000`;
-    };
-    for (let index = 0; index < 192; index++) {
-      const angle = index * 2.399963229728653,
-        radius = Math.sqrt((index + 0.5) / 192);
-      const latitude = 34 + 8 * radius * Math.sin(angle),
-        longitude = 114 + 13 * radius * Math.cos(angle);
-      const bytes = await sharp(source)
-        .rotate((index % 4) * 90)
-        .modulate({ hue: (index * 11) % 360 })
-        .withExif({
-          IFD0: { Make: 'Synthetic map distribution test', Model: 'Synthetic map camera' },
-          IFD3: {
-            GPSLatitudeRef: 'N',
-            GPSLatitude: dms(latitude),
-            GPSLongitudeRef: 'E',
-            GPSLongitude: dms(longitude),
-          },
-        })
-        .jpeg({ quality: 75 })
-        .toBuffer();
-      const uploaded = await upload('photos', bytes, `map-distribution-synthetic-${index + 1}.jpg`);
-      ids.push(uploaded.assetId);
-    }
-    await waitFor(
-      async () =>
-        (await db.eaglePhotoMetadata.count({
-          where: { ownerId: owner.id, assetId: { in: ids }, latitude: { not: null } },
-        })) === 192,
-      'synthetic distribution metadata',
-      720,
-    );
-    await waitFor(
-      async () => {
-        const state = await db.eaglePhotoMapState.findUnique({
-          where: { ownerId_libraryMode: { ownerId: owner.id, libraryMode: 'PHOTO' } },
-        });
-        return Boolean(state?.activeSnapshotId && state.builtVersion === state.requestedVersion);
-      },
-      'idle map snapshot publication',
-      1800,
-    );
-    const map = await api('/photos/photography/map?west=98&east=129&south=24&north=44&zoom=6');
-    assert.ok(map.clusters.length >= 160);
-    console.log(
-      `Created 192 explicitly synthetic distribution photos; ${map.clusters.length} visible locations in one viewport.`,
-    );
-  }
-  if (process.env.PHOTO_WORKBENCH_APPROVAL_SAMPLES === '1') {
-    const portrait = aspectAssetIds.get('photos:portrait');
-    const landscape = aspectAssetIds.get('photos:landscape');
-    assert.ok(portrait && landscape);
-    const demos = [
-      {
-        kind: 'CITY',
-        title: '本地演示 · 补充拍摄城市',
-        rationale: '这是一份本地合成照片的审批演示，杭州只是演示位置，并非真实拍摄地点。',
-        ids: [b.assetId, portrait],
-        city: {
-          id: 'demo-hangzhou',
-          name: '杭州',
-          country: '中国',
-          region: '浙江',
-          latitude: 30.25,
-          longitude: 120.15,
-          precision: 'CITY',
-        },
-      },
-      {
-        kind: 'SEND_TO_MATERIAL',
-        title: '本地演示 · 发送示例图到素材',
-        rationale: '这份演示申请仅包含合成示例图片，用于验证发送审批，不涉及真实照片。',
-        ids: [landscape],
-      },
-      {
-        kind: 'DELETE',
-        title: '本地演示 · 移入照片回收站',
-        rationale: '这是本地合成示例照片的删除申请演示。这里只提出申请，不会自动删除。',
-        ids: [a.assetId],
-      },
-    ];
-    await waitFor(
-      async () =>
-        (await db.eagleAsset.count({
-          where: { id: { in: demos.flatMap((item) => item.ids) }, lifecycleStatus: 'READY' },
-        })) === 4,
-      'approval sample previews',
-      720,
-    );
-    for (const demo of demos)
-      await api('/photos/agent/requests', {
-        kind: demo.kind,
-        title: demo.title,
-        rationale: demo.rationale,
-        items: demo.ids.map((assetId) => ({
-          assetId,
-          ...(demo.city ? { city: demo.city } : {}),
-          evidenceIds: [],
-          visualReviewed: true,
-          rationale: demo.rationale,
-        })),
-      });
-    assert.equal(
-      await db.eaglePhotoAgentSuggestion.count({ where: { ownerId: owner.id, status: 'PENDING' } }),
-      4,
-    );
-    assert.equal(await db.eaglePhotoLocation.count({ where: { ownerId: owner.id } }), 0);
-    console.log('Seeded three synthetic approval requests; no photo operation was applied.');
-  }
   if (process.env.PHOTO_WORKBENCH_TASK_CENTER === '1') {
     const ordinary = await db.user.create({
       data: {
@@ -1353,149 +871,58 @@ try {
         headers: { cookie, origin: requestOrigin, 'content-type': 'application/json' },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    assert.equal((await call('/photos/tasks', 'GET', undefined, origin, '')).status, 401);
-    for (const mode of ['eagle', 'photos']) {
-      const overview = await call(`/${mode}/tasks`);
-      assert.equal(overview.status, 200);
-      const groups = (await overview.json()).groups;
-      if (mode === 'eagle') assert.deepEqual(groups, []);
-      else {
-        assert.equal(groups.length, 1);
-        assert.equal(groups[0].id, 'FACES');
-        assert.equal(groups[0].unscanned, 0);
-      }
-    }
+    assert.equal((await call('/eagle/tasks', 'GET', undefined, origin, '')).status, 401);
+    const overview = await call('/eagle/tasks');
+    assert.equal(overview.status, 200);
+    assert.deepEqual((await overview.json()).groups, []);
     assert.equal(
-      (await call('/photos/tasks/start', 'POST', { family: 'FACES' }, origin, '')).status,
+      (await call('/eagle/tasks/start', 'POST', { family: 'EMBEDDING' }, origin, '')).status,
       401,
     );
     assert.equal(
-      (await call('/photos/tasks/start', 'POST', { family: 'FACES' }, 'https://invalid.example'))
+      (await call('/eagle/tasks/start', 'POST', { family: 'EMBEDDING' }, 'https://invalid.example'))
         .status,
       403,
     );
-    assert.equal(
-      (
-        await fetch(`${origin}/api/photos/tasks/start`, {
-          method: 'POST',
-          headers: { cookie: ordinaryCookie, 'content-type': 'application/json' },
-          body: JSON.stringify({ family: 'FACES' }),
-        })
-      ).status,
-      403,
-    );
-    assert.equal((await call('/eagle/tasks/start', 'POST', { family: 'FACES' })).status, 404);
-    assert.equal((await call('/photos/tasks/start', 'POST', { family: 'COLOR' })).status, 400);
-    assert.equal(
-      (await call('/photos/tasks/start', 'POST', { family: 'FACES', ownerId: owner.id })).status,
-      400,
-    );
-    await db.eagleTaskPolicy.create({
-      data: { ownerId: ordinary.id, libraryMode: 'PHOTO', family: 'FACES', paused: true },
-    });
-    const scanAssets = [];
-    for (const isPrivate of [false, true]) {
-      const id = randomUUID();
-      const asset = await db.eagleAsset.create({
-        data: {
-          id,
-          ownerId: ordinary.id,
-          libraryMode: 'PHOTO',
-          originalName: 'synthetic.jpg',
-          displayName: 'Synthetic',
-          normalizedDisplayName: 'synthetic',
-          mimeType: 'image/jpeg',
-          format: 'jpeg',
-          byteSize: 1,
-          mediaRevision: 1,
-          lifecycleStatus: 'READY',
-          isPrivate,
-          originalObjectKey: `users/${ordinary.id}/assets/${id}/original.jpg`,
-        },
-      });
-      await db.eagleAssetRendition.create({
-        data: {
-          ownerId: ordinary.id,
-          libraryMode: 'PHOTO',
-          assetId: id,
-          kind: 'PREVIEW',
-          revision: 1,
-          variant: 'default',
-          status: 'READY',
-          storageKey: `users/${ordinary.id}/assets/${id}/preview.jpg`,
-          mimeType: 'image/jpeg',
-          byteSize: 1,
-        },
-      });
-      scanAssets.push(asset);
-    }
-    const accepted = await call('/photos/tasks/start', 'POST', { family: 'FACES' });
-    assert.equal(accepted.status, 201);
-    assert.equal((await accepted.json()).queued, 1);
-    assert.equal(
-      (await (await call('/photos/tasks/start', 'POST', { family: 'FACES' })).json()).queued,
-      0,
-    );
-    const pausedAfterStart = await (await call('/photos/tasks')).json();
-    assert.equal(pausedAfterStart.groups.find((group) => group.id === 'FACES').policy.paused, true);
-    assert.equal(
-      await db.eagleAssetProcessingJob.count({ where: { assetId: scanAssets[1].id } }),
-      0,
-    );
-    assert.equal(
-      await db.eagleAssetProcessingJob.count({
-        where: { ownerId: ordinary.id, libraryMode: 'MATERIAL' },
-      }),
-      0,
-    );
-    assert.equal(
-      await db.eagleAssetProcessingJob.count({
-        where: { ownerId: ordinary.id, lane: 'BACKGROUND', status: 'PENDING' },
-      }),
-      1,
-    );
-    for (const mode of ['eagle', 'photos']) {
-      for (const [path, method] of [
-        ['summary', 'GET'],
-        ['settings', 'PATCH'],
-        ['scan-missing', 'POST'],
-        ['retry-failed', 'POST'],
-      ]) {
-        assert.equal(
-          (await call(`/${mode}/ai-tags/${path}`, method, method === 'GET' ? undefined : {}))
-            .status,
-          404,
-        );
-      }
-      assert.equal((await call(`/${mode}/tasks/retry`, 'POST', { family: 'AI_TAGS' })).status, 400);
+    for (const [path, method] of [
+      ['summary', 'GET'],
+      ['settings', 'PATCH'],
+      ['scan-missing', 'POST'],
+      ['retry-failed', 'POST'],
+    ]) {
       assert.equal(
-        (
-          await call(`/${mode}/tasks/policy`, 'PATCH', {
-            family: 'AI_TAGS',
-            paused: false,
-            priority: 1,
-          })
-        ).status,
-        400,
+        (await call(`/eagle/ai-tags/${path}`, method, method === 'GET' ? undefined : {})).status,
+        404,
       );
     }
+    assert.equal((await call('/eagle/tasks/retry', 'POST', { family: 'AI_TAGS' })).status, 400);
+    assert.equal(
+      (
+        await call('/eagle/tasks/policy', 'PATCH', {
+          family: 'AI_TAGS',
+          paused: false,
+          priority: 1,
+        })
+      ).status,
+      400,
+    );
     const schedule = { mode: 'ALWAYS', nightStart: '23:00', nightEnd: '06:00' };
     assert.equal(
-      (await call('/photos/tasks/settings', 'PATCH', schedule, 'https://untrusted.invalid')).status,
+      (await call('/eagle/tasks/settings', 'PATCH', schedule, 'https://untrusted.invalid')).status,
       403,
     );
     assert.equal(
-      (await call('/photos/tasks/settings', 'PATCH', { ...schedule, ownerId: owner.id })).status,
+      (await call('/eagle/tasks/settings', 'PATCH', { ...schedule, ownerId: owner.id })).status,
       400,
     );
     assert.equal(
-      (await call('/photos/tasks/settings', 'PATCH', { ...schedule, nightStart: '25:00' })).status,
+      (await call('/eagle/tasks/settings', 'PATCH', { ...schedule, nightStart: '25:00' })).status,
       400,
     );
-    assert.equal((await call('/photos/tasks/settings', 'PATCH', schedule)).status, 200);
+    assert.equal((await call('/eagle/tasks/settings', 'PATCH', schedule)).status, 200);
     assert.equal(
       (
-        await call('/photos/tasks/policy', 'PATCH', {
+        await call('/eagle/tasks/policy', 'PATCH', {
           family: 'EMBEDDING',
           paused: true,
           priority: 1,
@@ -1504,13 +931,13 @@ try {
       200,
     );
     assert.equal(
-      (await call('/photos/tasks/policy', 'PATCH', { family: 'BROWSE', paused: true, priority: 1 }))
+      (await call('/eagle/tasks/policy', 'PATCH', { family: 'BROWSE', paused: true, priority: 1 }))
         .status,
       400,
     );
     assert.equal(
       (
-        await call('/photos/tasks/policy', 'PATCH', {
+        await call('/eagle/tasks/policy', 'PATCH', {
           family: 'EMBEDDING',
           paused: true,
           priority: 9,
@@ -1520,15 +947,9 @@ try {
     );
     assert.equal(
       await db.eagleTaskPolicy.count({ where: { ownerId: ordinary.id, libraryMode: 'MATERIAL' } }),
-      0,
+      1,
     );
-    assert.equal(
-      await db.eagleTaskPolicy.count({ where: { ownerId: ordinary.id, libraryMode: 'PHOTO' } }),
-      2,
-    );
-    console.log(
-      'Task center HTTP acceptance passed: ordinary owner, Origin, strict DTOs and immutable mode scope.',
-    );
+    console.log('Task center HTTP acceptance passed: ordinary owner, Origin and strict DTOs.');
   }
   if (process.env.PHOTO_WORKBENCH_SERVER_EDITS === '1')
     await verifyServerEdits({
@@ -1541,28 +962,6 @@ try {
       accessToken,
       ownerId: owner.id,
     });
-  if (process.env.PHOTO_WORKBENCH_PEOPLE === '1') {
-    const { verifyPeopleReviewHttp } = await import('./people-review-http.mjs');
-    await waitFor(
-      async () =>
-        (await db.eagleAssetRendition.count({
-          where: { assetId: { in: [a.assetId, b.assetId] }, kind: 'PREVIEW', status: 'READY' },
-        })) >= 2,
-      'people HTTP previews',
-      480,
-    );
-    console.log(
-      JSON.stringify(
-        await verifyPeopleReviewHttp({
-          db,
-          origin,
-          accessToken,
-          ownerId: owner.id,
-          assetIds: [a.assetId, b.assetId],
-        }),
-      ),
-    );
-  }
   if (process.env.PHOTO_WORKBENCH_DUPLICATES === '1') {
     const { verifyDuplicatesHttp } = await import('./duplicates-http.mjs');
     // Opt-in, synthetic-only review set: independent byte-verified originals and
@@ -1574,7 +973,7 @@ try {
           .jpeg({ quality: 70 + index })
           .toBuffer();
         const sample = await upload(
-          'photos',
+          'eagle',
           bytes,
           `京都旅行_相机原片_第${index + 1}组_长文件名比较样图.jpg`,
         );
@@ -1612,7 +1011,7 @@ try {
   }
   if (basic) {
     console.log(
-      'Photo HTTP smoke passed: sessions, uploads, editor copies, camera formats, live photos and cross-library sends requested by flags.',
+      'Material HTTP smoke passed: sessions, uploads, editor copies, camera formats and live photos requested by flags.',
     );
     if (process.argv.includes('--serve')) {
       const result = {
@@ -1641,11 +1040,9 @@ try {
   // Synthetic historical import dates make the full-library date rail visible in acceptance.
   // Files without EXIF retain the production fallback: chronologicalAt equals libraryAddedAt.
   const historicalImports = [
-    [aspectAssetIds.get('photos:portrait'), '2025-06-01T12:00:00Z'],
-    [aspectAssetIds.get('photos:landscape'), '2023-09-01T12:00:00Z'],
-    ...cameraCases
-      .filter((row) => row.mode === 'photos')
-      .map((row, index) => [row.assetId, `${2022 - index}-02-01T12:00:00Z`]),
+    [aspectAssetIds.get('eagle:portrait'), '2025-06-01T12:00:00Z'],
+    [aspectAssetIds.get('eagle:landscape'), '2023-09-01T12:00:00Z'],
+    ...cameraCases.map((row, index) => [row.assetId, `${2022 - index}-02-01T12:00:00Z`]),
   ];
   for (const [id, timestamp] of historicalImports) {
     if (!id) continue;
@@ -1683,36 +1080,19 @@ try {
     );
   }
   s3.destroy();
-  const metadata = await db.eaglePhotoMetadata.findMany({
-    where: { ownerId: owner.id },
-    select: {
-      assetId: true,
-      sharpnessScore: true,
-      cameraModel: true,
-      latitude: true,
-      longitude: true,
-    },
-  });
   const result = {
     pid: process.pid,
     origin,
     loginUrl: `${origin}/__test/login`,
     containers,
     ownerId: owner.id,
-    photos: (await api('/photos/assets?limit=100')).items.length,
     materials: (await api('/eagle/assets?limit=100')).items.length,
     liveCases,
-    sendCases,
-    cameraCases: cameraCases.map(({ name, mimeType, mode, assetId }) => ({
+    cameraCases: cameraCases.map(({ name, mimeType, assetId }) => ({
       name,
       mimeType,
-      mode,
       assetId,
     })),
-    people: people.people.length,
-    faces: people.people.reduce((n, p) => n + p.faces.length, 0),
-    groups: groups.length,
-    metadata,
     source: {
       url: 'https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut',
       license: 'NASA public domain',
@@ -1723,7 +1103,7 @@ try {
     status: 'passed',
   };
   await writeFile(join(artifacts, workbenchRecord), JSON.stringify(result, null, 2));
-  console.log(`Photo smoke passed. Isolated acceptance site: ${result.loginUrl}`);
+  console.log(`Material smoke passed. Isolated acceptance site: ${result.loginUrl}`);
   if (process.argv.includes('--serve')) await new Promise(() => {});
   else await cleanup();
 } catch (error) {

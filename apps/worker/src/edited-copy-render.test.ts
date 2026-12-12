@@ -90,7 +90,7 @@ test('source scope is verified before an original can be read', async () => {
   await assert.rejects(
     renderEditedCopy(db, storage, 'sekereagle-assets', {
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
     } as EagleAssetProcessingJob),
     /对象不属于当前用户/,
   );

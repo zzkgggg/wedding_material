@@ -28,9 +28,9 @@ export async function verifyServerEdits({
   })
     .jpeg()
     .toBuffer();
-  const created = await upload('photos', bytes, 'server-edit-synthetic.jpg');
+  const created = await upload('eagle', bytes, 'server-edit-synthetic.jpg');
   const before = await db.eagleAsset.findUniqueOrThrow({ where: { id: created.assetId } });
-  const source = await api(`/photos/assets/${created.assetId}`);
+  const source = await api(`/eagle/assets/${created.assetId}`);
   const recipe = {
     version: 1,
     edits: {
@@ -62,10 +62,9 @@ export async function verifyServerEdits({
     assert.equal(response.status, status);
     await response.arrayBuffer();
   }
-  const path = `/photos/assets/${source.id}/edit-renders`;
+  const path = `/eagle/assets/${source.id}/edit-renders`;
   await rejected(path, { ...input, ownerId: randomUUID() }, 400);
   await rejected(path, input, 403, { origin: 'https://untrusted.invalid' });
-  await rejected(`/eagle/assets/${source.id}/edit-renders`, input, 404);
   await rejected(path, { ...input, rowVersion: source.rowVersion + 1 }, 409);
   const other = await db.user.create({
     data: { email: `${randomUUID()}@example.invalid`, passwordHash: 'synthetic-only' },
@@ -73,7 +72,7 @@ export async function verifyServerEdits({
   const foreign = await db.eagleAsset.create({
     data: {
       ownerId: other.id,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       originalName: 'hidden.png',
       displayName: 'hidden',
       normalizedDisplayName: 'hidden',
@@ -83,7 +82,7 @@ export async function verifyServerEdits({
       originalObjectKey: `users/${other.id}/assets/${randomUUID()}/source.png`,
     },
   });
-  await rejected(`/photos/assets/${foreign.id}/edit-renders`, input, 404);
+  await rejected(`/eagle/assets/${foreign.id}/edit-renders`, input, 404);
   const first = await api(path, input),
     duplicate = await api(path, input);
   assert.equal(first.id, duplicate.id, 'same intent cannot create duplicate jobs');
@@ -107,7 +106,7 @@ export async function verifyServerEdits({
     include: { manualTagLinks: { include: { tag: true } }, editRecipe: true },
   });
   assert.equal(copy.ownerId, ownerId);
-  assert.equal(copy.libraryMode, 'PHOTO');
+  assert.equal(copy.libraryMode, 'MATERIAL');
   assert.equal(copy.width, 1920, 'crop uses original dimensions, never the 1600px preview');
   assert.ok(copy.height > 1920, 'server renders watermark at original resolution');
   assert.ok(copy.manualTagLinks.some((link) => link.tag.name === '已编辑'));
@@ -129,20 +128,6 @@ export async function verifyServerEdits({
     before.originalObjectKey,
     'source remains immutable',
   );
-  const materialCreated = await upload('eagle', bytes, 'material-server-edit.jpg');
-  const material = await api(`/eagle/assets/${materialCreated.assetId}`);
-  const materialPath = `/eagle/assets/${material.id}/edit-renders`;
-  const materialJob = await api(materialPath, {
-    ...input,
-    requestId: randomUUID(),
-    mediaRevision: material.mediaRevision,
-    rowVersion: material.rowVersion,
-  });
-  const materialCopy = await complete(`${materialPath}/${materialJob.id}`);
-  assert.equal(
-    (await db.eagleAsset.findUniqueOrThrow({ where: { id: materialCopy.id } })).libraryMode,
-    'MATERIAL',
-  );
   // The packaged 64³ Leica table exercises the actual ~4.2 MB wire payload.
   const png = decode(
     await readFile(
@@ -154,7 +139,6 @@ export async function verifyServerEdits({
     { checkCrc: true },
   );
   const lut = writePortableLut(parsePngLut(png.data, png.width, png.height, png.channels));
-  assert.equal((await api('/photos/media-capabilities')).serverPhotoEditing, 1);
   assert.equal((await api('/eagle/media-capabilities')).serverPhotoEditing, 1);
   const lutJob = await api(path, {
     ...input,
@@ -171,6 +155,6 @@ export async function verifyServerEdits({
     'stale source cannot publish as current',
   );
   log(
-    'Server photo edits passed: full-resolution output, canonical effects, packaged 64³ Leica LUT, idempotency, owner/mode/Origin/DTO/version boundaries.',
+    'Server edits passed: full-resolution output, canonical effects, packaged 64³ Leica LUT, idempotency, owner/Origin/DTO/version boundaries.',
   );
 }

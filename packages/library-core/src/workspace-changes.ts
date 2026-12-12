@@ -15,21 +15,21 @@ export const WORKSPACE_CHANGE_KINDS = [
 export type WorkspaceChangeKind = (typeof WORKSPACE_CHANGE_KINDS)[number];
 export type WorkspaceChangeEvent = {
   ownerId: string;
-  libraryMode: 'MATERIAL' | 'PHOTO';
+  libraryMode: 'MATERIAL';
   kinds: readonly WorkspaceChangeKind[];
   public: boolean;
 };
 export interface WorkspaceChanges {
   health?: { worker: 'ONLINE' | 'OFFLINE'; embedding: 'READY' | 'UNKNOWN' | 'OFFLINE' | 'DRIFTED' };
   epoch: string;
-  scopes: Record<'MATERIAL' | 'PHOTO', Record<WorkspaceChangeKind, string>>;
+  scopes: Record<'MATERIAL', Record<WorkspaceChangeKind, string>>;
 }
 export function parseWorkspaceChange(value: string): WorkspaceChangeEvent | null {
   try {
     const event = JSON.parse(value) as WorkspaceChangeEvent;
     return typeof event.ownerId === 'string' &&
       !!event.ownerId &&
-      (event.libraryMode === 'MATERIAL' || event.libraryMode === 'PHOTO') &&
+      event.libraryMode === 'MATERIAL' &&
       typeof event.public === 'boolean' &&
       Array.isArray(event.kinds) &&
       event.kinds.length > 0 &&

@@ -32,9 +32,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY packages/media-core/python/requirements.txt /tmp/camera-media-requirements.txt
 RUN python3 -m venv /opt/camera-media && /opt/camera-media/bin/pip install --no-cache-dir -r /tmp/camera-media-requirements.txt
 ENV CAMERA_RAW_PYTHON=/opt/camera-media/bin/python
-ARG WITH_PHOTO_FACE=0
-COPY services/photo-face/requirements.txt /tmp/photo-face-requirements.txt
-RUN if [ "$WITH_PHOTO_FACE" = "1" ]; then apt-get update && apt-get install -y --no-install-recommends python3 python3-venv && python3 -m venv /opt/photo-face && /opt/photo-face/bin/pip install --no-cache-dir -r /tmp/photo-face-requirements.txt && rm -rf /var/lib/apt/lists/*; fi
 ENV NODE_ENV=production
 WORKDIR /sekereagle
 COPY --from=build /sekereagle/node_modules ./node_modules
@@ -47,6 +44,5 @@ COPY --from=build /sekereagle/packages/media-core ./packages/media-core
 COPY --from=build /sekereagle/packages/eagle-filter-core ./packages/eagle-filter-core
 COPY --from=build /sekereagle/packages/vector-core ./packages/vector-core
 COPY package.json package-lock.json ./
-COPY services/photo-face services/photo-face
 USER node
 CMD ["node", "apps/worker/dist/main.js"]

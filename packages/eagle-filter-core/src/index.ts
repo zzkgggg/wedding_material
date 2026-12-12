@@ -3,11 +3,6 @@ export const EAGLE_FILTER_QUERY_VERSION = 2 as const;
 
 export type EagleFilterField =
   | 'SEMANTIC'
-  | 'CITY'
-  | 'CAMERA_MODEL'
-  | 'LENS_MODEL'
-  | 'GPS'
-  | 'PERSON'
   | 'NAME'
   | 'FORMAT'
   | 'MANUAL_TAGS'
@@ -21,8 +16,7 @@ export type EagleFilterField =
   | 'DESCRIPTION'
   | 'SOURCE_URL'
   | 'ADDED_AT'
-  | 'MODIFIED_AT'
-  | 'CAPTURED_AT';
+  | 'MODIFIED_AT';
 
 export type EagleFilterOperator =
   | 'CONTAINS'
@@ -106,7 +100,6 @@ export type StoredEagleFilterQuery = EagleFilterQuery | LegacyEagleFilterQuery;
 export interface EagleFilterFieldDefinition {
   field: EagleFilterField;
   smartFolderOnly?: boolean;
-  libraryModes?: readonly ('MATERIAL' | 'PHOTO')[];
   kind: 'TEXT' | 'SELECT' | 'TAGS' | 'NUMBER' | 'DATE' | 'COLOR';
   operators: readonly EagleFilterOperator[];
   defaultOperator: EagleFilterOperator;
@@ -136,31 +129,6 @@ export const EAGLE_FILTER_FIELDS: readonly EagleFilterFieldDefinition[] = [
     kind: 'TEXT',
     operators: ['SIMILAR'],
     defaultOperator: 'SIMILAR',
-    defaultValue: '',
-  },
-  ...(['CITY', 'CAMERA_MODEL', 'LENS_MODEL'] as const).map((field) => ({
-    field,
-    libraryModes: ['PHOTO'] as const,
-    kind: 'TEXT' as const,
-    operators: TEXT_OPERATORS,
-    defaultOperator: 'CONTAINS' as const,
-    defaultValue: '',
-  })),
-  {
-    field: 'GPS',
-    libraryModes: ['PHOTO'],
-    kind: 'SELECT',
-    operators: ['EQUALS'],
-    defaultOperator: 'EQUALS',
-    defaultValue: 'WITH',
-    options: [{ value: 'WITH' }, { value: 'WITHOUT' }],
-  },
-  {
-    field: 'PERSON',
-    libraryModes: ['PHOTO'],
-    kind: 'TEXT',
-    operators: ['EQUALS'],
-    defaultOperator: 'EQUALS',
     defaultValue: '',
   },
   {
@@ -258,14 +226,6 @@ export const EAGLE_FILTER_FIELDS: readonly EagleFilterFieldDefinition[] = [
     operators: TEXT_OPERATORS,
     defaultOperator: 'CONTAINS',
     defaultValue: '',
-  },
-  {
-    field: 'CAPTURED_AT',
-    kind: 'DATE',
-    operators: DATE_OPERATORS,
-    defaultOperator: 'AFTER',
-    defaultValue: '',
-    libraryModes: ['PHOTO'],
   },
   {
     field: 'ADDED_AT',
@@ -555,18 +515,14 @@ function addLegacyDateRange(
   });
 }
 
-export function getEagleFilterFields(libraryMode: 'MATERIAL' | 'PHOTO') {
-  return EAGLE_FILTER_FIELDS.filter(
-    (definition) => !definition.libraryModes || definition.libraryModes.includes(libraryMode),
-  );
+/** The material library is the only library; the parameter stays for call-site compatibility. */
+export function getEagleFilterFields(_libraryMode?: string) {
+  return EAGLE_FILTER_FIELDS;
 }
-export function assertEagleFilterQueryMode(
-  query: EagleFilterQuery,
-  libraryMode: 'MATERIAL' | 'PHOTO',
-) {
-  const allowed = new Set(getEagleFilterFields(libraryMode).map(({ field }) => field));
+export function assertEagleFilterQueryMode(query: EagleFilterQuery, _libraryMode?: string) {
+  const allowed = new Set(EAGLE_FILTER_FIELDS.map(({ field }) => field));
   if (query.conditions.some(({ rules }) => rules.some(({ field }) => !allowed.has(field))))
-    throw new Error('摄影筛选只适用于照片图库。');
+    throw new Error('筛选字段在当前图库不可用。');
 }
 
 /** One bounded vector intent per folder; its placement obeys the ordinary Boolean groups. */

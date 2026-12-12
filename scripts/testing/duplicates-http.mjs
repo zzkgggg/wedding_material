@@ -40,7 +40,7 @@ export async function verifyDuplicatesHttp({
     data: {
       id: cloneId,
       ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       originalName: 'same-photo-imported-again.jpg',
       displayName: '重复导入样图',
       normalizedDisplayName: 'duplicate sample',
@@ -69,7 +69,7 @@ export async function verifyDuplicatesHttp({
     await db.eagleAssetRendition.create({
       data: {
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         assetId: cloneId,
         kind: rendition.kind,
         variant: rendition.variant,
@@ -83,19 +83,18 @@ export async function verifyDuplicatesHttp({
       },
     });
   }
-  assert.equal((await call('/photos/duplicates', 'GET', undefined, origin, '')).status, 401);
-  let response = await call('/photos/duplicates');
+  assert.equal((await call('/eagle/duplicates', 'GET', undefined, origin, '')).status, 401);
+  let response = await call('/eagle/duplicates');
   assert.equal(response.status, 200);
   const page = await response.json();
   const group = page.groups.find((g) => g.previews.some((r) => r.id === cloneId));
   assert.ok(group, 'new exact copy is visible over the real authenticated API');
-  response = await call(`/photos/duplicates/${group.signature}/members`);
+  response = await call(`/eagle/duplicates/${group.signature}/members`);
   assert.equal(response.status, 200);
   assert.ok((await response.json()).items.some((row) => row.id === cloneId));
-  assert.equal((await call(`/eagle/duplicates/${group.signature}/members`)).status, 404);
   assert.equal(
     (
-      await call('/photos/duplicates/cleanup', 'POST', {
+      await call('/eagle/duplicates/cleanup', 'POST', {
         operationId: randomUUID(),
         groups: [{ signature: group.signature, keepIds: [source.id] }],
         ownerId,
@@ -106,7 +105,7 @@ export async function verifyDuplicatesHttp({
   assert.equal(
     (
       await call(
-        '/photos/duplicates/scan',
+        '/eagle/duplicates/scan',
         'POST',
         { operationId: randomUUID() },
         'https://untrusted.invalid',
@@ -115,7 +114,7 @@ export async function verifyDuplicatesHttp({
     403,
   );
   const operationId = randomUUID();
-  response = await call('/photos/duplicates/cleanup', 'POST', {
+  response = await call('/eagle/duplicates/cleanup', 'POST', {
     operationId,
     groups: [{ signature: group.signature, keepIds: [source.id] }],
   });
@@ -130,7 +129,7 @@ export async function verifyDuplicatesHttp({
     (await db.eagleAsset.findUniqueOrThrow({ where: { id: source.id } })).deletedAt,
     null,
   );
-  const restored = await call('/photos/operations', 'POST', {
+  const restored = await call('/eagle/operations', 'POST', {
     operationId: randomUUID(),
     kind: 'RESTORE',
     assetIds: [cloneId],
@@ -141,11 +140,11 @@ export async function verifyDuplicatesHttp({
     await delay(100);
     if (i === 159) throw new Error('restore did not finish');
   }
-  response = await call('/photos/duplicates/scan', 'POST', { operationId: randomUUID() });
+  response = await call('/eagle/duplicates/scan', 'POST', { operationId: randomUUID() });
   assert.equal(response.status, 202);
   const scan = await response.json();
   for (let i = 0; i < 200; i++) {
-    const response = await call('/photos/operations'),
+    const response = await call('/eagle/operations'),
       rows = await response.json(),
       operation = rows.find((row) => row.id === scan.operationId);
     if (operation && !operation.queued && !operation.running) {
@@ -155,7 +154,7 @@ export async function verifyDuplicatesHttp({
     await delay(100);
     if (i === 199) throw new Error('real object storage scan did not finish');
   }
-  const indexed = await (await call('/photos/duplicates')).json();
+  const indexed = await (await call('/eagle/duplicates')).json();
   assert.ok(indexed.coverage.indexed >= 4);
   return { cloneId, groupCount: page.totalGroups, indexed: indexed.coverage.indexed };
 }

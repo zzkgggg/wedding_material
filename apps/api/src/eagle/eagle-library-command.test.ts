@@ -37,7 +37,6 @@ test('command acceptance persists intent without waiting for the background priv
   const service = new EagleAssetOperationService(
     db as never,
     undefined as never,
-    undefined as never,
     'MATERIAL',
     undefined,
     registry,

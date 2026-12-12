@@ -7,18 +7,12 @@ import {
 import { readComputeToken, nodeOperations } from './compute-node-config';
 import { execFileSync } from 'node:child_process';
 import sharp from 'sharp';
-import { inferPhotoFaces } from './face-inference';
 import { createRemoteMediaServer } from './remote-media';
 async function main() {
-  const configuredFaces = Boolean(
-    process.env.PHOTO_FACE_PYTHON || process.env.PHOTO_FACE_MODEL_DIR,
-  );
   const videoEncoder = process.env.EAGLE_COMPUTE_VIDEO_ENCODER as CameraVideoEncoder | undefined;
   const operations = nodeOperations(
     process.env.EAGLE_COMPUTE_NODE_OPERATIONS ??
-      ['image', ...(configuredFaces ? ['faces'] : []), ...(videoEncoder ? ['video'] : [])].join(
-        ',',
-      ),
+      ['image', ...(videoEncoder ? ['video'] : [])].join(','),
   );
   const commands: Array<[string, string[]]> = [];
   if (operations.some((op) => ['image', 'pyramid', 'video'].includes(op)))
@@ -71,19 +65,9 @@ async function main() {
   sharp.concurrency(threads);
   const port = Number(process.env.EAGLE_COMPUTE_NODE_PORT ?? 11437);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('INVALID_PORT');
-  const facesReady = operations.includes('faces');
-  if (facesReady) {
-    const probe = await sharp({
-      create: { width: 32, height: 32, channels: 3, background: '#808080' },
-    })
-      .jpeg()
-      .toBuffer();
-    await inferPhotoFaces(probe);
-  }
   const server = createRemoteMediaServer(
     token,
     Number(process.env.EAGLE_COMPUTE_NODE_CONCURRENCY ?? 1),
-    facesReady,
     videoEncoder,
     operations,
   );

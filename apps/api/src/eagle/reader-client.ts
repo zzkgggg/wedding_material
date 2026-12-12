@@ -6,15 +6,8 @@ import {
   type LibraryReadAction,
 } from './reader-observability';
 import type { MemoryColorPageOptions } from './reader-color';
-import type { Prisma } from '@prisma/client';
-import {
-  encodeMemoryQuery,
-  memorySearchPositions,
-  memoryColorPosition,
-  memoryStatisticsSummary,
-  memoryPersonCounts,
-  memoryPhotoFacets,
-} from './reader-protocol';
+import type { LibraryMode, Prisma } from '@prisma/client';
+import { encodeMemoryQuery, memorySearchPositions, memoryColorPosition } from './reader-protocol';
 import type { ResidentSmartFolderOptions } from './reader-semantic';
 import type { AssetSearchWhere } from './eagle-search-predicate';
 
@@ -33,17 +26,14 @@ function scopeOf(where: AssetSearchWhere) {
   if (owners.size !== 1 || modes.size !== 1) return null;
   const ownerId = [...owners][0]!,
     libraryMode = [...modes][0]!;
-  return ['PHOTO', 'MATERIAL'].includes(libraryMode) ? { ownerId, libraryMode } : null;
+  return libraryMode === 'MATERIAL' ? { ownerId, libraryMode } : null;
 }
 
 type ReadResult = {
   ids?: unknown;
   count?: unknown;
   revision?: unknown;
-  summary?: unknown;
-  counts?: unknown;
   positions?: unknown;
-  facets?: unknown;
 };
 function validResponse(
   action: LibraryReadAction,
@@ -61,19 +51,6 @@ function validResponse(
       );
     case 'count':
       return Number.isSafeInteger(result.count) && (result.count as number) >= 0;
-    case 'statistics':
-      return memoryStatisticsSummary.safeParse(result.summary).success;
-    case 'facets':
-      return memoryPhotoFacets.safeParse(result.facets).success;
-    case 'peopleCounts': {
-      const parsed = memoryPersonCounts.safeParse(result.counts);
-      return (
-        typeof result.revision === 'string' &&
-        /^\d+$/.test(result.revision) &&
-        parsed.success &&
-        unique(parsed.data.map((row) => row.id))
-      );
-    }
     case 'smartFolderPage': {
       const parsed = memorySearchPositions.safeParse(result.positions);
       return (
@@ -210,7 +187,7 @@ export async function readMemoryCount(where: AssetSearchWhere): Promise<number |
 }
 
 export async function readMemorySmartFolderPage(
-  scope: { ownerId: string; libraryMode: 'PHOTO' | 'MATERIAL' },
+  scope: { ownerId: string; libraryMode: LibraryMode },
   options: ResidentSmartFolderOptions,
 ) {
   const { where, ...semantic } = options;
@@ -230,7 +207,7 @@ export async function readMemorySmartFolderPage(
 }
 
 export async function readMemoryColorPage(
-  scope: { ownerId: string; libraryMode: 'PHOTO' | 'MATERIAL' },
+  scope: { ownerId: string; libraryMode: LibraryMode },
   options: MemoryColorPageOptions,
 ) {
   const { where, ...colorPage } = options;

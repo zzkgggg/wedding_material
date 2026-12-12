@@ -4,7 +4,7 @@ import { ApiError } from './api-error';
 import { acquireWorkspaceRefresh } from './workspace-refresh';
 import type { WorkspaceChanges } from '@sekereagle/library-core';
 const snapshot = (value = '0'): WorkspaceChanges =>
-  ({ epoch: 'epoch', scopes: { MATERIAL: { ASSETS: value }, PHOTO: {} } }) as WorkspaceChanges;
+  ({ epoch: 'epoch', scopes: { MATERIAL: { ASSETS: value } } }) as WorkspaceChanges;
 afterEach(() => vi.useRealTimers());
 it('shares one timer per client, stops hidden checks, and preserves twelve cached pages', async () => {
   vi.useFakeTimers();

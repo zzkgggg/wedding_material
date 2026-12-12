@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { PhotoEditor } from '../components/media/photo-editor/PhotoEditor';
-import { eaglePhotoWatermarkMetadata } from '../components/eagle/EaglePhotoEditing';
 import type { EagleAssetListItem } from '../lib/eagle-api';
 import type { PhotoEdits } from '@sekereagle/library-core';
 import { t } from '../i18n';
@@ -61,7 +60,7 @@ export function NativeEditorApp({ request }: { request: Request }) {
       }
       name={asset.displayName || asset.originalName}
       sourceMimeType={asset.mimeType}
-      initialMetadata={eaglePhotoWatermarkMetadata(asset)}
+      initialMetadata={{}}
       initialEdits={edits}
       onDraftChange={(recipe) => request('draft', { recipe })}
       onClose={() => void request('close')}

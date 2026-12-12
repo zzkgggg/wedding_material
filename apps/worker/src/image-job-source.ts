@@ -24,7 +24,6 @@ export function selectImageJobSource(
 ) {
   if (
     kind === 'GENERATE_EMBEDDING' ||
-    kind === 'ANALYZE_PHOTO_FACES' ||
     (kind === 'GENERATE_RENDITIONS' &&
       processorVersion === PHOTO_SOURCE_DETAILS_PROCESSOR_VERSION &&
       !isCameraRawMime(asset.mimeType) &&

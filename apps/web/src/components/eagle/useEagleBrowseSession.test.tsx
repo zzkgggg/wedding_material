@@ -27,7 +27,6 @@ it('restores the saved browse session for a public workspace', () => {
     activeSmartFolderId: null,
     smartFolderOrder: 'DATE',
     libraryView: 'ACTIVE',
-    photoView: 'timeline',
     filtersExpanded: true,
     selectedAssetIds: [],
     selectedAssetId: null,
@@ -60,7 +59,6 @@ it('ignores saved browse state when the private scope is active', () => {
     activeSmartFolderId: null,
     smartFolderOrder: 'RELEVANCE',
     libraryView: 'PRIVATE',
-    photoView: 'map',
     filtersExpanded: true,
     selectedAssetIds: [],
     selectedAssetId: null,
@@ -71,7 +69,7 @@ it('ignores saved browse state when the private scope is active', () => {
   const { result } = renderHook(() =>
     useEagleBrowseSession({
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       privateVisible: true,
       compact: false,
       privacyRulesRevision: 0,
@@ -82,7 +80,6 @@ it('ignores saved browse state when the private scope is active', () => {
 
   expect(result.current.search).toBe('');
   expect(result.current.libraryView).toBe('ACTIVE');
-  expect(result.current.photoView).toBe('timeline');
   expect(result.current.smartFolderOrder).toBe('DATE');
   expect(result.current.filtersExpanded).toBe(false);
   expect(result.current.isInspectorVisible).toBe(false);
@@ -107,48 +104,36 @@ it('reads and persists the thumbnail size per owner and mode', () => {
   act(() => result.current.setThumbnailSize(280));
   expect(JSON.parse(window.localStorage.getItem(key) ?? '{}')).toEqual({
     thumbnailSize: 280,
-    photoSort: 'CAPTURED_AT',
   });
 });
 
-it('reads and persists the photo ordering per owner and mode', () => {
-  const key = `seker-eagle.preferences.v1:${JSON.stringify(['owner', 'PHOTO'])}`;
-  window.localStorage.setItem(key, JSON.stringify({ photoSort: 'ADDED_AT' }));
+it('keeps the saved library view across a session restore', () => {
+  const workspaceCache = makeCache({
+    search: '',
+    quickFilters: createEmptyEagleQuickFilterState(),
+    activeSmartFolderId: 'folder-1',
+    smartFolderOrder: 'RELEVANCE',
+    libraryView: 'ACTIVE',
+    filtersExpanded: false,
+    selectedAssetIds: [],
+    selectedAssetId: null,
+    isInspectorVisible: false,
+    isBatchSelection: false,
+    selectionMode: false,
+  });
   const { result } = renderHook(() =>
     useEagleBrowseSession({
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       privateVisible: false,
       compact: false,
       privacyRulesRevision: 0,
-      workspaceCache: makeCache(),
+      workspaceCache,
       selection,
     }),
   );
 
-  expect(result.current.photoSort).toBe('ADDED_AT');
-  act(() => result.current.setPhotoSort('CAPTURED_AT'));
-  expect(JSON.parse(window.localStorage.getItem(key) ?? '{}')).toMatchObject({
-    photoSort: 'CAPTURED_AT',
-  });
-});
-
-it('resets the timeline cursor when the search changes', () => {
-  const { result } = renderHook(() =>
-    useEagleBrowseSession({
-      ownerId: 'owner',
-      libraryMode: 'PHOTO',
-      privateVisible: false,
-      compact: false,
-      privacyRulesRevision: 0,
-      workspaceCache: makeCache(),
-      selection,
-    }),
-  );
-
-  act(() => result.current.setTimelineCursor('cursor-1'));
-  act(() => result.current.setSearch('mountain'));
-
-  expect(result.current.deferredSearch).toBe('mountain');
-  expect(result.current.timelineCursor).toBe('');
+  expect(result.current.libraryView).toBe('ACTIVE');
+  expect(result.current.activeSmartFolderId).toBe('folder-1');
+  expect(result.current.smartFolderOrder).toBe('RELEVANCE');
 });

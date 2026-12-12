@@ -27,7 +27,7 @@ test('location authorizes the target and bounds a scoped chronological context',
       },
     },
   } as never;
-  for (const libraryMode of ['PHOTO', 'MATERIAL'] as const) {
+  for (const libraryMode of ['MATERIAL'] as const) {
     const scope = { ownerId: 'owner', libraryMode };
     for (const sort of [undefined, 'CAPTURED_AT', 'ADDED_AT'] as Array<
       EagleAssetSort | undefined
@@ -35,10 +35,8 @@ test('location authorizes the target and bounds a scoped chronological context',
       const result = await locateEagleAsset(db, scope, 'target', false, sort);
       assert.equal(result.assetId, 'target');
       assert.equal(decodeEagleAssetCursor(result.cursor!, scope, sort).id, 'newer-20');
-      const field =
-        (sort ?? (libraryMode === 'PHOTO' ? 'CAPTURED_AT' : 'ADDED_AT')) === 'CAPTURED_AT'
-          ? 'chronologicalAt'
-          : 'libraryAddedAt';
+      // The material default sort is ADDED_AT; an explicit CAPTURED_AT still orders chronologically.
+      const field = (sort ?? 'ADDED_AT') === 'CAPTURED_AT' ? 'chronologicalAt' : 'libraryAddedAt';
       const [target, context] = queries.splice(0);
       assert.equal(target!.where.ownerId, 'owner');
       assert.equal(target!.where.libraryMode, libraryMode);
@@ -55,13 +53,14 @@ test('location authorizes the target and bounds a scoped chronological context',
   }
   neighbors = 3;
   assert.equal(
-    (await locateEagleAsset(db, { ownerId: 'owner', libraryMode: 'PHOTO' }, 'target', true)).cursor,
+    (await locateEagleAsset(db, { ownerId: 'owner', libraryMode: 'MATERIAL' }, 'target', true))
+      .cursor,
     null,
   );
   queries.length = 0;
   found = false;
   await assert.rejects(
-    () => locateEagleAsset(db, { ownerId: 'owner', libraryMode: 'PHOTO' }, 'target', false),
+    () => locateEagleAsset(db, { ownerId: 'owner', libraryMode: 'MATERIAL' }, 'target', false),
     NotFoundException,
   );
   assert.equal(queries.length, 1);

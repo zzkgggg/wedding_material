@@ -7,12 +7,11 @@ import type { EagleAssetListItem } from '../../lib/eagle-api';
 import {
   EagleEditPhotoButton,
   EaglePhotoEditorDialog,
-  eaglePhotoWatermarkMetadata,
   useEaglePhotoEditing,
 } from './EaglePhotoEditing';
 
 const state = vi.hoisted(() => ({
-  mode: 'MATERIAL' as 'MATERIAL' | 'PHOTO',
+  mode: 'MATERIAL' as const,
   upload: vi.fn(),
   getRecipe: vi.fn(),
   saveRecipe: vi.fn(),
@@ -182,19 +181,16 @@ describe('shared library photo editing', () => {
     );
     expect(state.upload).not.toHaveBeenCalled();
   });
-  it('opens a current RAW rendition in PHOTO and rejects foreign-mode and unavailable sources', async () => {
-    state.mode = 'PHOTO';
+  it('opens a current RAW rendition in MATERIAL and rejects foreign-mode and unavailable sources', async () => {
     const { wrapper } = harness();
     const { result } = renderHook(
-      () => useEaglePhotoEditing({ ownerId: 'owner', scopeKey: 'photo' }),
+      () => useEaglePhotoEditing({ ownerId: 'owner', scopeKey: 'scope' }),
       { wrapper },
     );
-    act(() => result.current.open(asset));
+    act(() => result.current.open({ ...raw, renditions: [] }));
     expect(result.current.session).toBeNull();
-    act(() => result.current.open({ ...raw, libraryMode: 'PHOTO', renditions: [] }));
-    expect(result.current.session).toBeNull();
-    act(() => result.current.open({ ...raw, libraryMode: 'PHOTO' }));
-    expect(result.current.session?.source).toBe('/api/photos/assets/source/renditions/edit');
+    act(() => result.current.open(raw));
+    expect(result.current.session?.source).toBe('/api/eagle/assets/source/renditions/edit');
     expect(typeof result.current.session?.onSaveRecipe).toBe('function');
   });
   it('saves a RAW session through the server edit render instead of uploading a reduced PNG', async () => {
@@ -259,29 +255,6 @@ describe('shared library photo editing', () => {
       'source changed',
     );
     expect(result.current.session).not.toBeNull();
-  });
-  it('only passes photographic display fields and preserves original capture wall time', () => {
-    expect(eaglePhotoWatermarkMetadata(asset)).toEqual({});
-    const metadata = {
-      cameraMake: 'NIKON CORPORATION',
-      cameraModel: 'NIKON Z5',
-      focalLength: 50,
-      aperture: 2.8,
-      exposureSeconds: 1 / 125,
-      iso: 200,
-      capturedLocal: '2026-10-20T12:30:00',
-      capturedAt: '2026-10-20T04:30:00Z',
-      latitude: 31,
-    } as NonNullable<EagleAssetListItem['photoMetadata']>;
-    expect(eaglePhotoWatermarkMetadata({ ...asset, photoMetadata: metadata })).toEqual({
-      camera: 'NIKON Z5',
-      parameters: '50mm  ·  f/2.8  ·  1/125s  ·  ISO 200',
-      capturedAt: '2026.10.20 12:30',
-    });
-    expect(
-      eaglePhotoWatermarkMetadata({ ...asset, photoMetadata: { ...metadata, capturedLocal: null } })
-        .capturedAt,
-    ).toBeUndefined();
   });
   it('locates the saved asset before dismissing the editor', async () => {
     const { wrapper } = harness();
@@ -391,7 +364,7 @@ it('does not let a revoked scope save a draft or export after switching mode', a
   expect(state.saveRecipe).not.toHaveBeenCalled();
 });
 
-it('freezes a current bounded preview separately from its original export source in either mode', () => {
+it('freezes a current bounded preview separately from its original export source for HEIF', () => {
   const { wrapper } = harness();
   const { result } = renderHook(
     () => useEaglePhotoEditing({ ownerId: 'owner', scopeKey: 'scope' }),
@@ -400,9 +373,9 @@ it('freezes a current bounded preview separately from its original export source
   act(() =>
     result.current.open({
       ...asset,
+      mimeType: 'image/heic',
       width: 6000,
       height: 4000,
-      photoMetadata: {},
       renditions: [
         { id: 'old', kind: 'PREVIEW', revision: 1 },
         {
@@ -416,25 +389,22 @@ it('freezes a current bounded preview separately from its original export source
       ],
     } as EagleAssetListItem),
   );
-  expect(result.current.session?.source).toContain('/source/original');
+  expect(result.current.session?.source).toContain('/renditions/small');
   expect(result.current.session?.previewSource).toContain('/renditions/small');
   expect(result.current.session?.sourceSize).toEqual({ width: 6000, height: 4000 });
 });
 
-it('keeps RAW preview dimensions separate from the bounded developed export dimensions', () => {
-  state.mode = 'PHOTO';
+it('keeps RAW on the developed derivative without a bounded browser preview', () => {
   const { wrapper } = harness();
   const { result } = renderHook(
-    () => useEaglePhotoEditing({ ownerId: 'owner', scopeKey: 'photo' }),
+    () => useEaglePhotoEditing({ ownerId: 'owner', scopeKey: 'scope' }),
     { wrapper },
   );
   act(() =>
     result.current.open({
       ...raw,
-      libraryMode: 'PHOTO',
       width: 11648,
       height: 8736,
-      photoMetadata: {},
       renditions: [
         { ...raw.renditions[0], width: 5824, height: 4368 },
         {
@@ -448,12 +418,12 @@ it('keeps RAW preview dimensions separate from the bounded developed export dime
       ],
     } as EagleAssetListItem),
   );
-  expect(result.current.session?.source).toBe('/api/photos/assets/source/renditions/edit');
-  expect(result.current.session?.previewSource).toBe('/api/photos/assets/source/renditions/small');
-  expect(result.current.session?.sourceSize).toEqual({ width: 5824, height: 4368 });
+  expect(result.current.session?.source).toBe('/api/eagle/assets/source/renditions/edit');
+  expect(result.current.session?.previewSource).toBeUndefined();
+  expect(result.current.session?.sourceSize).toBeUndefined();
 });
 
-it('preserves legacy EXIF reading when a resource has no managed photography metadata', () => {
+it('keeps plain originals on their full source without a bounded preview', () => {
   const { wrapper } = harness();
   const { result } = renderHook(
     () => useEaglePhotoEditing({ ownerId: 'owner', scopeKey: 'scope' }),
@@ -464,7 +434,6 @@ it('preserves legacy EXIF reading when a resource has no managed photography met
       ...asset,
       width: 6000,
       height: 4000,
-      photoMetadata: null,
       renditions: [
         {
           id: 'small',

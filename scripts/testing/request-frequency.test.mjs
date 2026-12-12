@@ -64,7 +64,8 @@ try {
     for (let i = 0; i < count; i += 16)
       await Promise.all(Array.from({ length: Math.min(16, count - i) }, () => check(path, status)));
   };
-  for (const mode of ['eagle', 'photos']) {
+  const mode = 'eagle';
+  {
     const search = await fetch(`${origin}/api/${mode}/assets?search=airplane&limit=40`, {
       headers: { cookie, Origin: browserOrigin },
     });
@@ -76,7 +77,7 @@ try {
       data: {
         id: randomUUID(),
         ownerId: otherOwnerId,
-        libraryMode: mode === 'photos' ? 'PHOTO' : 'MATERIAL',
+        libraryMode: 'MATERIAL',
         originalName: 'synthetic.jpg',
         displayName: 'synthetic',
         normalizedDisplayName: 'synthetic',
@@ -131,7 +132,7 @@ try {
 } finally {
   try {
     await db.eagleAsset.deleteMany({
-      where: { ownerId: otherOwnerId, libraryMode: { in: ['MATERIAL', 'PHOTO'] } },
+      where: { ownerId: otherOwnerId },
     });
     await db.user.deleteMany({ where: { id: { in: [ownerId, otherOwnerId] } } });
   } finally {

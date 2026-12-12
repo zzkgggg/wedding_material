@@ -14,7 +14,7 @@ test('operational vector progress reads no recommendation or tag aggregates', as
       eagleProcessingSetting: { findUnique: async () => null },
       $queryRaw: async () => [{ count: 0 }],
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const progress = await service.progress('owner', false);
   assert.equal(progress.embeddingCoverage.eligible, 0);

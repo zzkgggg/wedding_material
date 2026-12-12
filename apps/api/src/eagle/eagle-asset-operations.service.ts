@@ -8,11 +8,7 @@ import {
 } from './eagle-library-command';
 import { operationIdlePollDelay } from './operation-idle-schedule';
 import { EagleDuplicateService } from './eagle-duplicates.service';
-import {
-  OPERATION_SEND_CONCURRENCY,
-  OPERATION_POLL_MS,
-  OPERATION_METADATA_BATCH_SIZE,
-} from './eagle-operation-settings';
+import { OPERATION_POLL_MS, OPERATION_METADATA_BATCH_SIZE } from './eagle-operation-settings';
 import {
   BadRequestException,
   ServiceUnavailableException,
@@ -39,7 +35,6 @@ import { LibraryOperationAdmissionService } from './library-operation-admission.
 import { LibraryOperationQueryService } from './library-operation-query.service';
 import type { ClaimedItem, Snapshot } from './library-operation-types';
 import { EagleService } from './eagle.service';
-import { EagleLibraryTransferService } from './eagle-library-transfer.service';
 import { resolveEagleTrashTargets, setEagleTrash } from './eagle-trash';
 import { lockOwnerPrivacyProjection } from './eagle-privacy.service';
 import { databaseBatches, DATABASE_STATEMENTS } from './eagle-database-batches';
@@ -48,23 +43,19 @@ import type { EnqueueAssetOperationDto } from './eagle-asset-operations.dto';
 
 const LEASE_MS = 120_000;
 const METADATA_BATCH_SIZE = OPERATION_METADATA_BATCH_SIZE;
-const SEND_CONCURRENCY = OPERATION_SEND_CONCURRENCY;
-// Transfer publication may hold the shared privacy lock for up to 30 seconds.
-// Leave a bounded write budget after that wait, inside the 120-second lease.
+// A metadata batch may wait for the shared privacy lock. Leave a bounded write budget
+// after that wait, inside the 120-second lease.
 const METADATA_TRANSACTION_TIMEOUT_MS = 45_000;
-type OperationLane = 'SEND' | 'METADATA' | 'SCAN' | 'COMMAND';
+type OperationLane = 'METADATA' | 'SCAN' | 'COMMAND';
 const laneKind = (lane: OperationLane) =>
   lane === 'COMMAND'
     ? 'BACKGROUND_COMMAND'
-    : lane === 'SEND'
-      ? 'SEND'
-      : lane === 'SCAN'
-        ? 'DUPLICATE_SCAN'
-        : { notIn: ['SEND', 'DUPLICATE_SCAN', 'BACKGROUND_COMMAND'] };
+    : lane === 'SCAN'
+      ? 'DUPLICATE_SCAN'
+      : { notIn: ['DUPLICATE_SCAN', 'BACKGROUND_COMMAND'] };
 type OperationSnapshots = {
   METADATA_COMMAND: LibraryCommandSnapshot;
   BACKGROUND_COMMAND: LibraryCommandSnapshot;
-  SEND: Snapshot[];
   TRASH: Snapshot[];
   RESTORE: Snapshot[] | { undoOf: string };
   EMPTY_TRASH: Snapshot[];
@@ -97,7 +88,7 @@ class OperationAccessError extends Error {
   }
 }
 
-/** Durable orchestration only: domain writes stay in the existing transfer/trash services. */
+/** Durable orchestration only: domain writes stay in the existing trash services. */
 @Injectable()
 export class EagleAssetOperationService implements OnModuleDestroy {
   private timer?: NodeJS.Timeout;
@@ -107,7 +98,6 @@ export class EagleAssetOperationService implements OnModuleDestroy {
   private readonly logger = new Logger(EagleAssetOperationService.name);
   constructor(
     private readonly prisma: PrismaService,
-    private readonly transfers: EagleLibraryTransferService,
     private readonly eagle: EagleService,
     @Inject(LIBRARY_MODE) private readonly libraryMode: LibraryMode,
     @Optional() private readonly duplicates?: EagleDuplicateService,
@@ -429,13 +419,7 @@ export class EagleAssetOperationService implements OnModuleDestroy {
       };
       const first = await tx.eagleAssetOperationItem.findFirst({
         where: { libraryMode: this.libraryMode, ...available, operation },
-        orderBy: [
-          ...(lane === 'SEND'
-            ? [{ operation: { lastClaimedAt: { sort: 'asc' as const, nulls: 'first' as const } } }]
-            : []),
-          { operation: { createdAt: 'asc' } },
-          { ordinal: 'asc' },
-        ],
+        orderBy: [{ operation: { createdAt: 'asc' } }, { ordinal: 'asc' }],
         include: { operation: true },
       });
       if (!first) return [];
@@ -458,7 +442,7 @@ export class EagleAssetOperationService implements OnModuleDestroy {
               ownerId: first.ownerId,
             },
             orderBy: { ordinal: 'asc' },
-            take: lane === 'SEND' ? SEND_CONCURRENCY : METADATA_BATCH_SIZE,
+            take: METADATA_BATCH_SIZE,
           });
       if (!candidates.length) return [];
       const claimed = await tx.eagleAssetOperationItem.updateMany({
@@ -477,11 +461,6 @@ export class EagleAssetOperationService implements OnModuleDestroy {
         },
       });
       if (!claimed.count) return [];
-      if (lane === 'SEND')
-        await tx.eagleAssetOperation.update({
-          where: { id: first.operationId, ownerId: first.ownerId, libraryMode: this.libraryMode },
-          data: { lastClaimedAt: now },
-        });
       const rows = await tx.eagleAssetOperationItem.findMany({
         where: {
           ownerId: first.ownerId,
@@ -502,17 +481,12 @@ export class EagleAssetOperationService implements OnModuleDestroy {
     operation: EagleAssetOperation,
     items: ClaimedItem[],
   ) {
-    // SEND's already claimed copy/journal unit completes; stopping only removes
-    // the waiting tail. All dynamic expansion protocols honor the durable stop.
-    await lockOperationPublication(
-      tx,
-      {
-        operationId: operation.id,
-        ownerId: operation.ownerId,
-        libraryMode: this.libraryMode,
-      },
-      operation.kind === 'SEND',
-    );
+    // Dynamic expansion protocols honor the durable stop.
+    await lockOperationPublication(tx, {
+      operationId: operation.id,
+      ownerId: operation.ownerId,
+      libraryMode: this.libraryMode,
+    });
     await tx.$queryRaw`SELECT id FROM "User" WHERE id=${operation.ownerId} FOR SHARE`;
     const user = await tx.user.findUnique({
       where: { id: operation.ownerId },
@@ -573,7 +547,6 @@ export class EagleAssetOperationService implements OnModuleDestroy {
   async tick(wake = true) {
     if (wake) this.idlePolls = 0;
     const results = await Promise.allSettled([
-      this.tickLane('SEND'),
       this.tickLane('METADATA'),
       this.tickLane('SCAN'),
       this.tickLane('COMMAND'),
@@ -637,7 +610,6 @@ export class EagleAssetOperationService implements OnModuleDestroy {
       protocol: 'COMMAND',
       execute: (items) => this.executeLibraryCommands(items),
     },
-    SEND: { protocol: 'TRANSFER', execute: (items) => this.executeSend(items) },
     TRASH: { protocol: 'METADATA', apply: (tx, batch) => this.applyTrashMetadata(tx, batch) },
     RESTORE: { protocol: 'METADATA', apply: (tx, batch) => this.applyTrashMetadata(tx, batch) },
     EMPTY_TRASH: { protocol: 'CUTOFF', execute: (items) => this.executeEmptyTrash(items) },
@@ -750,63 +722,6 @@ export class EagleAssetOperationService implements OnModuleDestroy {
       // purgeAfter is the durable checkpoint. An empty bounded step proves the cutoff is drained.
       data: { status: result.affectedAssetCount ? 'PENDING' : 'COMPLETED', leaseUntil: null },
     });
-  }
-  private async executeSend(items: ClaimedItem[]) {
-    const operation = items[0]!.operation;
-    // The transfer journal owns replay; completed transfers never perform new writes.
-    const published = new Set<string>();
-    const requests = items.map((entry) => {
-      const entrySnapshots = entry.snapshots as unknown as Snapshot[];
-      return {
-        input: { assetIds: entry.assetIds, operationId: entry.id },
-        expected: new Map(entrySnapshots.map((row) => [row.id, row])),
-        guard: {
-          beforePublish: (tx: Prisma.TransactionClient) => this.assertActor(tx, operation, [entry]),
-          beforeCopy: () =>
-            this.prisma.$transaction((tx) => this.assertActor(tx, operation, [entry])),
-          afterPublish: async (tx: Prisma.TransactionClient) => {
-            this.assertPrivateGrant(operation);
-            const updated = await tx.eagleAssetOperationItem.updateMany({
-              where: { libraryMode: this.libraryMode, ...this.leaseWhere([entry]) },
-              data: { status: 'COMPLETED', leaseUntil: null },
-            });
-            if (updated.count !== 1) throw new OperationAccessError('LEASE_LOST');
-            published.add(entry.id);
-          },
-          componentIds: entrySnapshots.map((row) => row.id),
-        },
-      };
-    });
-    const failed = new Set<string>();
-    if (requests.length === 1) {
-      const request = requests[0]!;
-      await this.transfers.send(
-        operation.ownerId,
-        request.input,
-        operation.isPrivate,
-        request.expected,
-        request.guard,
-      );
-    } else {
-      const results = await this.transfers.sendBatch(
-        operation.ownerId,
-        requests,
-        operation.isPrivate,
-      );
-      for (const [index, result] of results.entries()) {
-        if (result.status !== 'rejected') continue;
-        const entry = items[index]!;
-        failed.add(entry.id);
-        await this.failItems([entry], result.reason);
-      }
-    }
-    // A completed journal can be replayed after a crash without publishing again.
-    const replayed = items.filter((entry) => !published.has(entry.id) && !failed.has(entry.id));
-    if (replayed.length)
-      await this.prisma.eagleAssetOperationItem.updateMany({
-        where: { libraryMode: this.libraryMode, ...this.leaseWhere(replayed) },
-        data: { status: 'COMPLETED', leaseUntil: null },
-      });
   }
   private async applyTrashMetadata(
     tx: Prisma.TransactionClient,

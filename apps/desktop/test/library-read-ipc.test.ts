@@ -34,14 +34,14 @@ function setup(available = true) {
 it('guards every read and reset before accepting renderer arguments', async () => {
   const { invoke, read, reset, trusted } = setup();
   const call = invoke.get('desktop:read-library')!;
-  await expect(call({}, '/api/photos/assets', 'one')).rejects.toThrow('untrusted');
-  await expect(call(trusted, '/api/photos/assets', 'bad/id')).rejects.toThrow('Invalid');
+  await expect(call({}, '/api/eagle/assets', 'one')).rejects.toThrow('untrusted');
+  await expect(call(trusted, '/api/eagle/assets', 'bad/id')).rejects.toThrow('Invalid');
   expect(read).not.toHaveBeenCalled();
   await expect(invoke.get('desktop:reset-media-snapshot')!({})).rejects.toThrow('untrusted');
   expect(reset).not.toHaveBeenCalled();
   await invoke.get('desktop:reset-media-snapshot')!(trusted);
   expect(reset).toHaveBeenCalledOnce();
-  await expect(call(trusted, '/api/photos/assets', 'one')).resolves.toMatchObject({ status: 200 });
+  await expect(call(trusted, '/api/eagle/assets', 'one')).resolves.toMatchObject({ status: 200 });
 });
 it('cancels only a trusted pending read, rejects duplicate IDs and releases finished IDs', async () => {
   const { invoke, send, trusted, read } = setup();
@@ -52,17 +52,17 @@ it('cancels only a trusted pending read, rejects duplicate IDs and releases fini
       ),
   );
   const call = invoke.get('desktop:read-library')!;
-  const pending = call(trusted, '/api/photos/assets', 'one');
-  await expect(call(trusted, '/api/photos/assets', 'one')).rejects.toThrow('Invalid');
+  const pending = call(trusted, '/api/eagle/assets', 'one');
+  await expect(call(trusted, '/api/eagle/assets', 'one')).rejects.toThrow('Invalid');
   send.get('desktop:cancel-library-read')!({}, 'one');
   expect(read.mock.calls[0]![1].aborted).toBe(false);
   send.get('desktop:cancel-library-read')!(trusted, 'one');
   await expect(pending).rejects.toThrow('cancelled');
-  await expect(call(trusted, '/api/photos/assets', 'one')).resolves.toMatchObject({ status: 200 });
+  await expect(call(trusted, '/api/eagle/assets', 'one')).resolves.toMatchObject({ status: 200 });
 });
 it('rejects reads while the active connection is unavailable', async () => {
   const { invoke, trusted } = setup(false);
   await expect(
-    invoke.get('desktop:read-library')!(trusted, '/api/photos/assets', 'one'),
+    invoke.get('desktop:read-library')!(trusted, '/api/eagle/assets', 'one'),
   ).rejects.toThrow('unavailable');
 });

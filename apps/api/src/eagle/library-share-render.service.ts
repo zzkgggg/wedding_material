@@ -332,8 +332,7 @@ export class LibraryShareRenderService {
   }
 
   private contentUrl(assetId: string, renditionId: string): string {
-    const prefix = this.libraryMode === 'PHOTO' ? 'photos' : 'eagle';
-    return `/api/${prefix}/assets/${assetId}/renditions/${renditionId}/content`;
+    return `/api/eagle/assets/${assetId}/renditions/${renditionId}/content`;
   }
 
   private async rendererOnline(): Promise<boolean> {

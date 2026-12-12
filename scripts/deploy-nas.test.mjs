@@ -9,15 +9,9 @@ const base = yaml.load(
   await readFile(new URL('../deploy/mac/docker-compose.yml', import.meta.url), 'utf8'),
 );
 
-test('full-library face scan gets a bounded admission timeout without widening other routes', async () => {
+test('gateway routes only the material library and keeps the short default API deadline', async () => {
   const gateway = await readFile(new URL('../deploy/gateway/nginx.conf', import.meta.url), 'utf8');
-  const scan = gateway.match(
-    /location ~ \^\/api\/photos\/\(tasks\/start\|photography\/people\/scan\)\$ \{([\s\S]*?)\n {2}\}/u,
-  );
-  assert.ok(scan, 'both authenticated face-scan entry points need their own bounded timeout');
-  assert.match(scan[1], /proxy_pass http:\/\/api_backend;/u);
-  assert.match(scan[1], /proxy_read_timeout 660s;/u);
-  assert.match(scan[1], /proxy_set_header Host \$http_host;/u);
+  assert.doesNotMatch(gateway, /photos/u, 'the retired photo library keeps no gateway route');
   const ordinary = gateway.match(/location \/api\/ \{([\s\S]*?)\n {2}\}/u);
   assert.match(ordinary[1], /proxy_read_timeout 15s;/u);
 });
@@ -27,15 +21,17 @@ test('original-file confirmation has a bounded deadline scoped to valid upload r
   const upload = gateway.match(/location ~ "([^"]*uploads[^"]*)" \{([\s\S]*?)\n {2}\}/u);
   assert.ok(upload);
   const route = new RegExp(upload[1]);
-  for (const mode of ['eagle', 'photos']) {
-    assert.ok(route.test(`/api/${mode}/uploads/12345678-1234-4234-8234-123456789abc/complete`));
-    for (const suffix of [
-      'assets',
-      'uploads/bad/complete',
-      'uploads/12345678-1234-4234-8234-123456789abc/parts',
-    ])
-      assert.equal(route.test(`/api/${mode}/${suffix}`), false);
-  }
+  assert.ok(route.test('/api/eagle/uploads/12345678-1234-4234-8234-123456789abc/complete'));
+  assert.equal(
+    route.test('/api/photos/uploads/12345678-1234-4234-8234-123456789abc/complete'),
+    false,
+  );
+  for (const suffix of [
+    'assets',
+    'uploads/bad/complete',
+    'uploads/12345678-1234-4234-8234-123456789abc/parts',
+  ])
+    assert.equal(route.test(`/api/eagle/${suffix}`), false);
   assert.equal(route.test('/api/auth/me'), false);
   assert.match(upload[2], /proxy_read_timeout 660s;/u);
   assert.match(upload[2], /proxy_send_timeout 15s;/u);
@@ -278,24 +274,21 @@ test('large operation admission has its own adjustable gateway deadline', async 
   assert.ok(route, 'operation admission must not inherit the 15 second deadline');
   const pattern = new RegExp(route[1].replace(/^"|"$/gu, ''));
   assert.match(route[1], /^".*"$/u, 'nginx regex quantifier braces require a quoted expression');
-  for (const mode of ['eagle', 'photos']) {
-    assert.ok(pattern.test(`/api/${mode}/operations`));
-    for (const route of [
-      'assets/selection',
-      'manual-tags/merge',
-      'tags/merge',
-      'assets/batch/send',
-      'assets/batch/manual-tags',
-      'assets/batch/trash',
-      'assets/batch/restore',
-      'assets/batch/purge',
-      'assets/batch/edit-renders',
-      'assets/batch/edit-render-context',
-      'duplicates/cleanup',
-      'duplicates/scan',
-    ])
-      assert.ok(pattern.test(`/api/${mode}/${route}`), `${route} must keep the long deadline`);
-  }
+  for (const route of [
+    'assets/selection',
+    'manual-tags/merge',
+    'tags/merge',
+    'assets/batch/manual-tags',
+    'assets/batch/trash',
+    'assets/batch/restore',
+    'assets/batch/purge',
+    'assets/batch/edit-renders',
+    'assets/batch/edit-render-context',
+    'duplicates/cleanup',
+    'duplicates/scan',
+  ])
+    assert.ok(pattern.test(`/api/eagle/${route}`), `${route} must keep the long deadline`);
+  assert.equal(pattern.test('/api/photos/operations'), false);
   assert.equal(pattern.test('/api/eagle/assets'), false);
   assert.equal(
     pattern.test('/api/eagle/uploads/12345678-1234-4234-8234-123456789abc/complete'),

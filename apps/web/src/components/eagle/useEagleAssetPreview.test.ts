@@ -14,17 +14,14 @@ const image = {
 } as EagleAssetListItem;
 const video = { ...image, id: 'video', mimeType: 'video/mp4' };
 
-it('replaces images, video and stack previews through one open and close lifecycle', () => {
-  const { result } = renderHook(() => useEagleAssetPreview('owner:PHOTO:public'));
+it('replaces image and video previews through one open and close lifecycle', () => {
+  const { result } = renderHook(() => useEagleAssetPreview('owner:MATERIAL:public'));
   act(() => result.current.open(image, [image, video]));
   expect(result.current.previewImage?.assetId).toBe('image');
   expect(result.current.assetId).toBeNull();
   act(() => result.current.open(video, [video]));
   expect(result.current.previewImage).toBeNull();
   expect(result.current.assetId).toBe('video');
-  act(() => result.current.open(image, undefined, true));
-  expect(result.current.assetId).toBe('image');
-  expect(result.current.previewImage).toBeNull();
   act(() => result.current.closePreview());
   expect(result.current.assetId).toBeNull();
   expect(result.current.context).toBeNull();

@@ -8,8 +8,8 @@ const document = JSON.parse(
   readFileSync(resolve(__dirname, '../../../..', 'packages/contracts/openapi.json'), 'utf8'),
 ) as OpenAPIObject;
 
-test('both libraries publish typed list, detail and terminal operation responses', () => {
-  for (const prefix of ['eagle', 'photos']) {
+test('the library publishes typed list, detail and terminal operation responses', () => {
+  for (const prefix of ['eagle']) {
     for (const [path, schema] of [
       ['assets', 'EagleAssetPageResponseDto'],
       ['trash', 'EagleAssetPageResponseDto'],

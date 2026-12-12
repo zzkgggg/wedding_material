@@ -77,7 +77,7 @@ class UploadRecoveryTests(unittest.TestCase):
         class FakeApi:
             def __init__(self):self.parts={};self.sent=[];self.failed=False;self.declaration=None;self.done=False
             def request(self,method,path,body=None):
-                if method=='POST' and path=='/photos/uploads':
+                if method=='POST' and path=='/eagle/uploads':
                     self.declaration=body;return {'id':session,'partSize':4}
                 if method=='GET' and path.endswith('/parts'):return {'parts':list(self.parts.values())}
                 if method=='GET':return {'status':'COMPLETED' if self.done else 'INITIATED','eagleAssetId':'asset','assetStatus':'READY'}

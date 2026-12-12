@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { hashKey } from '@tanstack/react-query';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import type { EagleAssetSort } from '../../lib/eagle-api';
 import type { LibraryMode } from '../../lib/library-api-scope';
 import {
   buildEagleQuickFilterQuery,
@@ -9,11 +8,7 @@ import {
   createEmptyEagleQuickFilterState,
   type EagleQuickFilterState,
 } from './eagle-quick-filter-state';
-import type {
-  getEagleWorkspaceCache,
-  EagleLibraryView,
-  EaglePhotoView,
-} from './eagle-workspace-cache';
+import type { getEagleWorkspaceCache, EagleLibraryView } from './eagle-workspace-cache';
 
 type EagleWorkspaceSection = 'TAGS' | 'PENDING' | 'SETTINGS' | 'TASKS';
 
@@ -43,19 +38,6 @@ function readThumbnailSize(preferencesKey = EAGLE_PREFERENCES_KEY): number {
   }
 }
 
-function readPhotoSort(preferencesKey = EAGLE_PREFERENCES_KEY): EagleAssetSort {
-  try {
-    const preferences: unknown = JSON.parse(window.localStorage.getItem(preferencesKey) ?? '{}');
-    const value =
-      typeof preferences === 'object' && preferences !== null && 'photoSort' in preferences
-        ? preferences.photoSort
-        : undefined;
-    return value === 'ADDED_AT' ? 'ADDED_AT' : 'CAPTURED_AT';
-  } catch {
-    return 'CAPTURED_AT';
-  }
-}
-
 export interface EagleBrowseSelectionSnapshot {
   selectedAssetIds: string[];
   selectedAssetId: string | null;
@@ -72,20 +54,9 @@ export function useEagleBrowseSession(options: {
   workspaceCache: ReturnType<typeof getEagleWorkspaceCache>;
   selection: EagleBrowseSelectionSnapshot;
 }) {
-  const {
-    ownerId,
-    libraryMode,
-    privateVisible,
-    compact,
-    privacyRulesRevision,
-    workspaceCache,
-    selection,
-  } = options;
+  const { ownerId, libraryMode, privateVisible, workspaceCache, selection } = options;
   const preferencesKey = `${EAGLE_PREFERENCES_KEY}:${JSON.stringify([ownerId, libraryMode])}`;
 
-  const [photoView, setPhotoView] = useState<EaglePhotoView>(() =>
-    !privateVisible ? (workspaceCache.browse?.photoView ?? 'timeline') : 'timeline',
-  );
   const [search, setSearch] = useState(() =>
     privateVisible ? '' : (workspaceCache.browse?.search ?? ''),
   );
@@ -97,7 +68,7 @@ export function useEagleBrowseSession(options: {
     privateVisible ? 'DATE' : (workspaceCache.browse?.smartFolderOrder ?? 'DATE'),
   );
   const [activeSmartFolderId, setActiveSmartFolderId] = useState<string | null>(() =>
-    !privateVisible && libraryView === 'ACTIVE' && photoView === 'timeline'
+    !privateVisible && libraryView === 'ACTIVE'
       ? (workspaceCache.browse?.activeSmartFolderId ?? null)
       : null,
   );
@@ -119,13 +90,11 @@ export function useEagleBrowseSession(options: {
   const [isInspectorVisible, setIsInspectorVisible] = useState(
     () => !privateVisible && (workspaceCache.browse?.isInspectorVisible ?? false),
   );
-  const [timelineCursor, setTimelineCursor] = useState('');
   const [thumbnailSize, setThumbnailSize] = useState(() => readThumbnailSize(preferencesKey));
-  const [photoSort, setPhotoSort] = useState<EagleAssetSort>(() => readPhotoSort(preferencesKey));
 
   useEffect(() => {
-    window.localStorage.setItem(preferencesKey, JSON.stringify({ thumbnailSize, photoSort }));
-  }, [thumbnailSize, photoSort, preferencesKey]);
+    window.localStorage.setItem(preferencesKey, JSON.stringify({ thumbnailSize }));
+  }, [thumbnailSize, preferencesKey]);
 
   const activeFilterCount = countActiveEagleQuickFilters(quickFilters);
   const appliedFilterCount = countActiveEagleQuickFilters(deferredQuickFilters);
@@ -136,28 +105,6 @@ export function useEagleBrowseSession(options: {
   const workspaceSection = getWorkspaceSection(libraryView);
   const isAssetView =
     libraryView === 'ACTIVE' || libraryView === 'PRIVATE' || libraryView === 'TRASH';
-  const showsAssetControls = libraryMode !== 'PHOTO' || photoView === 'timeline';
-  const isPhotoTimeline =
-    libraryMode === 'PHOTO' && photoView === 'timeline' && libraryView !== 'TRASH';
-  const hasTimelineNavigation =
-    isPhotoTimeline &&
-    !compact &&
-    libraryView === 'ACTIVE' &&
-    !deferredSearch &&
-    !activeFilterCount &&
-    !activeSmartFolderId;
-
-  useEffect(() => {
-    setTimelineCursor('');
-  }, [
-    deferredSearch,
-    activeFilterCount,
-    activeSmartFolderId,
-    privateVisible,
-    privacyRulesRevision,
-    libraryView,
-    photoSort,
-  ]);
 
   useEffect(() => {
     if (!privateVisible && libraryView !== 'PRIVATE') {
@@ -167,7 +114,6 @@ export function useEagleBrowseSession(options: {
         activeSmartFolderId,
         smartFolderOrder,
         libraryView,
-        photoView,
         filtersExpanded,
         selectedAssetIds: selection.selectedAssetIds,
         selectedAssetId: selection.selectedAssetId,
@@ -184,7 +130,6 @@ export function useEagleBrowseSession(options: {
     quickFilters,
     activeSmartFolderId,
     smartFolderOrder,
-    photoView,
     filtersExpanded,
     selection.selectedAssetIds,
     selection.selectedAssetId,
@@ -194,8 +139,6 @@ export function useEagleBrowseSession(options: {
   ]);
 
   return {
-    photoView,
-    setPhotoView,
     search,
     setSearch,
     libraryView,
@@ -216,20 +159,14 @@ export function useEagleBrowseSession(options: {
     filterPanelId,
     isInspectorVisible,
     setIsInspectorVisible,
-    timelineCursor,
-    setTimelineCursor,
     thumbnailSize,
     setThumbnailSize,
-    photoSort,
-    setPhotoSort,
     activeFilterCount,
     appliedFilterCount,
     filterQuery,
     workspaceSection,
     isAssetView,
-    showsAssetControls,
-    isPhotoTimeline,
-    hasTimelineNavigation,
+    showsAssetControls: true,
   };
 }
 

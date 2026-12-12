@@ -30,10 +30,8 @@ export const imageJob: AssetFamilyHandler = async ({ job, remoteRequired, contex
       renditions: [],
       sha256: asset.sha256!,
       dimensions: {},
-      photoAnalysis: null,
       livePhoto: null,
-      scheduleFaces: false,
-      deferDetails: asset.libraryMode === 'PHOTO' || isCameraRawMime(asset.mimeType),
+      deferDetails: isCameraRawMime(asset.mimeType),
       preserveBrowseState: true,
     });
     return;
@@ -128,8 +126,7 @@ export const imageJob: AssetFamilyHandler = async ({ job, remoteRequired, contex
       );
       return;
     }
-    const deferDetails =
-      !sourceDetailsOnly && (isCameraRawMime(asset.mimeType) || asset.libraryMode === 'PHOTO');
+    const deferDetails = !sourceDetailsOnly && isCameraRawMime(asset.mimeType);
     if (job.kind === 'GENERATE_IMAGE_PYRAMID') {
       await generateImagePyramid(execution, asset, object.Body as AsyncIterable<Uint8Array>);
       return;
@@ -334,10 +331,7 @@ export const imageJob: AssetFamilyHandler = async ({ job, remoteRequired, contex
               processed.metadata,
               'originalDimensions' in processed ? processed.originalDimensions : undefined,
             ),
-        photoAnalysis: 'photoAnalysis' in processed ? (processed.photoAnalysis ?? null) : null,
         livePhoto: livePhoto ?? null,
-        scheduleFaces:
-          context.facesConfigured || context.remoteKinds().includes('ANALYZE_PHOTO_FACES'),
         deferDetails,
         preserveBrowseState: sourceDetailsOnly,
       });

@@ -21,8 +21,8 @@ test('HTTP security headers cover failed authentication and token responses with
       '/api/tokens',
       '/api/tokens/token-id',
       '/api/backup/status',
-      '/api/photos/agent/tasks',
-      '/api/photos/privacy-visibility',
+      '/api/eagle/agent/requests',
+      '/api/auth/privacy-visibility',
     ]) {
       const response = await fetch(
         `http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`,

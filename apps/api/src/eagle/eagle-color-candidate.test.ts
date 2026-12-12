@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { colorCandidateWhere } from './eagle-color-query';
 
 test('color hydration widens color OR predicates without letting Prisma discard their true branch', () => {
-  const scope = { ownerId: 'owner', libraryMode: 'PHOTO' as const, isPrivate: false };
+  const scope = { ownerId: 'owner', libraryMode: 'MATERIAL' as const, isPrivate: false };
   assert.deepEqual(
     colorCandidateWhere({ ...scope, OR: [{ colorMatch: '#ffffff' }, { rating: 4 }] }),
     scope,

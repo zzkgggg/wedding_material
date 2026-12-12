@@ -6,7 +6,7 @@ import {
   matchSmartFoldersForEmbedding,
 } from './smart-folder-semantics';
 
-const scope = { ownerId: 'owner', libraryMode: 'PHOTO' as const };
+const scope = { ownerId: 'owner', libraryMode: 'MATERIAL' as const };
 function fixture(current?: { id: string; status: string }) {
   const deleted: unknown[] = [],
     created: Array<{ data: Record<string, unknown> }> = [],
@@ -69,7 +69,7 @@ test('new or failed intents enqueue fresh snapshots without deleting active resu
     assert.equal(f.created.length, 1);
     assert.deepEqual(f.deleted[0], { where: { ...scope, folderId: 'folder', isActive: false } });
     assert.equal(f.created[0]!.data.ownerId, scope.ownerId);
-    assert.equal(f.created[0]!.data.libraryMode, 'PHOTO');
+    assert.equal(f.created[0]!.data.libraryMode, 'MATERIAL');
     assert.equal(f.created[0]!.data.threshold, 0.35);
   }
 });
@@ -90,7 +90,7 @@ test('matching uses only one published embedding and current media versions in t
   assert.match(text, /s\."spaceId"=e\."spaceId"/);
   assert.match(text, /s\."isActive" OR s.status='BUILDING'/);
   assert.match(text, /ON CONFLICT/);
-  assert.deepEqual(sql.values, ['embedding', 'owner', 'PHOTO']);
+  assert.deepEqual(sql.values, ['embedding', 'owner', 'MATERIAL']);
   assert.deepEqual(smartFolderMatchWhere(scope, 'folder'), {
     embeddings: {
       some: {

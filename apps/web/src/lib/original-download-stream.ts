@@ -17,7 +17,7 @@ export async function streamOriginalToFile(
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     const response = await fetchWithBrowserSession(
-      getEagleAssetContentUrl(target.id, target.libraryMode),
+      getEagleAssetContentUrl(target.id),
       { signal },
       30 * 60_000,
     );

@@ -6,7 +6,7 @@ function fixture(lease = 1, current = true) {
   const asset = {
     id: 'asset',
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     mediaRevision: 0,
     sha256: 'abc',
     libraryAddedAt: new Date(),
@@ -15,14 +15,14 @@ function fixture(lease = 1, current = true) {
   const job = {
     id: 'job',
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     assetId: 'asset',
     assetRevision: 0,
     leaseVersion: 2,
   };
   const rendition = {
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     assetId: 'asset',
     kind: 'PREVIEW',
     revision: 0,
@@ -48,7 +48,7 @@ function fixture(lease = 1, current = true) {
     },
     eagleAssetProcessingJob: {
       updateMany: record('lease', { count: lease }),
-      createMany: record('faces'),
+      createMany: record('followup'),
     },
     eagleAssetRendition: { findMany: async () => [], upsert: record('rendition') },
   };
@@ -64,8 +64,6 @@ function fixture(lease = 1, current = true) {
   const dependencies = {
     lockPrivacy: record('privacy-lock'),
     syncPrivacy: record('privacy'),
-    persistAnalysis: record('metadata'),
-    group: record('group'),
   };
   const input = {
     asset,
@@ -74,8 +72,6 @@ function fixture(lease = 1, current = true) {
     sha256: 'abc',
     dimensions: { width: 6000, height: 4000 },
     livePhoto: null,
-    photoAnalysis: null,
-    scheduleFaces: false,
   };
   return {
     calls,
@@ -91,7 +87,7 @@ test('common image publication preserves original dimensions and publishes JPEG 
   assert.deepEqual(scope.where, {
     id: 'asset',
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     mediaRevision: 0,
     deletedAt: null,
     sha256: 'abc',
@@ -100,7 +96,7 @@ test('common image publication preserves original dimensions and publishes JPEG 
   assert.deepEqual(lease.where, {
     id: 'job',
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     assetId: 'asset',
     assetRevision: 0,
     status: 'PROCESSING',
@@ -135,7 +131,8 @@ test('stale lease and deleted/replaced/foreign asset cannot publish', async () =
 test('rejects foreign or stale renditions before writes', async () => {
   for (const change of [
     { ownerId: 'foreign' },
-    { libraryMode: 'MATERIAL' },
+    // Any mode other than the asset's own scope is foreign.
+    { libraryMode: 'OTHER' as never },
     { assetId: 'other' },
     { revision: 1 },
     { storageKey: 'users/foreign/x' },
@@ -150,26 +147,11 @@ test('rejects foreign or stale renditions before writes', async () => {
   await assert.rejects(f.run(), /IMAGE_PUBLICATION_SCOPE/);
 });
 
-test('normal photos still persist exposure facts, group and schedule enabled face analysis', async () => {
+test('publication never takes photography locks and never schedules face analysis', async () => {
   const f = fixture();
-  Object.assign(f.input, {
-    photoAnalysis: { perceptualHash: 'hash', sharpnessScore: 4 },
-    livePhoto: { identifier: 'live' },
-    scheduleFaces: true,
-  });
-  assert.equal(await f.run(), true);
-  for (const name of ['metadata', 'group', 'faces', 'privacy'])
-    assert.ok(f.calls.some((x) => x.operation === name));
-});
-
-test('materials use the same publisher without photography locks or analysis', async () => {
-  const f = fixture();
-  f.input.asset.libraryMode = 'MATERIAL';
-  f.input.job.libraryMode = 'MATERIAL';
-  f.input.renditions[0]!.libraryMode = 'MATERIAL';
   assert.equal(await f.run(), true);
   assert.equal(
-    f.calls.some((x) => x.operation === 'group-lock' || x.operation === 'faces'),
+    f.calls.some((x) => x.operation === 'group-lock' || x.operation === 'followup'),
     false,
   );
 });
@@ -178,14 +160,14 @@ test('lightweight publication schedules one scoped details task only after a cur
   const f = fixture();
   Object.assign(f.input, { deferDetails: true });
   await f.run();
-  const followup = f.calls.find((x) => x.operation === 'faces')!.input as {
+  const followup = f.calls.find((x) => x.operation === 'followup')!.input as {
     data: Array<Record<string, unknown>>;
     skipDuplicates: boolean;
   };
   assert.equal(followup.skipDuplicates, true);
   assert.deepEqual(followup.data[0], {
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     assetId: 'asset',
     assetRevision: 0,
     kind: 'GENERATE_RENDITIONS',
@@ -197,7 +179,7 @@ test('lightweight publication schedules one scoped details task only after a cur
   Object.assign(lost.input, { deferDetails: true });
   assert.equal(await lost.run(), false);
   assert.equal(
-    lost.calls.some((x) => x.operation === 'faces'),
+    lost.calls.some((x) => x.operation === 'followup'),
     false,
   );
 });

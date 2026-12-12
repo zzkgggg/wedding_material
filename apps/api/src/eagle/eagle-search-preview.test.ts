@@ -16,7 +16,7 @@ test('sampled previews set local iterative HNSW options and sort ties only after
   };
   await sampleImageSearch(
     { $transaction: async (work: (tx: unknown) => unknown) => work(tx) } as never,
-    { ownerId: 'owner', libraryMode: 'PHOTO' },
+    { ownerId: 'owner', libraryMode: 'MATERIAL' },
     { status: 'READY', spaceId: 'space', vector: '[1,0]' },
     0.25,
     false,

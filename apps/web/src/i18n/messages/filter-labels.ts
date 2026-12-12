@@ -2,11 +2,6 @@ import type { EagleFilterField, EagleFilterOperator } from '@sekereagle/eagle-fi
 import type { MessageId } from '..';
 export const fields: Record<EagleFilterField, MessageId> = {
   SEMANTIC: '画面内容',
-  CITY: '城市（已确认补充）',
-  CAMERA_MODEL: '相机',
-  LENS_MODEL: '镜头',
-  GPS: 'GPS',
-  PERSON: '人物',
   NAME: '名称',
   FORMAT: '格式',
   MANUAL_TAGS: '标签',
@@ -21,7 +16,6 @@ export const fields: Record<EagleFilterField, MessageId> = {
   SOURCE_URL: '链接',
   ADDED_AT: '添加日期',
   MODIFIED_AT: '修改日期',
-  CAPTURED_AT: '拍摄日期',
 };
 export const operators: Record<EagleFilterOperator, MessageId> = {
   CONTAINS: '包含',
@@ -46,8 +40,6 @@ export const operators: Record<EagleFilterOperator, MessageId> = {
   SIMILAR: '相似于',
 };
 export const options: Record<string, MessageId> = {
-  WITH: '有 GPS',
-  WITHOUT: '无 GPS',
   LANDSCAPE: '横向',
   PORTRAIT: '纵向',
   SQUARE: '正方形',

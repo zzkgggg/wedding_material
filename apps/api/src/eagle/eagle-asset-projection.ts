@@ -3,39 +3,7 @@ import { Prisma } from '@prisma/client';
 import { COLOR_PROCESSOR_VERSION } from './eagle-color-search';
 
 /** Shared database projection and public DTO serialization; no application-service dependency. */
-export const publicPhotoMetadataSelect = Prisma.validator<Prisma.EaglePhotoMetadataSelect>()({
-  capturedAt: true,
-  capturedLocal: true,
-  captureTimeZoneKnown: true,
-  captureMetadataInherited: true,
-  cameraMake: true,
-  cameraModel: true,
-  lensModel: true,
-  focalLength: true,
-  aperture: true,
-  exposureSeconds: true,
-  iso: true,
-  latitude: true,
-  longitude: true,
-  altitude: true,
-  sharpnessScore: true,
-  perceptualHash: true,
-});
-
-export const publicPhotoLocationSelect = {
-  assetRevision: true,
-  cityId: true,
-  name: true,
-  country: true,
-  region: true,
-  latitude: true,
-  longitude: true,
-  source: true,
-} satisfies Prisma.EaglePhotoLocationSelect;
-
 export const assetListInclude = Prisma.validator<Prisma.EagleAssetInclude>()({
-  photoMetadata: { select: publicPhotoMetadataSelect },
-  photoLocation: { select: publicPhotoLocationSelect },
   renditions: {
     where: { status: 'READY' },
     orderBy: [{ revision: 'desc' }, { kind: 'asc' }, { width: 'asc' }],
@@ -61,10 +29,6 @@ export const assetInclude = Prisma.validator<Prisma.EagleAssetInclude>()({
   manualTagLinks: {
     select: { tag: { select: { id: true, name: true, color: true, marksAssetsPrivate: true } } },
   },
-  photoFaces: {
-    where: { isCurrent: true, person: { marksAssetsPrivate: true } },
-    select: { assetRevision: true, person: { select: { id: true, name: true } } },
-  },
   annotation: { select: { color: true, description: true, sourceUrl: true } },
   colorAnalyses: {
     where: { isCurrent: true, processorVersion: COLOR_PROCESSOR_VERSION },
@@ -76,20 +40,12 @@ export const assetInclude = Prisma.validator<Prisma.EagleAssetInclude>()({
 export type AssetListRecord = Prisma.EagleAssetGetPayload<{ include: typeof assetListInclude }>;
 export type AssetRecord = Prisma.EagleAssetGetPayload<{ include: typeof assetInclude }>;
 export function serializeAsset(asset: AssetRecord): EagleAssetResponseDto {
-  const { annotation, colorAnalyses, photoFaces, ...listRecord } = asset;
+  const { annotation, colorAnalyses, ...listRecord } = asset;
   const privacyReasons = asset.isPrivate
     ? [
         ...asset.manualTagLinks
           .filter(({ tag }) => tag.marksAssetsPrivate)
           .map(({ tag }) => ({ kind: 'TAG' as const, id: tag.id, name: tag.name })),
-        ...new Map(
-          (photoFaces ?? [])
-            .filter((face) => face.assetRevision === asset.mediaRevision && face.person)
-            .map((face) => [
-              face.person!.id,
-              { kind: 'PERSON' as const, id: face.person!.id, name: face.person!.name },
-            ]),
-        ).values(),
       ]
     : [];
   return {
@@ -129,9 +85,6 @@ export function serializeAssetList(asset: AssetListRecord): EagleAssetListRespon
     isPrivate: record.isPrivate,
     libraryAddedAt: record.libraryAddedAt,
     chronologicalAt: record.chronologicalAt,
-    photoMetadata: record.photoMetadata,
-    photoLocation:
-      record.photoLocation?.assetRevision === record.mediaRevision ? record.photoLocation : null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     deletedAt: record.deletedAt,
@@ -146,11 +99,11 @@ export function serializeAssetList(asset: AssetListRecord): EagleAssetListRespon
   return {
     ...safe,
     byteSize: Number(asset.byteSize),
-    originalUrl: `/api/${asset.libraryMode === 'PHOTO' ? 'photos' : 'eagle'}/assets/${asset.id}/original`,
+    originalUrl: `/api/eagle/assets/${asset.id}/original`,
     renditions: browsingRenditions.map((rendition) => ({
       ...rendition,
       byteSize: Number(rendition.byteSize),
-      url: `/api/${asset.libraryMode === 'PHOTO' ? 'photos' : 'eagle'}/assets/${asset.id}/renditions/${rendition.id}`,
+      url: `/api/eagle/assets/${asset.id}/renditions/${rendition.id}`,
     })),
     manualTags: manualTagLinks.map(({ tag }) => tag),
   };

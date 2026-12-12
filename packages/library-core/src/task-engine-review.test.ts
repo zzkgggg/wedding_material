@@ -74,7 +74,6 @@ test('capacity wait has an expiry and never implies the host is offline', () => 
     video: true,
     tagBuilds: true,
     smartFolders: true,
-    photoMap: true,
   };
   const input = {
     family: 'EMBEDDING' as const,

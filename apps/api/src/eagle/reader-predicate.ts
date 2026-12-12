@@ -169,19 +169,6 @@ export function compileMemorySearchPredicate(
       } else {
         const link = definition.relations[key];
         if (!link) throw unsupported();
-        if (key === 'photoFaces') {
-          const relation = object(value);
-          if (
-            !Object.keys(relation).length ||
-            Object.keys(relation).some((op) => !['some', 'none'].includes(op))
-          )
-            throw unsupported();
-          for (const operand of Object.values(relation)) {
-            const predicate = object(operand);
-            if (key === 'photoFaces' ? predicate.isCurrent !== true : predicate.status !== 'ACTIVE')
-              throw unsupported();
-          }
-        }
         const rows = (row: MemoryAsset): MemoryAsset[] => {
           const data =
             name === 'asset' && context && key === 'owner'

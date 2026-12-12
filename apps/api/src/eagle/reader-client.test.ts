@@ -23,7 +23,7 @@ test('reader client requires a canonical scope and preserves page size and direc
     for await (const chunk of request) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks).toString());
     assert.equal(request.headers.authorization, 'Bearer test');
-    assert.deepEqual(body.scope, { ownerId: 'owner', libraryMode: 'PHOTO' });
+    assert.deepEqual(body.scope, { ownerId: 'owner', libraryMode: 'MATERIAL' });
     assert.equal(body.take, 41);
     assert.equal(body.direction, 'desc');
     response.setHeader('content-type', 'application/json');
@@ -43,7 +43,7 @@ test('reader client requires a canonical scope and preserves page size and direc
     assert.equal(calls, 0);
     assert.deepEqual(
       await readMemoryPage({
-        where: { libraryMode: 'PHOTO', AND: [{ ownerId: 'owner' }] },
+        where: { libraryMode: 'MATERIAL', AND: [{ ownerId: 'owner' }] },
         take: 41,
         orderBy: [{ chronologicalAt: 'desc' }, { id: 'desc' }],
       }),
@@ -94,7 +94,7 @@ test('reader client bounds failures and keeps the authenticated scope authoritat
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address === 'object');
-  const scope = { ownerId: 'owner', libraryMode: 'PHOTO' as const };
+  const scope = { ownerId: 'owner', libraryMode: 'MATERIAL' as const };
   const page = {
     where: scope,
     take: 1,

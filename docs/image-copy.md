@@ -1,8 +1,8 @@
 # 大图复制与分享版
 
-状态：现行；核验日期：2026-11-24；对应提交：22b9e92b。
+状态：现行；核验日期：2026-12-12；对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）。
 
-素材和照片共用同一个复制/分享入口。普通查看器、照片组预览、查重比较和右键菜单都请求服务端生成的分享版，不再直接复制 1600px 浏览预览；向量工作台的大图查看器只持有预览地址、没有完整素材对象，仍保留旧的预览复制，不在本功能范围内。
+图库共用同一个复制/分享入口。普通查看器、查重比较和右键菜单都请求服务端生成的分享版，不再直接复制 1600px 浏览预览；向量工作台的大图查看器只持有预览地址、没有完整素材对象，仍保留旧的预览复制，不在本功能范围内。
 
 ## 交互流程
 
@@ -16,14 +16,12 @@
 
 ## 接口
 
-素材和照片共用（`PhotosController extends EagleController`）：
-
-| 接口                                                                       | 作用                                                        |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `POST /api/{eagle\|photos}/assets/:assetId/share-renders`                  | 创建或复用任务；命中永久分享版时直接返回 READY              |
-| `GET /api/{eagle\|photos}/assets/:assetId/share-renders/:renderId`         | 状态、阶段、已用时间、结果地址、稳定错误码                  |
-| `DELETE /api/{eagle\|photos}/assets/:assetId/share-renders/:renderId`      | 取消；PENDING 直接终止，PROCESSING 通知渲染进程终止外部解码 |
-| `GET /api/{eagle\|photos}/assets/:assetId/renditions/:renditionId/content` | 下载永久分享版 JPEG（复用现有 rendition 内容接口）          |
+| 接口                                                             | 作用                                                        |
+| ---------------------------------------------------------------- | ----------------------------------------------------------- |
+| `POST /api/eagle/assets/:assetId/share-renders`                  | 创建或复用任务；命中永久分享版时直接返回 READY              |
+| `GET /api/eagle/assets/:assetId/share-renders/:renderId`         | 状态、阶段、已用时间、结果地址、稳定错误码                  |
+| `DELETE /api/eagle/assets/:assetId/share-renders/:renderId`      | 取消；PENDING 直接终止，PROCESSING 通知渲染进程终止外部解码 |
+| `GET /api/eagle/assets/:assetId/renditions/:renditionId/content` | 下载永久分享版 JPEG（复用现有 rendition 内容接口）          |
 
 旧 `GET .../share-image` 同步接口已退役；客户端、OpenAPI 和安卓路径同步切换，不做旧客户端兼容。
 
@@ -52,7 +50,7 @@
 
 ## 网关
 
-- 结果下载路径 `/api/{eagle|photos}/assets/<uuid>/renditions/<uuid>/content` 使用 `proxy_read_timeout 120s` 作为慢网络安全网。
+- 结果下载路径 `/api/eagle/assets/<uuid>/renditions/<uuid>/content` 使用 `proxy_read_timeout 120s` 作为慢网络安全网。
 - 任务创建、状态和取消保持默认 15 秒；渲染本身不在请求线程里等待。
 - 发布顺序：先停 API／operations／share-renderer，再执行迁移并切同版镜像；产生 `SHARE_JPEG` 数据后不要回退旧 API／operations 镜像（旧 Prisma 客户端不识别该枚举）。Mac business worker 的 renditions 查询按 kind 白名单，不会投影该行。
 

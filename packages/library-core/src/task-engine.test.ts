@@ -147,7 +147,7 @@ test('completion and failure use one fenced execution identity and one retry bud
   const job = {
     id: 'job',
     ownerId: 'owner',
-    libraryMode: 'PHOTO' as const,
+    libraryMode: 'MATERIAL' as const,
     assetId: 'asset',
     assetRevision: 4,
     leaseVersion: 7,
@@ -157,7 +157,7 @@ test('completion and failure use one fenced execution identity and one retry bud
   assert.deepEqual(mediaCompletion(job, now).where, {
     id: 'job',
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     assetId: 'asset',
     assetRevision: 4,
     leaseVersion: 7,
@@ -184,7 +184,6 @@ const worker = {
   video: true,
   tagBuilds: true,
   smartFolders: true,
-  photoMap: true,
   embedding: 'READY' as const,
 };
 test('capabilities distinguish disabled resources from unknown rolling-upgrade workers', () => {
@@ -200,7 +199,6 @@ test('capabilities distinguish disabled resources from unknown rolling-upgrade w
     workerSupportsTask({ ...worker, tagBuilds: false }, 'TAG_INDEX', 'TAG_INDEX'),
     false,
   );
-  assert.equal(workerSupportsTask(worker, 'PHOTO_MAP', 'PHOTO_MAP'), true);
   assert.equal(workerSupportsTask({ ...worker, jobKinds: [] }, 'CLEANUP', 'OBJECT_DELETION'), true);
   assert.equal(
     workerSupportsTask({ ...worker, jobKinds: [] }, 'EMBEDDING', 'GENERATE_EMBEDDING'),
@@ -323,7 +321,7 @@ test('presentation reflects paused draining and model recovery without trusting 
   const job = {
     id: 'job',
     ownerId: 'owner',
-    libraryMode: 'PHOTO' as const,
+    libraryMode: 'MATERIAL' as const,
     assetId: 'asset',
     assetRevision: 1,
     leaseVersion: 2,

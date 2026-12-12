@@ -145,8 +145,9 @@ async function seed(config) {
   const tagIds = {},
     folderIds = {};
   try {
-    for (const mode of ['PHOTO', 'MATERIAL']) {
-      const base = mode === 'PHOTO' ? '/api/photos' : '/api/eagle';
+    {
+      const mode = 'MATERIAL';
+      const base = '/api/eagle';
       const tags = await api(`${base}/manual-tags`);
       tagIds[mode] = {};
       for (const name of ['测试图库', '旅行', '人像', '风景', '城市', '随手拍', '收藏', '精选']) {
@@ -214,7 +215,7 @@ async function seed(config) {
         .withExif(exif)
         .toFormat(row.format, { quality: 87 })
         .toBuffer();
-      const base = row.mode === 'PHOTO' ? '/api/photos' : '/api/eagle';
+      const base = '/api/eagle';
       const suffix = row.format === 'jpeg' ? 'jpg' : row.format;
       const name = `${row.theme}-${row.gps ? row.city.name : '无位置'}-${state.anchor}-${String(row.variant + 1).padStart(2, '0')}.${suffix}`;
       const session = await api(`${base}/uploads`, {
@@ -275,38 +276,6 @@ async function seed(config) {
         where: { id, ownerId, libraryMode: row.mode },
         data: { rating: row.rating || null, libraryAddedAt: captured, chronologicalAt: captured },
       });
-      if (row.mode === 'PHOTO') {
-        const facts = {
-          capturedAt: captured,
-          capturedLocal: exifDate(captured).replaceAll(':', '-').slice(0, 10) + 'T12:00:00',
-          captureTimeZoneKnown: true,
-          cameraMake,
-          cameraModel: row.camera,
-          lensModel: row.lens,
-          focalLength: 35,
-          aperture: 2.8,
-          exposureSeconds: 1 / 125,
-          iso: 100 + row.variant * 100,
-          latitude: row.gps ? row.city.latitude : null,
-          longitude: row.gps ? row.city.longitude : null,
-          altitude: row.gps ? 20 : null,
-        };
-        const asset = await db.eagleAsset.findFirstOrThrow({
-          where: { id, ownerId, libraryMode: 'PHOTO' },
-        });
-        await db.eaglePhotoMetadata.upsert({
-          where: { assetId: id },
-          create: {
-            assetId: id,
-            ownerId,
-            libraryMode: 'PHOTO',
-            assetRevision: asset.mediaRevision,
-            processorVersion: 'android-lab-v1',
-            ...facts,
-          },
-          update: facts,
-        });
-      }
       state.entries[row.key] = { id, mode: row.mode, theme: row.theme };
       await atomic(path, state);
       if ((index + 1) % 12 === 0)
@@ -328,8 +297,9 @@ async function verify(config) {
   assert.equal(state.ready, true);
   const api = await labClient(config);
   const results = [];
-  for (const mode of ['PHOTO', 'MATERIAL']) {
-    const base = mode === 'PHOTO' ? '/api/photos' : '/api/eagle';
+  {
+    const mode = 'MATERIAL';
+    const base = '/api/eagle';
     const cases = [
       ['all', ''],
       ...['旅行', '人像', '风景', '城市', '随手拍', '收藏'].flatMap((theme) => [
@@ -348,23 +318,6 @@ async function verify(config) {
         `createdFrom=${encodeURIComponent(new Date(`${state.anchor}T00:00:00+08:00`).toISOString())}`,
       ],
     ];
-    if (mode === 'PHOTO') {
-      const cameras = ['Canon EOS R5', 'Sony A7 IV', 'Nikon Z6 II'];
-      const lenses = ['RF 24-70mm F2.8 L IS USM', 'FE 35mm F1.8', 'NIKKOR Z 85mm f/1.8 S'];
-      cases.push(
-        ['gps', 'gps=WITH'],
-        ['no-gps', 'gps=WITHOUT'],
-        ...cameras.map((camera) => [
-          `camera-${camera}`,
-          `cameraModel=${encodeURIComponent(camera)}`,
-        ]),
-        ...lenses.map((lens) => [`lens-${lens}`, `lensModel=${encodeURIComponent(lens)}`]),
-        [
-          'full-combination',
-          `smartFolderId=${state.folders[mode]['旅行']}&manualTagIds=${state.tags[mode]['精选']}&formats=jpeg&rating=4&gps=WITH&cameraModel=Canon+EOS+R5&lensModel=RF+24-70mm+F2.8+L+IS+USM&createdFrom=${encodeURIComponent(new Date(`${state.anchor}T00:00:00+08:00`).toISOString())}`,
-        ],
-      );
-    }
     for (const [name, query] of cases) {
       const page = await api(`${base}/assets?limit=100&${query}`);
       assert.ok(page.items.length > 0, `Empty demonstration case: ${mode} ${name}`);

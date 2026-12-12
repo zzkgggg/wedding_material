@@ -8,7 +8,7 @@
   <strong>简体中文</strong> · <a href="README.en.md">English</a>
 </p>
 
-自托管的素材与照片管理工具。支持 **Qwen3-VL-Embedding-2B 图片内容检索**、本地自动打标签、辅助归类和照片编辑，提供网页与 Windows、macOS 桌面客户端。
+自托管的素材管理工具，照片、设计参考、RAW 与视频统一导入托管。支持 **Qwen3-VL-Embedding-2B 图片内容检索**、本地自动打标签、辅助归类和图片编辑，提供网页与 Windows、macOS 桌面客户端。
 
 [下载客户端](https://github.com/Seker800/SekerGallery/releases) · [部署指南](docs/operations-runbook.md) · [Eagle 迁移](apps/eagle-migrator/README.md)
 
@@ -32,7 +32,7 @@
 
 模型在本地运行，图片无需上传云端。2B 向量服务使用 Apple Silicon／MLX。AI 功能默认关闭，需单独配置；普通上传与浏览无需模型。
 
-## 照片编辑
+## 图片编辑
 
 - **基础调整**：曝光、对比度、高光、阴影、色温、饱和度等。
 - **精细调色**：HSL 八色混合器、主曲线与 RGB 曲线、阴影／中间调／高光色彩分级。
@@ -42,7 +42,7 @@
 
 支持撤销、重做、原图对比、草稿自动保存与批量套用编辑参数。保存创建独立 PNG 副本，保留原图；RAW 可编辑服务端生成的显影副本。
 
-![照片编辑：实际调色预览与 HSL 八色混合器](docs/screenshots/showcase-editor-hsl.jpg)
+![图片编辑：实际调色预览与 HSL 八色混合器](docs/screenshots/showcase-editor-hsl.jpg)
 
 ![摄影水印：边框、摄影信息与成片预览](docs/screenshots/showcase-editor-watermark.jpg)
 
@@ -54,20 +54,6 @@
 - 图片、相机 RAW 与视频导入和预览；超大图按区域加载。
 
 ![素材详情：标签、评分、来源与图片属性](docs/screenshots/showcase-details.jpg)
-
-## 照片管理
-
-- 按拍摄日期浏览时间线，按 EXIF、相机和镜头筛选。
-- 在 GPS 地图上浏览照片与拍摄位置。
-- 本地人物识别，支持人工纠错。
-- 连拍与相似照片分组，提供清晰度参考。
-- 按时间、相机与镜头查看拍摄统计。
-
-![照片时间线：多题材照片按拍摄月份排列](docs/screenshots/showcase-photos.jpg)
-
-![照片地图：地点聚合与所选位置的照片](docs/screenshots/showcase-map.jpg)
-
-素材与照片使用独立工作区，标签、处理设置和回收站分别管理，可通过“发送到”在两种模式间移动。
 
 ## 收集与迁移
 

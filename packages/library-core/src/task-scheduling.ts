@@ -50,12 +50,10 @@ export const TASK_FAMILIES = [
   'DETAILS',
   'VIDEO',
   'EMBEDDING',
-  'FACES',
   'COLOR',
   'PYRAMID',
   'SMART_FOLDERS',
   'TAG_INDEX',
-  'PHOTO_MAP',
   'CLEANUP',
   'APPROVALS',
   'UPLOADS',
@@ -84,7 +82,6 @@ export const MEDIA_TASK_DESCRIPTORS: readonly MediaTaskDescriptor[] = [
   },
   { kind: 'GENERATE_AI_TAGS', family: 'BROWSE', lane: MEDIA_JOB_LANES.GENERATE_AI_TAGS },
   { kind: 'GENERATE_EMBEDDING', family: 'EMBEDDING', lane: MEDIA_JOB_LANES.GENERATE_EMBEDDING },
-  { kind: 'ANALYZE_PHOTO_FACES', family: 'FACES', lane: MEDIA_JOB_LANES.ANALYZE_PHOTO_FACES },
   { kind: 'PURGE_ASSET', family: 'CLEANUP', lane: MEDIA_JOB_LANES.PURGE_ASSET },
 ];
 export type TaskWaitReason =
@@ -140,7 +137,6 @@ export const CONTROLLABLE_TASK_FAMILIES = [
   'DETAILS',
   'VIDEO',
   'EMBEDDING',
-  'FACES',
   'COLOR',
   'PYRAMID',
   'SMART_FOLDERS',
@@ -148,13 +144,11 @@ export const CONTROLLABLE_TASK_FAMILIES = [
 ] as const;
 export interface WorkerTaskCapabilities {
   embedding?: 'READY' | 'OFFLINE' | 'DRIFTED';
-  faces?: boolean;
   background: boolean;
   jobKinds: string[] | null;
   video: boolean;
   tagBuilds: boolean;
   smartFolders: boolean;
-  photoMap: boolean;
 }
 export interface TaskCenterOverview {
   compute?: ComputeRuntime;
@@ -191,7 +185,7 @@ export function mediaTaskFamily(kind: string, version: string): TaskFamily {
 }
 
 export function isBackgroundFamily(family: TaskFamily): boolean {
-  return !['BROWSE', 'UPLOADS', 'IMPORTS', 'CLEANUP', 'APPROVALS', 'PHOTO_MAP'].includes(family);
+  return !['BROWSE', 'UPLOADS', 'IMPORTS', 'CLEANUP', 'APPROVALS'].includes(family);
 }
 
 /** Fixed preference within an eligible lane. FIFO turns and lane quotas prevent starvation.
@@ -205,11 +199,9 @@ export const TASK_EXECUTION_ORDER: readonly TaskFamily[] = [
   'EMBEDDING',
   'SMART_FOLDERS',
   'TAG_INDEX',
-  'FACES',
   'DETAILS',
   'VIDEO',
   'PYRAMID',
-  'PHOTO_MAP',
   'CLEANUP',
   'IMPORTS',
   'APPROVALS',

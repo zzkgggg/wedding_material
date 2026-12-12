@@ -13,7 +13,7 @@ type PreviewSession = {
   content: { kind: 'image'; image: PreviewImage } | { kind: 'asset'; assetId: string };
 };
 
-/** Images, video and stacks are mutually exclusive presentations of one scoped session. */
+/** Images and video are mutually exclusive presentations of one scoped session. */
 export function useEagleAssetPreview(scopeKey: string) {
   const [session, setSession] = useState<PreviewSession | null>(null);
   const current = session?.scope === scopeKey ? session : null;
@@ -38,8 +38,8 @@ export function useEagleAssetPreview(scopeKey: string) {
     [scopeKey],
   );
   const open = useCallback(
-    (asset: EagleAssetListItem, context?: EagleAssetListItem[], stack = false) => {
-      if (stack || isCameraVideoMime(asset.mimeType)) {
+    (asset: EagleAssetListItem, context?: EagleAssetListItem[]) => {
+      if (isCameraVideoMime(asset.mimeType)) {
         setSession({
           scope: scopeKey,
           context: context?.length ? context : null,

@@ -99,9 +99,11 @@ try {
     })),
   });
   await client.eagleProcessingSetting.createMany({
-    data: [ownerId, otherOwner].flatMap((ownerId) =>
-      ['MATERIAL', 'PHOTO'].map((libraryMode) => ({ ownerId, libraryMode, mode: 'ALWAYS' })),
-    ),
+    data: [ownerId, otherOwner].map((ownerId) => ({
+      ownerId,
+      libraryMode: 'MATERIAL',
+      mode: 'ALWAYS',
+    })),
   });
   const spaceId = 'qwen3-vl-embedding-2b-1024-v1';
   await client.eagleEmbeddingSpace.create({
@@ -118,7 +120,7 @@ try {
   });
   async function asset(
     id,
-    { owner = ownerId, mode = 'PHOTO', axis = 0, private: isPrivate = false } = {},
+    { owner = ownerId, mode = 'MATERIAL', axis = 0, private: isPrivate = false } = {},
   ) {
     await client.eagleAsset.create({
       data: {
@@ -141,7 +143,7 @@ try {
   async function embedding(
     id,
     owner = ownerId,
-    mode = 'PHOTO',
+    mode = 'MATERIAL',
     axis = 0,
     revision = 1,
     space = spaceId,
@@ -170,9 +172,8 @@ try {
   for (let i = 0; i < 503; i++) await asset(`photo-${String(i).padStart(4, '0')}`);
   await asset('private-match', { private: true });
   await asset('other-owner', { owner: otherOwner });
-  await asset('material-only', { mode: 'MATERIAL' });
   await asset('non-match', { axis: 1 });
-  const service = new EagleService(client, undefined, 'PHOTO');
+  const service = new EagleService(client, undefined, 'MATERIAL');
   const folder = await service.createSmartFolder(ownerId, { name: '海边', query: intent() });
   const infer = {
     calls: 0,
@@ -214,7 +215,7 @@ try {
   );
   assert.ok(!('scannedCount' in state), 'public status must not expose private indexing counts');
   await client.eagleProcessingSetting.update({
-    where: { ownerId_libraryMode: { ownerId, libraryMode: 'PHOTO' } },
+    where: { ownerId_libraryMode: { ownerId, libraryMode: 'MATERIAL' } },
     data: { mode: 'MANUAL' },
   });
   assert.equal(
@@ -224,17 +225,17 @@ try {
   );
   assert.equal(continuations, 1);
   await client.eagleProcessingSetting.update({
-    where: { ownerId_libraryMode: { ownerId, libraryMode: 'PHOTO' } },
+    where: { ownerId_libraryMode: { ownerId, libraryMode: 'MATERIAL' } },
     data: { mode: 'ALWAYS' },
   });
   await client.eagleTaskPolicy.create({
-    data: { ownerId, libraryMode: 'PHOTO', family: 'SMART_FOLDERS', paused: true },
+    data: { ownerId, libraryMode: 'MATERIAL', family: 'SMART_FOLDERS', paused: true },
   });
   assert.equal(await step(), false, 'an immediate continuation must still honor a category pause');
   assert.equal(continuations, 1);
   await client.eagleTaskPolicy.delete({
     where: {
-      ownerId_libraryMode_family: { ownerId, libraryMode: 'PHOTO', family: 'SMART_FOLDERS' },
+      ownerId_libraryMode_family: { ownerId, libraryMode: 'MATERIAL', family: 'SMART_FOLDERS' },
     },
   });
 
@@ -245,7 +246,7 @@ try {
   // Arrives behind the durable cursor during the first build: publication must add it anyway.
   const during = await asset('aaa-during-build');
   await client.$transaction((tx) =>
-    matchSmartFoldersForEmbedding(tx, { ownerId, libraryMode: 'PHOTO' }, during.id),
+    matchSmartFoldersForEmbedding(tx, { ownerId, libraryMode: 'MATERIAL' }, during.id),
   );
   await step();
   assert.equal(continuations, 1, 'the final batch must not request an immediate idle loop');
@@ -270,18 +271,10 @@ try {
   assert.equal(ids.length, 504);
   assert.equal(new Set(ids).size, 504);
   assert.ok(!ids.includes('private-match'));
-  assert.ok(!ids.includes('material-only'));
   assert.ok(!ids.includes('other-owner'));
   assert.equal(infer.calls, 1, 'folder browsing must not call model inference');
   await assert.rejects(
     service.listAssets(otherOwner, { smartFolderId: folder.id, limit: 10 }),
-    /不存在/,
-  );
-  await assert.rejects(
-    new EagleService(client, undefined, 'MATERIAL').listAssets(ownerId, {
-      smartFolderId: folder.id,
-      limit: 10,
-    }),
     /不存在/,
   );
   const ranked1 = await service.listAssets(ownerId, {
@@ -310,7 +303,7 @@ try {
   const previewOrderService = new EagleService(
     client,
     { prepare: async () => ({ status: 'READY', spaceId, vector: `[${vector().join(',')}]` }) },
-    'PHOTO',
+    'MATERIAL',
   );
   const previewOrder = await previewOrderService.countAssets(ownerId, intent());
   const uncachedOrder = await previewOrderService.countAssets(
@@ -339,7 +332,7 @@ try {
         throw new Error('cached preview must not call inference');
       },
     },
-    'PHOTO',
+    'MATERIAL',
   );
   assert.deepEqual(
     (await noModelPreview.countAssets(ownerId, intent())).previewItems.map((row) => row.id),
@@ -387,9 +380,9 @@ try {
     (await service.listAssets(ownerId, { smartFolderId: folder.id, limit: 10 })).items.length,
     0,
   );
-  const replacement = await embedding('photo-0000', ownerId, 'PHOTO', 0, 2);
+  const replacement = await embedding('photo-0000', ownerId, 'MATERIAL', 0, 2);
   await client.$transaction((tx) =>
-    matchSmartFoldersForEmbedding(tx, { ownerId, libraryMode: 'PHOTO' }, replacement.id),
+    matchSmartFoldersForEmbedding(tx, { ownerId, libraryMode: 'MATERIAL' }, replacement.id),
   );
   assert.equal(
     (await service.listAssets(ownerId, { smartFolderId: folder.id, limit: 10 })).items.length,
@@ -451,7 +444,7 @@ try {
     client.eagleSmartFolderSemanticMatch.create({
       data: {
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         snapshotId: active.id,
         embeddingId: foreign.id,
         similarity: 0.9,
@@ -541,7 +534,7 @@ try {
     data: Array.from({ length: 105 }, (_, index) => ({
       id: `ordinary-only-${index}`,
       ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       originalName: `${index}.jpg`,
       displayName: `${index}`,
       normalizedDisplayName: `${index}`,
@@ -587,7 +580,7 @@ try {
     byRelevance = await collect('RELEVANCE');
   assert.deepEqual([...byRelevance].sort(), [...byDate].sort());
   assert.equal(byRelevance.at(-1), 'non-match');
-  const scope = { ownerId, libraryMode: 'PHOTO' };
+  const scope = { ownerId, libraryMode: 'MATERIAL' };
   assert.deepEqual(
     await rankSmartFolderMatches(client, scope, [folder.id], undefined, 10, false, false, []),
     [],
@@ -614,112 +607,6 @@ try {
   assert.equal(await client.eagleSmartFolderSemanticSnapshot.count(), 0);
   assert.equal(await client.eagleSmartFolderSemanticMatch.count(), 0);
 
-  // First-class scene rules must obey Boolean groups, including ordinary-only matches.
-  const ruleOwner = randomUUID();
-  await client.user.create({
-    data: { id: ruleOwner, email: `${ruleOwner}@example.invalid`, passwordHash: 'test-only' },
-  });
-  await client.eagleProcessingSetting.create({
-    data: { ownerId: ruleOwner, libraryMode: 'PHOTO', mode: 'ALWAYS' },
-  });
-  for (const [id, axis] of [
-    ['scene-only', 0],
-    ['camera-only', 1],
-    ['both', 0],
-    ['neither', 1],
-    ['null-camera', 1],
-    ['empty-camera', 1],
-  ])
-    await asset(id, { owner: ruleOwner, axis });
-  for (const [assetId, cameraModel] of [
-    ['camera-only', 'Test Camera'],
-    ['both', 'Test Camera'],
-    ['null-camera', null],
-    ['empty-camera', ''],
-  ]) {
-    await client.eaglePhotoMetadata.create({
-      data: {
-        assetId,
-        ownerId: ruleOwner,
-        libraryMode: 'PHOTO',
-        assetRevision: 1,
-        processorVersion: 'test',
-        cameraModel,
-      },
-    });
-  }
-  await asset('rules-private', { owner: ruleOwner, private: true });
-  await asset('rules-other-owner', { owner: otherOwner });
-  await asset('rules-material', { owner: ruleOwner, mode: 'MATERIAL' });
-  const sceneRule = {
-    id: 'scene',
-    field: 'SEMANTIC',
-    operator: 'SIMILAR',
-    value: '海边',
-    breadth: 'BALANCED',
-  };
-  const cameraRule = { id: 'camera', field: 'CAMERA_MODEL', operator: 'NOT_EMPTY' };
-  const rulesQuery = (match, result, rules = [sceneRule, cameraRule]) => ({
-    version: 2,
-    conditions: [{ id: 'g', match, result, rules }],
-  });
-  const ruleFolder = await service.createSmartFolder(ruleOwner, {
-    name: '画面组合',
-    query: rulesQuery('ALL', 'NOT_MATCH'),
-  });
-  assert.deepEqual(
-    (await service.listAssets(ruleOwner, { smartFolderId: ruleFolder.id, limit: 30 })).items,
-    [],
-    'pending semantic snapshots are unknown, not a negative match for every asset',
-  );
-  await reconcileSmartFolderSpaces(client, spaceId);
-  while (await runSmartFolderBuildStep(client, spaceId, infer.run.bind(infer))) {
-    /* bounded fixture queue */
-  }
-  const expectedCases = [
-    ['ANY', 'MATCH', ['both', 'camera-only', 'scene-only']],
-    ['ALL', 'MATCH', ['both']],
-    ['ANY', 'NOT_MATCH', ['empty-camera', 'neither', 'null-camera']],
-    ['ALL', 'NOT_MATCH', ['camera-only', 'empty-camera', 'neither', 'null-camera', 'scene-only']],
-  ];
-  const previewService = new EagleService(
-    client,
-    { prepare: async () => ({ status: 'READY', spaceId, vector: `[${vector().join(',')}]` }) },
-    'PHOTO',
-  );
-  for (const [match, result, expected] of expectedCases) {
-    const query = rulesQuery(match, result);
-    await service.updateSmartFolder(ruleOwner, ruleFolder.id, { query });
-    const list = await service.listAssets(ruleOwner, { smartFolderId: ruleFolder.id, limit: 30 });
-    assert.deepEqual(list.items.map((row) => row.id).sort(), expected, `${match} ${result}`);
-    const preview = await previewService.countAssets(ruleOwner, query);
-    assert.deepEqual(
-      preview.previewItems.map((row) => row.id).sort(),
-      expected,
-      `preview ${match} ${result}`,
-    );
-  }
-  const emptyQuery = rulesQuery('ALL', 'MATCH', [{ ...cameraRule, operator: 'EMPTY' }]);
-  assert.equal(
-    (await service.countAssets(ruleOwner, emptyQuery)).count,
-    4,
-    'missing metadata row, null and empty model are all empty',
-  );
-  await service.updateSmartFolder(ruleOwner, ruleFolder.id, { query: emptyQuery });
-  assert.equal(
-    await client.eagleSmartFolderSemanticSnapshot.count({ where: { ownerId: ruleOwner } }),
-    0,
-    'removing scene rule removes its cache',
-  );
-  await service.updateSmartFolder(ruleOwner, ruleFolder.id, { query: rulesQuery('ALL', 'MATCH') });
-  await client.eagleSmartFolderSemanticSnapshot.deleteMany({ where: { ownerId: ruleOwner } });
-  await reconcileSmartFolderSpaces(client, spaceId);
-  assert.equal(
-    await client.eagleSmartFolderSemanticSnapshot.count({ where: { ownerId: ruleOwner } }),
-    1,
-    'reconciliation discovers nested scene rules',
-  );
-  await service.deleteSmartFolder(ruleOwner, ruleFolder.id);
   // The earlier space-switch case retired spaceId. This race exercises snapshot
   // replacement within one active space, so restore that precondition explicitly.
   await client.$transaction(async (tx) => {
@@ -731,7 +618,7 @@ try {
     data: { id: raceOwner, email: `${raceOwner}@example.invalid`, passwordHash: 'test-only' },
   });
   await client.eagleProcessingSetting.create({
-    data: { ownerId: raceOwner, libraryMode: 'PHOTO', mode: 'ALWAYS' },
+    data: { ownerId: raceOwner, libraryMode: 'MATERIAL', mode: 'ALWAYS' },
   });
   await asset('race-old', { owner: raceOwner, axis: 0 });
   await asset('race-new', { owner: raceOwner, axis: 1 });
@@ -782,7 +669,7 @@ try {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  const raced = await new EagleService(racingClient, undefined, 'PHOTO').countAssets(
+  const raced = await new EagleService(racingClient, undefined, 'MATERIAL').countAssets(
     raceOwner,
     intent('race-old'),
   );
@@ -806,7 +693,7 @@ try {
     data: { id: timedOwner, email: `${timedOwner}@example.invalid`, passwordHash: 'test-only' },
   });
   await client.eagleProcessingSetting.create({
-    data: { ownerId: timedOwner, libraryMode: 'PHOTO', mode: 'ALWAYS' },
+    data: { ownerId: timedOwner, libraryMode: 'MATERIAL', mode: 'ALWAYS' },
   });
   for (let i = 0; i < 501; i++) await asset(`timed-${i}`, { owner: timedOwner });
   const timedFolder = await service.createSmartFolder(timedOwner, {
@@ -871,7 +758,7 @@ try {
   assert.equal(worker.exitCode, 0, workerError);
   log(JSON.stringify({ actualWorkerBatches: 2, fullMatches: 501, elapsedAfterFirstBatchMs }));
   log(
-    'Semantic smart folders: migration, full build, cached paging, increment, rules, privacy, owner/mode, replacement, retries, leases and cleanup passed.',
+    'Semantic smart folders: migration, full build, cached paging, increment, rules, privacy, owner, replacement, retries, leases and cleanup passed.',
   );
 } finally {
   await client?.$disconnect();

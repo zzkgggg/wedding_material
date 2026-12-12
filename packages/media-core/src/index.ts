@@ -306,5 +306,4 @@ export {
 } from './live-photo';
 
 export * from './renditions';
-export { readPhotoMetadataTags } from './photo-metadata';
 export { probeHeifFile, decodeHeifFile, assertSafeHeifInfo } from './heif';

@@ -84,7 +84,7 @@ export class LibraryOperationQueryService {
       ...(operation.undoOfId ? { undoOf: operation.undoOfId } : {}),
       id: operation.id,
       kind: operation.kind as AssetOperationKind,
-      libraryMode: operation.libraryMode,
+      libraryMode: operation.libraryMode as 'MATERIAL',
       total,
       ...counts,
       ...(skipped ? { skipped } : {}),

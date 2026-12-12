@@ -100,7 +100,7 @@ test('semantic content is a composable rule with a validated matching breadth', 
         result: 'NOT_MATCH',
         rules: [
           { id: 'scene', field: 'SEMANTIC', operator: 'SIMILAR', value: '海边', breadth: 'STRICT' },
-          { id: 'camera', field: 'CAMERA_MODEL', operator: 'EMPTY' },
+          { id: 'note', field: 'DESCRIPTION', operator: 'EMPTY' },
         ],
       },
     ],
@@ -223,34 +223,45 @@ test('ordinary filter groups and rules have no arbitrary 31/30 item cap', () => 
   assert.equal(result.conditions[0]?.rules.length, 35);
 });
 
-test('photo capture date is available only in the photo rule catalog', async () => {
-  const { getEagleFilterFields, assertEagleFilterQueryMode } = await import('./index');
-  const query = parseEagleFilterQuery({
-    version: 2,
-    conditions: [
-      {
-        id: 'date',
-        match: 'ALL',
-        result: 'MATCH',
-        rules: [
+test('the rule catalog is material-only and rejects retired photo-only fields', async () => {
+  const { getEagleFilterFields, assertEagleFilterQueryMode, parseEagleFilterQuery } =
+    await import('./index');
+  const names = getEagleFilterFields('MATERIAL').map(({ field }) => String(field));
+  for (const retired of ['CAPTURED_AT', 'CITY', 'GPS', 'PERSON', 'CAMERA_MODEL', 'LENS_MODEL'])
+    assert.equal(names.includes(retired), false);
+  assert.throws(
+    () =>
+      parseEagleFilterQuery({
+        version: 2,
+        conditions: [
           {
-            id: 'capture',
-            field: 'CAPTURED_AT',
-            operator: 'BETWEEN',
-            value: ['2016-01-01', '2026-06-02'],
+            id: 'date',
+            match: 'ALL',
+            result: 'MATCH',
+            rules: [
+              {
+                id: 'capture',
+                field: 'CAPTURED_AT',
+                operator: 'BETWEEN',
+                value: ['2016-01-01', '2026-06-02'],
+              },
+            ],
           },
         ],
+      }),
+    /不支持的字段/,
+  );
+  const query = {
+    version: 2 as const,
+    conditions: [
+      {
+        id: 'unknown',
+        match: 'ALL' as const,
+        result: 'MATCH' as const,
+        rules: [{ id: 'r', field: 'CAPTURED_AT' as never, operator: 'AFTER' as never }],
       },
     ],
-  });
-  assert.equal(
-    getEagleFilterFields('PHOTO').some(({ field }) => String(field) === 'CAPTURED_AT'),
-    true,
-  );
-  assert.equal(
-    getEagleFilterFields('MATERIAL').some(({ field }) => String(field) === 'CAPTURED_AT'),
-    false,
-  );
-  assert.doesNotThrow(() => assertEagleFilterQueryMode(query, 'PHOTO'));
-  assert.throws(() => assertEagleFilterQueryMode(query, 'MATERIAL'), /摄影筛选/);
+  };
+  assert.throws(() => assertEagleFilterQueryMode(query, 'MATERIAL'), /不可用/);
+  assert.doesNotThrow(() => assertEagleFilterQueryMode({ ...query, conditions: [] }, 'MATERIAL'));
 });

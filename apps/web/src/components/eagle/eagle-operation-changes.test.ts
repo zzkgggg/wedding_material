@@ -58,9 +58,9 @@ it('applies restore receipts without overwriting newer pending intent and retain
   changes.clear();
   expect(changes.visible('a', true)).toBe(true);
 });
-it('never optimistically hides sending sources or changes failed cleanup members', () => {
+it('never optimistically hides members of background commands or changes failed cleanup members', () => {
   const changes = new EagleOperationChanges();
-  changes.begin('send', 'SEND', ['a']);
+  changes.begin('command', 'BACKGROUND_COMMAND', ['a']);
   expect(changes.visible('a', false)).toBe(true);
   changes.finish('cleanup', 'DUPLICATE_CLEANUP', [
     { assetIds: ['b'], status: 'FAILED', errorCode: 'ASSET_CHANGED' },
@@ -109,7 +109,7 @@ it('ignores a late admission acknowledgment once terminal results have been appl
   changes.finish('delete', 'TRASH', [{ assetIds: ['a'], status: 'COMPLETED', errorCode: null }], {
     id: 'delete',
     kind: 'TRASH',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     total: 1,
     completed: 1,
     queued: 0,
@@ -122,7 +122,7 @@ it('ignores a late admission acknowledgment once terminal results have been appl
   changes.observe({
     id: 'delete',
     kind: 'TRASH',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     total: 1,
     completed: 0,
     queued: 1,
@@ -142,7 +142,7 @@ it('does not notify when a poll repeats the same summary', () => {
   const summary = {
     id: 'delete',
     kind: 'TRASH' as const,
-    libraryMode: 'PHOTO' as const,
+    libraryMode: 'MATERIAL' as const,
     total: 1,
     completed: 0,
     queued: 1,

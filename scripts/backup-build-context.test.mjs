@@ -70,7 +70,7 @@ test(
         'apps/api/.env.local',
         'packages/config/node_modules/secret',
       ];
-      const allowed = ['package.json', 'apps/api/src/main.ts', 'services/photo-face/main.py'];
+      const allowed = ['package.json', 'apps/api/src/main.ts', 'apps/worker/src/main.ts'];
       for (const path of [...blocked, ...allowed]) {
         await mkdir(join(context, path, '..'), { recursive: true });
         await writeFile(join(context, path), 'non-secret test sentinel');

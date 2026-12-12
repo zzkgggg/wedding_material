@@ -9,10 +9,8 @@ import {
   DesktopConnectionButton,
   type DesktopPageConnection,
 } from './components/desktop/DesktopConnectionButton';
-import { LibraryModeControl } from './components/eagle/LibraryModeControl';
 import { LibraryWorkspaceProvider } from './lib/library-workspace';
 import { createPrivacyVisibilityApi } from './lib/privacy-visibility-api';
-import type { LibraryMode } from './lib/library-api-scope';
 import { request } from './lib/api-client';
 import { ApiError } from './lib/api-error';
 import {
@@ -27,11 +25,6 @@ const SekerEaglePage = lazy(() =>
 const AccountHome = lazy(() =>
   import('./components/account/AccountHome').then((module) => ({ default: module.AccountHome })),
 );
-const PhotoPrivatePeopleSettings = lazy(() =>
-  import('./components/photos/PhotoPrivatePeopleSettings').then((module) => ({
-    default: module.PhotoPrivatePeopleSettings,
-  })),
-);
 
 export interface User {
   id: string;
@@ -40,11 +33,6 @@ export interface User {
 }
 export function App() {
   const queryClient = useQueryClient();
-  const [libraryMode, setLibraryMode] = useState<LibraryMode>(() =>
-    window.matchMedia?.('(max-width: 720px)').matches ? 'PHOTO' : 'MATERIAL',
-  );
-  const modeRef = useRef(libraryMode);
-  modeRef.current = libraryMode;
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -187,7 +175,7 @@ export function App() {
     }
     let active = true;
     const epoch = privacyVisibilityEpoch.current;
-    void createPrivacyVisibilityApi(libraryMode)
+    void createPrivacyVisibilityApi('MATERIAL')
       .getPrivacyVisibility()
       .then((value) => {
         if (active && epoch === privacyVisibilityEpoch.current) setPrivacyVisibility(value);
@@ -199,7 +187,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [user, libraryMode]);
+  }, [user]);
   useEffect(() => {
     if (!privacyVisibility.enabled || !privacyVisibility.expiresAt) return;
     const delay = new Date(privacyVisibility.expiresAt).getTime() - Date.now();
@@ -349,8 +337,8 @@ export function App() {
       )}
       <WorkspaceRefresh ownerId={user.id} includePrivate={privacyVisibility.enabled} />
       <LibraryWorkspaceProvider
-        key={`${user.id}:${libraryMode}`}
-        libraryMode={libraryMode}
+        key={user.id}
+        libraryMode="MATERIAL"
         ownerId={user.id}
         includePrivate={privacyVisibility.enabled}
       >
@@ -358,15 +346,6 @@ export function App() {
           {connectionButton}
           <AsyncViewBoundary>
             <SekerEaglePage
-              modeSwitcher={
-                <LibraryModeControl
-                  value={libraryMode}
-                  onChange={(mode) => {
-                    setPrivacyVisibility(DEFAULT_PRIVACY_VISIBILITY);
-                    setLibraryMode(mode);
-                  }}
-                />
-              }
               accountSummary={{ email: user.email, onLogout: () => void logout() }}
               ownerId={user.id}
               canManageProcessing={user.role === 'ADMIN'}
@@ -381,19 +360,9 @@ export function App() {
                     onLogout={() => void logout()}
                     privacyVisibility={privacyVisibility}
                     onPrivacyVisibilityChange={(value) => {
-                      if (modeRef.current === libraryMode) {
-                        privacyVisibilityEpoch.current++;
-                        setPrivacyVisibility(value);
-                      }
+                      privacyVisibilityEpoch.current++;
+                      setPrivacyVisibility(value);
                     }}
-                    privacyExtras={
-                      libraryMode === 'PHOTO' ? (
-                        <PhotoPrivatePeopleSettings
-                          includePrivate={privacyVisibility?.enabled === true}
-                          onRulesChange={() => setPrivacyRulesRevision((revision) => revision + 1)}
-                        />
-                      ) : undefined
-                    }
                     onPrivacyRulesChange={() => setPrivacyRulesRevision((revision) => revision + 1)}
                   />
                 </AsyncViewBoundary>

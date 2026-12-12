@@ -9,7 +9,7 @@ import {
   saveEagleEditRecipe,
   SaveEagleEditRecipeDto,
 } from './eagle-edit-recipe';
-for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+for (const mode of ['MATERIAL'] as const) {
   test(`recipe reads and writes require owner, mode, visibility and current media version (${mode})`, async () => {
     let where: unknown;
     let write: unknown;
@@ -75,7 +75,7 @@ test('draft recipes omit default straighten for older clients and keep explicit 
       eagleAsset: { findFirst: async () => ({ mediaRevision: 2 }) },
       eagleAssetEditRecipe: { findFirst: async () => row(recipe) },
     };
-    return readEagleEditRecipe(db as never, 'owner', 'PHOTO', 'asset', false);
+    return readEagleEditRecipe(db as never, 'owner', 'MATERIAL', 'asset', false);
   };
   const legacy = await read({ version: 1, edits: DEFAULT_PHOTO_EDITS });
   assert.equal('straighten' in legacy!.recipe.edits, false);

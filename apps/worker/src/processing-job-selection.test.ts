@@ -89,4 +89,9 @@ test('wake-up queries use the same selection and group every selected job versio
   assert.match(query.sql, /GROUP BY[^;]*candidate\."processorVersion"/);
   assert.doesNotMatch(buildMediaWakeQuery().sql, /AND candidate.kind IN/);
   assert.match(buildMediaWakeQuery([]).sql, /AND false/);
+  // A retired library is woken for its purges, which remove its data, and for nothing else.
+  assert.match(
+    query.sql,
+    /WHERE \(NOT eligibility\."purgeOnly" OR candidate\.kind='PURGE_ASSET'\)/,
+  );
 });

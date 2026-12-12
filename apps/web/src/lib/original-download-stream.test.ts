@@ -11,12 +11,12 @@ it('streams authenticated chunks with progress and completes only after closing 
     abort = vi.fn();
   const progress = vi.fn();
   await streamOriginalToFile(
-    { id: 'a', originalName: 'x.jpg', libraryMode: 'PHOTO' },
+    { id: 'a', originalName: 'x.jpg' },
     { write, close, abort },
     new AbortController().signal,
     progress,
   );
-  expect(fetchOriginal.mock.calls.at(-1)?.[0]).toBe('/api/photos/assets/a/original');
+  expect(fetchOriginal.mock.calls.at(-1)?.[0]).toBe('/api/eagle/assets/a/original');
   expect(write).toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
   expect(abort).not.toHaveBeenCalled();

@@ -18,7 +18,7 @@ it('keeps quantities aligned, selects details and filters without hiding work in
   render(
     <TaskQueueBrowser
       items={[
-        { mode: 'PHOTO', group, schedule },
+        { mode: 'MATERIAL', group, schedule },
         { mode: 'MATERIAL', group: { ...group, id: 'COLOR', running: 1 }, schedule },
       ]}
       renderDetails={(item) => (
@@ -29,12 +29,12 @@ it('keeps quantities aligned, selects details and filters without hiding work in
     />,
   );
   expect(screen.getAllByRole('row')).toHaveLength(3);
-  expect(screen.getByRole('article')).toHaveTextContent('PHOTO:EMBEDDING');
+  expect(screen.getByRole('article')).toHaveTextContent('MATERIAL:EMBEDDING');
   fireEvent.click(screen.getByRole('button', { name: /代表色提取/ }));
   expect(screen.getByRole('article')).toHaveTextContent('MATERIAL:COLOR');
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '2B' } });
   expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
-  expect(screen.getByRole('article')).toHaveTextContent('PHOTO:EMBEDDING');
+  expect(screen.getByRole('article')).toHaveTextContent('MATERIAL:EMBEDDING');
 });
 
 it('honors an explicit server reason of null for a partly blocked group and filters by state', () => {
@@ -45,7 +45,7 @@ it('honors an explicit server reason of null for a partly blocked group and filt
   };
   render(
     <TaskQueueBrowser
-      items={[{ mode: 'PHOTO', group: mixed, schedule }]}
+      items={[{ mode: 'MATERIAL', group: mixed, schedule }]}
       renderDetails={() => <article>details</article>}
     />,
   );
@@ -63,7 +63,7 @@ it('shows completed quantities directly in history without empty live columns', 
   render(
     <TaskQueueBrowser
       history
-      items={[{ mode: 'PHOTO', group: { ...group, queued: 0, completed: 4321 }, schedule }]}
+      items={[{ mode: 'MATERIAL', group: { ...group, queued: 0, completed: 4321 }, schedule }]}
       renderDetails={() => <article>details</article>}
     />,
   );
@@ -78,7 +78,7 @@ it('shows source activity only when provided, without inventing a heartbeat', ()
     <TaskQueueBrowser
       items={[
         {
-          mode: 'PHOTO',
+          mode: 'MATERIAL',
           group: { ...group, lastActivityAt: '2026-10-26T01:00:00.000Z' },
           schedule,
         },
@@ -96,7 +96,7 @@ it('completed approvals in history do not masquerade as zero pending approvals',
       history
       items={[
         {
-          mode: 'PHOTO',
+          mode: 'MATERIAL',
           group: { ...group, id: 'APPROVALS', background: false, queued: 0, completed: 3 },
           schedule,
         },

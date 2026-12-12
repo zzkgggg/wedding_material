@@ -35,7 +35,12 @@ function fixture() {
       },
     },
   };
-  const asset = { ownerId: 'owner', libraryMode: 'PHOTO' as const, id: 'asset', mediaRevision: 1 };
+  const asset = {
+    ownerId: 'owner',
+    libraryMode: 'MATERIAL' as const,
+    id: 'asset',
+    mediaRevision: 1,
+  };
   return {
     db,
     records,
@@ -92,13 +97,18 @@ test('failed output publication accelerates only its own still-pending cleanup',
 test('replacement retirement reads one scoped batch and never deletes an unchanged output', async () => {
   let reads = 0;
   const retired: unknown[] = [];
-  const asset = { id: 'asset', ownerId: 'owner', libraryMode: 'PHOTO' as const, mediaRevision: 1 };
+  const asset = {
+    id: 'asset',
+    ownerId: 'owner',
+    libraryMode: 'MATERIAL' as const,
+    mediaRevision: 1,
+  };
   const tx = {
     eagleAssetRendition: {
       findMany: async ({ where }: { where: Record<string, unknown> }) => {
         reads++;
         assert.equal(where.ownerId, 'owner');
-        assert.equal(where.libraryMode, 'PHOTO');
+        assert.equal(where.libraryMode, 'MATERIAL');
         assert.equal(where.assetId, 'asset');
         return [
           { kind: 'PREVIEW', variant: 'default', storageKey: 'users/owner/old.webp' },
@@ -118,7 +128,12 @@ test('replacement retirement reads one scoped batch and never deletes an unchang
   ] as never);
   assert.equal(reads, 1);
   assert.deepEqual(retired, [
-    { ownerId: 'owner', libraryMode: 'PHOTO', objectKeys: ['users/owner/old.webp'], prefixes: [] },
+    {
+      ownerId: 'owner',
+      libraryMode: 'MATERIAL',
+      objectKeys: ['users/owner/old.webp'],
+      prefixes: [],
+    },
   ]);
 });
 
@@ -136,7 +151,7 @@ test('metadata-only attempts and a failed intent creation do not schedule object
         },
       },
     } as never,
-    { id: 'asset', ownerId: 'owner', libraryMode: 'PHOTO', mediaRevision: 1 },
+    { id: 'asset', ownerId: 'owner', libraryMode: 'MATERIAL', mediaRevision: 1 },
     'renditions',
   );
   await assert.rejects(broken.prepare(), /database unavailable/);

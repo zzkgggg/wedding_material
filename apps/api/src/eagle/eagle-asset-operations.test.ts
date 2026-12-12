@@ -10,25 +10,24 @@ import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { BrowserOriginGuard } from '../auth/browser-origin.guard';
 import type { AuthPrincipal } from '../auth/auth.types';
 import { EagleController } from './eagle.controller';
-import { SendEagleAssetsDto } from './eagle.dto';
 import {
   EnqueueAssetOperationDto,
   UndoAssetOperationDto,
   AssetOperationResultsDto,
 } from './eagle-asset-operations.dto';
 import { EagleAssetOperationService } from './eagle-asset-operations.service';
-import { PhotosController } from '../photos/photo-library.module';
 const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
-const input = () => ({ operationId: randomUUID(), kind: 'SEND', assetIds: [randomUUID()] });
+const input = () => ({ operationId: randomUUID(), kind: 'TRASH', assetIds: [randomUUID()] });
 const validate = (body: unknown) =>
   pipe.transform(body, { type: 'body', metatype: EnqueueAssetOperationDto });
-test('queue command validation rejects owner, mode, private escalation, unknown actions and invalid IDs', async () => {
+test('queue command validation rejects owner, mode, private escalation, retired and unknown actions and invalid IDs', async () => {
   await validate(input());
   for (const extra of [
     { ownerId: randomUUID() },
     { libraryMode: 'PHOTO' },
     { isPrivate: true },
     { authVersion: 4 },
+    { kind: 'SEND' },
     { kind: 'PURGE' },
     { kind: 'DUPLICATE_SCAN' },
     { kind: 'DUPLICATE_CLEANUP' },
@@ -44,28 +43,26 @@ test('a queue command accepts a large unique selection instead of imposing a 100
   const result = await validate({ ...input(), assetIds });
   assert.equal(result.assetIds.length, 5001);
 });
-test('both inherited controllers require authenticated browser principals and origin validation on every mutation', () => {
-  for (const controller of [EagleController, PhotosController]) {
-    const guards = Reflect.getMetadata(GUARDS_METADATA, controller) as unknown[];
-    assert.ok(guards.includes(AccessAuthGuard));
-    assert.ok(guards.includes(BrowserPrincipalGuard));
-    for (const name of [
-      'enqueueOperation',
-      'retryOperation',
-      'cancelOperation',
-      'undoOperation',
-      'emptyTrash',
-      'emptyTrashCompat',
-    ] as const)
-      assert.ok(
-        (
-          Reflect.getMetadata(
-            GUARDS_METADATA,
-            Reflect.get(controller.prototype, name) as object,
-          ) as unknown[]
-        ).includes(BrowserOriginGuard),
-      );
-  }
+test('the controller requires authenticated browser principals and origin validation on every mutation', () => {
+  const guards = Reflect.getMetadata(GUARDS_METADATA, EagleController) as unknown[];
+  assert.ok(guards.includes(AccessAuthGuard));
+  assert.ok(guards.includes(BrowserPrincipalGuard));
+  for (const name of [
+    'enqueueOperation',
+    'retryOperation',
+    'cancelOperation',
+    'undoOperation',
+    'emptyTrash',
+    'emptyTrashCompat',
+  ] as const)
+    assert.ok(
+      (
+        Reflect.getMetadata(
+          GUARDS_METADATA,
+          Reflect.get(EagleController.prototype, name) as object,
+        ) as unknown[]
+      ).includes(BrowserOriginGuard),
+    );
 });
 test('principal controls owner and private visibility; publicOnly can only restrict it', async () => {
   const calls: unknown[] = [];
@@ -117,22 +114,20 @@ test('idle operation polling uses bounded unlocked probes and opens no claim tra
       },
     } as never,
     {} as never,
-    {} as never,
     'MATERIAL',
   );
   await service.tick();
-  assert.equal(probes.length, 4);
+  assert.equal(probes.length, 3);
   assert.equal(transactions, 0);
   for (const probe of probes) assert.deepEqual((probe as { select: unknown }).select, { id: true });
 });
-
 test('a command committed during an empty probe is picked up without waiting for the idle interval', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   let resolveProbe!: (value: null) => void;
   const firstProbe = new Promise<null>((resolve) => {
     resolveProbe = resolve;
   });
-  let sendProbes = 0;
+  let metadataProbes = 0;
   const item = { status: 'PENDING', weight: 1, errorCode: null };
   const tx = {
     $queryRaw: async () => [],
@@ -142,7 +137,7 @@ test('a command committed during an empty probe is picked up without waiting for
         id: 'operation',
         ownerId: 'owner',
         libraryMode: 'MATERIAL',
-        kind: 'SEND',
+        kind: 'TRASH',
         isPrivate: false,
         inputIds: ['asset'],
         items: [item],
@@ -152,20 +147,21 @@ test('a command committed during an empty probe is picked up without waiting for
       groupBy: async () => [{ status: 'PENDING', errorCode: null, _sum: { weight: 1 } }],
     },
   };
+  const isMetadataKind = (kind: unknown) =>
+    JSON.stringify(kind) === JSON.stringify({ notIn: ['DUPLICATE_SCAN', 'BACKGROUND_COMMAND'] });
   const service = new EagleAssetOperationService(
     {
       eagleAssetOperationItem: {
         findFirst: async (args: { where: { operation: { kind: unknown } } }) => {
-          if (args.where.operation.kind === 'SEND') {
-            sendProbes++;
-            if (sendProbes === 1) return firstProbe;
+          if (isMetadataKind(args.where.operation.kind)) {
+            metadataProbes++;
+            if (metadataProbes === 1) return firstProbe;
           }
           return null;
         },
       },
       $transaction: async (work: (tx: unknown) => Promise<unknown>) => work(tx),
     } as never,
-    {} as never,
     {} as never,
     'MATERIAL',
   );
@@ -176,14 +172,14 @@ test('a command committed during an empty probe is picked up without waiting for
     const polling = service.tick();
     await service.enqueue({ sub: 'owner', canViewPrivate: false } as never, {
       operationId: 'operation',
-      kind: 'SEND',
+      kind: 'TRASH',
       assetIds: ['asset'],
     });
     resolveProbe(null);
     await polling;
     t.mock.timers.tick(0);
     await new Promise<void>((resolve) => setImmediate(resolve));
-    assert.equal(sendProbes, 2, 'the committed wake must survive an in-flight empty probe');
+    assert.equal(metadataProbes, 2, 'the committed wake must survive an in-flight empty probe');
   } finally {
     service.onModuleDestroy();
     if (prior === undefined) delete process.env.EAGLE_ASSET_OPERATIONS_ENABLED;
@@ -214,11 +210,10 @@ test('a positive probe still enters the locked claim and cannot overlap an activ
         assert.equal(where.status, 'RUNNING');
         assert.ok(where.leaseUntil.gt instanceof Date);
         assert.ok(
-          where.operation.kind === 'SEND' ||
-            where.operation.kind === 'DUPLICATE_SCAN' ||
+          where.operation.kind === 'DUPLICATE_SCAN' ||
             where.operation.kind === 'BACKGROUND_COMMAND' ||
             JSON.stringify(where.operation.kind) ===
-              JSON.stringify({ notIn: ['SEND', 'DUPLICATE_SCAN', 'BACKGROUND_COMMAND'] }),
+              JSON.stringify({ notIn: ['DUPLICATE_SCAN', 'BACKGROUND_COMMAND'] }),
         );
         return 1;
       },
@@ -234,12 +229,11 @@ test('a positive probe still enters the locked claim and cannot overlap an activ
       },
     } as never,
     {} as never,
-    {} as never,
     'MATERIAL',
   );
   await service.tick();
-  assert.equal(transactions, 4);
-  assert.equal(locks, 4);
+  assert.equal(transactions, 3);
+  assert.equal(locks, 3);
 });
 
 test('batch trash skips owned retired entries and isolates unavailable entries without blocking valid resources', async () => {
@@ -252,7 +246,7 @@ test('batch trash skips owned retired entries and isolates unavailable entries w
   ].map((row) => ({
     ...row,
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     rowVersion: 1,
     mediaRevision: 1,
     livePhotoIdentifier: null,
@@ -283,7 +277,7 @@ test('batch trash skips owned retired entries and isolates unavailable entries w
         where: { ownerId: string; libraryMode: string; id: { in: string[] }; deletedAt?: unknown };
       }) => {
         assert.equal(where.ownerId, 'owner');
-        assert.equal(where.libraryMode, 'PHOTO');
+        assert.equal(where.libraryMode, 'MATERIAL');
         return resources.filter(
           (row) =>
             where.id.in.includes(row.id) &&
@@ -295,8 +289,7 @@ test('batch trash skips owned retired entries and isolates unavailable entries w
   const service = new EagleAssetOperationService(
     { $transaction: async (work: (tx: unknown) => Promise<unknown>) => work(tx) } as never,
     {} as never,
-    {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.enqueue({ sub: 'owner', canViewPrivate: false } as never, {
     operationId: randomUUID(),
@@ -316,7 +309,7 @@ test('batch trash skips owned retired entries and isolates unavailable entries w
 });
 
 test('constructing the HTTP provider exposes no Nest lifecycle that starts background execution', () => {
-  const service = new EagleAssetOperationService({} as never, {} as never, {} as never, 'MATERIAL');
+  const service = new EagleAssetOperationService({} as never, {} as never, 'MATERIAL');
   assert.equal(Reflect.get(service, 'onModuleInit'), undefined);
 });
 
@@ -327,9 +320,9 @@ test('a repeated selected ID is canonicalized without duplicating work or reject
   const existing = {
     id: operationId,
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     isPrivate: false,
-    kind: 'SEND',
+    kind: 'TRASH',
     inputIds: [assetId],
     items: [{ status: 'PENDING', weight: 1, errorCode: null }],
   };
@@ -343,45 +336,18 @@ test('a repeated selected ID is canonicalized without duplicating work or reject
   const service = new EagleAssetOperationService(
     { $transaction: async (work: (tx: unknown) => unknown) => work(tx) } as never,
     {} as never,
-    {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.enqueue(principal, {
     operationId,
-    kind: 'SEND',
+    kind: 'TRASH',
     assetIds: [assetId, assetId],
   });
   assert.equal(result.total, 1);
   assert.equal(result.queued, 1);
 });
 
-test('the legacy send route also accepts a large selection and only enqueues independent background work', async () => {
-  const request = {
-    operationId: randomUUID(),
-    assetIds: Array.from({ length: 5001 }, () => randomUUID()),
-  };
-  await pipe.transform(request, { type: 'body', metatype: SendEagleAssetsDto });
-  const principal = { sub: 'owner', canViewPrivate: false } as AuthPrincipal;
-  let admitted = false;
-  const controller = new EagleController(
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    {
-      enqueue: (actor: AuthPrincipal, input: unknown) => {
-        assert.equal(actor, principal);
-        assert.deepEqual(input, { ...request, kind: 'SEND' });
-        admitted = true;
-        return { queued: request.assetIds.length };
-      },
-    } as never,
-  );
-  assert.deepEqual(controller.sendAssets(principal, request), { queued: 5001 });
-  assert.equal(admitted, true);
-});
-
-test('operation result receipts reject foreign, wrong-mode and locked private operations before reading items', async () => {
+test('operation result receipts reject foreign, private and out-of-scope operations before reading items', async () => {
   const queries: unknown[] = [];
   const prisma = {
     eagleAssetOperation: {
@@ -396,23 +362,15 @@ test('operation result receipts reject foreign, wrong-mode and locked private op
       },
     },
   };
-  for (const mode of ['MATERIAL', 'PHOTO'] as const) {
-    const service = new EagleAssetOperationService(
-      prisma as never,
-      undefined as never,
-      undefined as never,
-      mode,
-    );
-    await assert.rejects(
-      () =>
-        service.results({ sub: 'owner', canViewPrivate: false } as AuthPrincipal, 'operation', {}),
-      /操作不存在/,
-    );
-  }
-  assert.deepEqual(
-    queries,
-    ['MATERIAL', 'PHOTO'].map((libraryMode) => ({
-      where: { id: 'operation', ownerId: 'owner', libraryMode, isPrivate: false },
+  const service = new EagleAssetOperationService(prisma as never, undefined as never, 'MATERIAL');
+  await assert.rejects(
+    () =>
+      service.results({ sub: 'owner', canViewPrivate: false } as AuthPrincipal, 'operation', {}),
+    /操作不存在/,
+  );
+  assert.deepEqual(queries, [
+    {
+      where: { id: 'operation', ownerId: 'owner', libraryMode: 'MATERIAL', isPrivate: false },
       select: {
         id: true,
         ownerId: true,
@@ -430,8 +388,8 @@ test('operation result receipts reject foreign, wrong-mode and locked private op
         cancelledWeight: true,
         errorCounts: true,
       },
-    })),
-  );
+    },
+  ]);
 });
 
 test('receipts expose only scoped membership and versions, page by ordinal, and reject a changed revision', async () => {
@@ -439,7 +397,7 @@ test('receipts expose only scoped membership and versions, page by ordinal, and 
     id: 'op',
     ownerId: 'owner',
     kind: 'TRASH',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     inputIds: [],
     updatedAt: new Date('2026-10-31T00:00:00Z'),
     queuedWeight: 0,
@@ -476,12 +434,7 @@ test('receipts expose only scoped membership and versions, page by ordinal, and 
       },
     },
   };
-  const service = new EagleAssetOperationService(
-    prisma as never,
-    undefined as never,
-    undefined as never,
-    'PHOTO',
-  );
+  const service = new EagleAssetOperationService(prisma as never, undefined as never, 'MATERIAL');
   const principal = { sub: 'owner', canViewPrivate: false } as AuthPrincipal;
   const first = await service.results(principal, 'op', {});
   assert.equal(first.receipts.length, 512);
@@ -516,7 +469,7 @@ test('in-flight results never pretend the queued selection is completed', async 
           id: 'op',
           ownerId: 'owner',
           kind: 'TRASH',
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           updatedAt: new Date(),
           queuedWeight: 0,
           runningWeight: 3,
@@ -534,8 +487,7 @@ test('in-flight results never pretend the queued selection is completed', async 
       },
     } as never,
     undefined as never,
-    undefined as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.results(
     { sub: 'owner', canViewPrivate: false } as AuthPrincipal,
@@ -585,7 +537,9 @@ for (const timeout of [false, true])
     const writes: unknown[] = [];
     const logs: unknown[] = [];
     const tx = {
+      $queryRaw: async () => [],
       $executeRaw: async () => 0,
+      user: { findUnique: async () => ({ authVersion: 0, disabledAt: null }) },
       eagleAssetOperationItem: {
         updateMany: async (input: unknown) => {
           writes.push(input);
@@ -599,12 +553,11 @@ for (const timeout of [false, true])
         $transaction: async (work: (client: typeof tx) => unknown) => work(tx),
       } as never,
       {
-        send: async () => {
+        emptyTrashBatch: async () => {
           throw error;
         },
       } as never,
-      {} as never,
-      'PHOTO',
+      'MATERIAL',
     );
     Reflect.set(service, 'logger', { error: (input: unknown) => logs.push(input) });
     const entry = {
@@ -613,24 +566,43 @@ for (const timeout of [false, true])
       leaseVersion: 3,
       assetIds: ['source'],
       snapshots: [],
-      operation: { id: 'operation', ownerId: 'owner', kind: 'SEND', isPrivate: false },
+      operation: {
+        id: 'operation',
+        ownerId: 'owner',
+        kind: 'EMPTY_TRASH',
+        authVersion: 0,
+        isPrivate: false,
+      },
     };
     await (service as unknown as { execute(items: unknown[]): Promise<void> }).execute([entry]);
-    assert.deepEqual(writes, [
-      {
-        where: {
-          libraryMode: 'PHOTO',
-          ownerId: 'owner',
-          status: 'RUNNING',
-          OR: [{ id: 'item', leaseVersion: 3 }],
-        },
-        data: {
-          status: 'FAILED',
-          errorCode: timeout ? 'TRANSACTION_TIMEOUT' : 'OPERATION_FAILED',
-          leaseUntil: null,
-        },
+    assert.equal(writes.length, 2);
+    const [leaseTouch, receipt] = writes as [
+      { where: Record<string, unknown>; data: Record<string, unknown> },
+      { where: Record<string, unknown>; data: Record<string, unknown> },
+    ];
+    // The actor check touches the lease before the domain work runs.
+    assert.deepEqual(leaseTouch.where, {
+      libraryMode: 'MATERIAL',
+      ownerId: 'owner',
+      status: 'RUNNING',
+      OR: [{ id: 'item', leaseVersion: 3 }],
+      leaseUntil: leaseTouch.where.leaseUntil,
+    });
+    assert.ok((leaseTouch.where.leaseUntil as { gt: Date }).gt instanceof Date);
+    assert.ok(leaseTouch.data.updatedAt instanceof Date);
+    assert.deepEqual(receipt, {
+      where: {
+        libraryMode: 'MATERIAL',
+        ownerId: 'owner',
+        status: 'RUNNING',
+        OR: [{ id: 'item', leaseVersion: 3 }],
       },
-    ]);
+      data: {
+        status: 'FAILED',
+        errorCode: timeout ? 'TRANSACTION_TIMEOUT' : 'OPERATION_FAILED',
+        leaseUntil: null,
+      },
+    });
     assert.equal(logs.length, 1);
     assert.ok(!JSON.stringify(logs).includes('secret-path-and-credentials'));
     assert.equal(
@@ -663,15 +635,14 @@ test('a metadata publication timeout reduces the batch without failing healthy i
     id: `item-${i}`,
     operationId: operation.id,
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     leaseVersion: 1,
     operation,
   }));
   const service = new EagleAssetOperationService(
     { ...tx, $transaction: async (run: (client: typeof tx) => unknown) => run(tx) } as never,
     {} as never,
-    {} as never,
-    'PHOTO',
+    'MATERIAL',
     {
       applyCleanupBatch: async (_tx: unknown, batch: unknown[]) => {
         batches.push(batch.length);
@@ -705,7 +676,6 @@ test('unknown persisted operation kinds fail closed before any resource transact
         },
       },
     } as never,
-    {} as never,
     {} as never,
     'MATERIAL',
   );
@@ -751,8 +721,7 @@ test('direct service admission rejects unknown and specialized kinds before open
       },
     } as never,
     {} as never,
-    {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   for (const kind of ['FUTURE_KIND', 'DUPLICATE_SCAN', 'DUPLICATE_CLEANUP'])
     await assert.rejects(

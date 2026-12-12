@@ -41,9 +41,9 @@ test('runtime DI metadata keeps shared service dependencies as class tokens', as
   const { LibrarySmartFolderService } = await import('./library-smart-folder.service');
   const paramTypes = (type: object) => Reflect.getMetadata('design:paramtypes', type) as unknown[];
   const operations = paramTypes(EagleAssetOperationService);
-  assert.equal(operations[5], LibraryCommandRegistry);
-  assert.equal(operations[6], LibraryOperationQueryService);
-  assert.equal(operations[7], LibraryOperationAdmissionService);
+  assert.equal(operations[4], LibraryCommandRegistry);
+  assert.equal(operations[5], LibraryOperationQueryService);
+  assert.equal(operations[6], LibraryOperationAdmissionService);
   const admission = paramTypes(LibraryOperationAdmissionService);
   assert.equal(admission[3], LibraryCommandRegistry);
   const eagle = paramTypes(EagleService);
@@ -73,7 +73,8 @@ test('every shared provider has exactly one capability owner and explicit mode e
   assert.equal(new Set(tables).size, tables.length, 'each durable table has one capability owner');
   for (const entry of capabilities) {
     assert.ok(entry.modes.length);
-    assert.ok(entry.modes.every((mode: string) => mode === 'MATERIAL' || mode === 'PHOTO'));
+    // The database enum keeps PHOTO, but no shared capability may bind to it any more.
+    assert.ok(entry.modes.every((mode: string) => mode === 'MATERIAL'));
     assert.ok(entry.providers.length);
   }
 });

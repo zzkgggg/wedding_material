@@ -317,11 +317,8 @@ try {
   for (const path of [
     '/api/library/changes',
     '/api/eagle/vector/progress',
-    '/api/photos/vector/progress',
     '/api/eagle/vector/host',
-    '/api/photos/vector/host',
-    '/api/photos/photography/people/summary',
-    '/api/photos/photography/people/review',
+    '/api/eagle/agent/requests',
   ])
     assert.equal((await fetchWithTimeout(`${origin}${path}`)).status, 401);
   const smokeEmail = `image-smoke-${randomUUID()}@example.test`;
@@ -365,10 +362,6 @@ try {
   });
   assert.equal(manualTags.status, 200, 'authenticated manual tag list');
   assert.ok(Array.isArray(await manualTags.json()));
-  const photoTags = await fetchWithTimeout(`${origin}/api/photos/manual-tags`, {
-    headers: { cookie },
-  });
-  assert.equal(photoTags.status, 200, 'authenticated photo manual tag list');
   const created = await fetchWithTimeout(`${origin}/api/eagle/manual-tags`, {
     method: 'POST',
     headers: { cookie, origin: browserOrigin, 'content-type': 'application/json' },

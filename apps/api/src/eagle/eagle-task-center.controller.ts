@@ -1,4 +1,3 @@
-import type { LibraryMode } from '@prisma/client';
 import { EagleOperationSummaryResponseDto } from './eagle-operation-response.dto';
 import { ApiAcceptedResponse } from '@nestjs/swagger';
 import {
@@ -11,8 +10,6 @@ import {
   UseGuards,
   HttpCode,
   Optional,
-  Inject,
-  NotFoundException,
   SetMetadata,
 } from '@nestjs/common';
 import { IsIn, IsBoolean, IsInt, Min, Max, IsOptional } from 'class-validator';
@@ -43,11 +40,6 @@ export class TaskEventsQueryDto {
   @IsIn(TASK_FAMILIES)
   family!: TaskFamily;
 }
-export class StartTaskFamilyDto {
-  @ApiProperty({ enum: ['FACES'] })
-  @IsIn(['FACES'])
-  family!: TaskFamily;
-}
 export class TaskPolicyDto {
   @ApiProperty({ enum: [...CONTROLLABLE_TASK_FAMILIES] })
   @IsIn(CONTROLLABLE_TASK_FAMILIES)
@@ -71,7 +63,6 @@ export class EagleTaskCenterController {
     private readonly tasks: EagleTaskCenterService,
     private readonly processing: EagleProcessingService,
     @Optional() private readonly operations: EagleAssetOperationService | undefined,
-    @Inject(LIBRARY_MODE) private readonly libraryMode: LibraryMode,
   ) {}
   @Get()
   overview(@CurrentPrincipal() principal: AuthPrincipal) {
@@ -94,16 +85,6 @@ export class EagleTaskCenterController {
   @UseGuards(BrowserOriginGuard)
   policy(@CurrentPrincipal() principal: AuthPrincipal, @Body() input: TaskPolicyDto) {
     return this.tasks.policy(principal.sub, input);
-  }
-  @Post('start')
-  @HttpCode(202)
-  @ApiAcceptedResponse({ type: EagleOperationSummaryResponseDto })
-  @UseGuards(BrowserOriginGuard)
-  start(@CurrentPrincipal() principal: AuthPrincipal, @Body() _input: StartTaskFamilyDto) {
-    if (this.libraryMode !== 'PHOTO' || _input.family !== 'FACES')
-      throw new NotFoundException('没有可启动的扫描任务。');
-    if (!this.operations) throw new Error('Task operation queue is unavailable');
-    return this.operations.enqueueCommand(principal, { type: 'PHOTO_PEOPLE_SCAN', payload: {} });
   }
   @Post('retry')
   @HttpCode(202)

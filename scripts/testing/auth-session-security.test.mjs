@@ -1,7 +1,6 @@
 import { observePrismaAdapter } from './database-query-probe.mjs';
 import { requireApi } from './api-dependencies.mjs';
 import { createPrismaAdapter } from '../../packages/library-persistence/dist/index.js';
-import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +10,6 @@ const { JwtService } = requireApi('@nestjs/jwt');
 import { assertSafeRuntimeTarget } from '../../packages/config/dist/index.js';
 import { SessionTokenService } from '../../apps/api/dist/auth/session-token.service.js';
 import { PasswordService } from '../../apps/api/dist/auth/password.service.js';
-import { PhotoManagementService } from '../../apps/api/dist/photos/photo-management.service.js';
 
 assertSafeRuntimeTarget({
   databaseUrl: process.env.DATABASE_URL,
@@ -138,72 +136,6 @@ test('real database rejects login/refresh credentials created from a stale pre-c
     assert.equal((await sessions.verifyAccessToken(rotated.accessToken)).sub, user.id);
   } finally {
     await prisma.user.delete({ where: { id: user.id } });
-  }
-});
-
-test('people paging visits all 205 records with privacy scope and survives removal of the last cursor record', async () => {
-  const ownerId = randomUUID();
-  const otherId = randomUUID();
-  await prisma.user.createMany({
-    data: [ownerId, otherId].map((id) => ({
-      id,
-      email: `${id}@example.invalid`,
-      passwordHash: 'synthetic-only',
-    })),
-  });
-  try {
-    await prisma.eaglePhotoPerson.createMany({
-      data: [
-        ...Array.from({ length: 205 }, () => ({
-          id: randomUUID(),
-          ownerId,
-          marksAssetsPrivate: true,
-          libraryMode: 'PHOTO',
-          modelVersion: 'synthetic-pagination-test',
-          prototype: [],
-        })),
-        {
-          id: randomUUID(),
-          ownerId: otherId,
-          marksAssetsPrivate: true,
-          libraryMode: 'PHOTO',
-          modelVersion: 'synthetic-pagination-test',
-          prototype: [],
-        },
-      ],
-    });
-    const people = new PhotoManagementService(prisma);
-    assert.equal((await people.people(ownerId, false)).people.length, 0);
-    const first = await people.people(ownerId, true);
-    assert.equal(first.people.length, 200);
-    assert.ok(first.nextCursor);
-    await prisma.eaglePhotoPerson.delete({
-      where: { id: JSON.parse(Buffer.from(first.nextCursor, 'base64url').toString()).id },
-    });
-    const last = await people.people(ownerId, true, first.nextCursor);
-    assert.equal(last.people.length, 5);
-    assert.equal(last.nextCursor, null);
-    const insertedId = '00000000-0000-4000-8000-000000000001';
-    await prisma.eaglePhotoPerson.create({
-      data: {
-        id: insertedId,
-        ownerId,
-        libraryMode: 'PHOTO',
-        marksAssetsPrivate: true,
-        modelVersion: 'synthetic-pagination-test',
-        prototype: [],
-        createdAt: new Date('2099-01-01T00:00:00Z'),
-      },
-    });
-    const withInserted = await people.people(ownerId, true, first.nextCursor);
-    assert.equal(withInserted.people.length, 6);
-    assert.equal(withInserted.people.at(-1).id, insertedId);
-    await assert.rejects(people.people(otherId, true, first.nextCursor));
-    await assert.rejects(people.people(ownerId, false, first.nextCursor));
-    assert.equal(new Set([...first.people, ...last.people].map((person) => person.id)).size, 205);
-  } finally {
-    await prisma.eaglePhotoPerson.deleteMany({ where: { ownerId: { in: [ownerId, otherId] } } });
-    await prisma.user.deleteMany({ where: { id: { in: [ownerId, otherId] } } });
   }
 });
 

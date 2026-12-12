@@ -32,7 +32,8 @@ export function buildMediaWakeQuery(allowedJobKinds?: readonly EagleMediaJobKind
           AND job."assetRevision"=asset."mediaRevision" AND (asset."deletedAt" IS NULL OR job.kind='PURGE_ASSET')
       ) AS candidate
       JOIN task_policy_snapshot eligibility ON eligibility."ownerId"=candidate."ownerId" AND eligibility."libraryMode"=candidate."libraryMode"
-      WHERE candidate.kind<>'GENERATE_AI_TAGS' AND NOT (${mediaTaskFamilySql(Prisma.sql`candidate.kind`, Prisma.sql`candidate."processorVersion"`)}=ANY(eligibility.paused))
+      WHERE (NOT eligibility."purgeOnly" OR candidate.kind='PURGE_ASSET')
+        AND candidate.kind<>'GENERATE_AI_TAGS' AND candidate.kind<>'ANALYZE_PHOTO_FACES' AND NOT (${mediaTaskFamilySql(Prisma.sql`candidate.kind`, Prisma.sql`candidate."processorVersion"`)}=ANY(eligibility.paused))
       ${
         allowedJobKinds === undefined
           ? Prisma.empty

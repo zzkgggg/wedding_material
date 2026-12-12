@@ -1,11 +1,9 @@
 import { createAssetOperationsApi } from './asset-operations-api';
-import { createEagleApi } from './eagle-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchEagleProcessingSummary } from './eagle-processing-admin-api';
 import { request } from './api-client';
 import { listEagleAssets } from './eagle-api';
 import { createEagleTaskCenterApi } from './eagle-task-center-api';
-import { scanPhotoPeople } from './photo-management-api';
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -22,7 +20,7 @@ describe('browser session recovery', () => {
 
   it('keeps browser mutations synchronous up to their original fetch boundary', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ ok: true }));
-    const pending = request('/api/photos/assets/batch/trash', { method: 'POST', body: '{}' });
+    const pending = request('/api/eagle/assets/batch/trash', { method: 'POST', body: '{}' });
     expect(fetch).toHaveBeenCalledOnce();
     await pending;
   });
@@ -38,7 +36,7 @@ describe('browser session recovery', () => {
       events.push('reset');
     });
     (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      canReadLibrary: (p: string) => p === '/api/photos/assets',
+      canReadLibrary: (p: string) => p === '/api/eagle/assets',
       readLibrary,
       resetMediaSnapshot,
     };
@@ -46,10 +44,10 @@ describe('browser session recovery', () => {
       events.push('fetch');
       return jsonResponse({ ok: true });
     });
-    await expect(request('/api/photos/assets')).resolves.toEqual({ items: [] });
+    await expect(request('/api/eagle/assets')).resolves.toEqual({ items: [] });
     expect(readLibrary).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
-    await request('/api/photos/assets/batch/trash', { method: 'POST', body: '{}' });
+    await request('/api/eagle/assets/batch/trash', { method: 'POST', body: '{}' });
     expect(events).toEqual(['reset', 'fetch']);
   });
 
@@ -87,7 +85,7 @@ describe('browser session recovery', () => {
     };
     const fetch = vi.spyOn(globalThis, 'fetch');
     const controller = new AbortController();
-    const pending = request('/api/photos/assets', { signal: controller.signal });
+    const pending = request('/api/eagle/assets', { signal: controller.signal });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(cancelLibraryRead).toHaveBeenCalledWith(readLibrary.mock.calls[0]?.[1]);
@@ -101,25 +99,8 @@ describe('browser session recovery', () => {
       readLibrary,
     };
     const fetch = vi.spyOn(globalThis, 'fetch');
-    await expect(request('/api/photos/assets')).rejects.toThrow('connection changed');
+    await expect(request('/api/eagle/assets')).rejects.toThrow('connection changed');
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('keeps full-library face admission entry points short without waiting for execution', async () => {
-    const deadlines = vi.spyOn(AbortSignal, 'timeout');
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () => jsonResponse({ queued: 2 }));
-    await request('/api/auth/me');
-    await createEagleTaskCenterApi('PHOTO').startEagleTaskFamily('FACES');
-    await scanPhotoPeople();
-    expect(deadlines.mock.calls.map(([ms]) => ms)).toEqual([30_000, 30_000, 30_000]);
-    expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-      '/api/auth/me',
-      '/api/photos/tasks/start',
-      '/api/photos/photography/people/scan',
-    ]);
-    for (const [, init] of fetchMock.mock.calls) expect(init?.credentials).toBe('include');
   });
 
   it('keeps authenticated refresh within the same admission deadline', async () => {
@@ -129,13 +110,13 @@ describe('browser session recovery', () => {
       .mockResolvedValueOnce(jsonResponse({ message: 'expired' }, 401))
       .mockResolvedValueOnce(jsonResponse({ ok: true }))
       .mockResolvedValueOnce(jsonResponse({ queued: 2 }));
-    await expect(createEagleTaskCenterApi('PHOTO').startEagleTaskFamily('FACES')).resolves.toEqual({
-      queued: 2,
-    });
+    await expect(
+      createEagleTaskCenterApi('MATERIAL').retryEagleTaskFamily('EMBEDDING'),
+    ).resolves.toEqual({ queued: 2 });
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
-      '/api/photos/tasks/start',
+      '/api/eagle/tasks/retry',
       '/api/auth/refresh',
-      '/api/photos/tasks/start',
+      '/api/eagle/tasks/retry',
     ]);
     expect(deadlines.mock.calls.map(([ms]) => ms)).toEqual([30_000, 30_000]);
     expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(fetchMock.mock.calls[2]?.[1]?.signal);
@@ -153,7 +134,7 @@ describe('browser session recovery', () => {
           );
         }),
     );
-    const pending = request('/api/photos/tasks/start', { signal: controller.signal }, 690_000);
+    const pending = request('/api/eagle/tasks/retry', { signal: controller.signal }, 690_000);
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   });
@@ -299,16 +280,13 @@ it('logout waits for an in-flight refresh and fences its protected retry', async
   expect(calls).toEqual(['/api/eagle/assets', '/api/auth/refresh', '/api/auth/logout']);
 });
 
-it('operation admission and legacy sending outlive the admission transaction without widening reads', async () => {
+it('operation admission outlives the admission transaction without widening reads', async () => {
   const deadlines = vi.spyOn(AbortSignal, 'timeout');
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse({}));
-  for (const mode of ['MATERIAL', 'PHOTO'] as const) {
-    const api = createAssetOperationsApi(mode);
-    await api.enqueue({ kind: 'SEND', operationId: 'op', assetIds: ['asset'] });
-    await createEagleApi(mode).sendEagleAssets({ operationId: 'op', assetIds: ['asset'] });
-    await api.list();
-  }
-  expect(deadlines.mock.calls.map(([ms]) => ms)).toEqual([
-    150_000, 150_000, 30_000, 150_000, 150_000, 30_000,
-  ]);
+  const api = createAssetOperationsApi('MATERIAL');
+  await api.enqueue({ kind: 'TRASH', operationId: 'op', assetIds: ['asset'] });
+  await createEagleTaskCenterApi('MATERIAL').retryEagleTaskFamily('EMBEDDING');
+  await createEagleTaskCenterApi('MATERIAL').retryEagleTaskFamily('COLOR');
+  await api.list();
+  expect(deadlines.mock.calls.map(([ms]) => ms)).toEqual([150_000, 30_000, 30_000, 30_000]);
 });

@@ -20,9 +20,6 @@
 !scripts/**
 !deploy/
 !deploy/**
-!services/
-!services/photo-face/
-!services/photo-face/**
 **/node_modules
 **/dist
 **/coverage

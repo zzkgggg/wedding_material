@@ -1,5 +1,4 @@
 import type { DragEvent } from 'react';
-import type { LibraryMode } from '../../lib/library-api-scope';
 import type { SekerDesktopBridge } from '../../lib/media-resolver';
 
 export type DesktopAssetDragBridge = Required<
@@ -14,25 +13,8 @@ export function isFileDrag(event: DragEvent<HTMLElement>): boolean {
   return event.dataTransfer?.types?.includes('Files') === true;
 }
 
-export function getDesktopAssetDragBridge(
-  libraryMode: LibraryMode = 'MATERIAL',
-): DesktopAssetDragBridge | null {
+export function getDesktopAssetDragBridge(): DesktopAssetDragBridge | null {
   const candidate = (globalThis as { sekerDesktop?: Partial<SekerDesktopBridge> }).sekerDesktop;
-  if (libraryMode === 'PHOTO') {
-    if (
-      candidate?.version !== 1 ||
-      typeof candidate.prepareLibraryAssetDrag !== 'function' ||
-      typeof candidate.startPreparedAssetDrag !== 'function'
-    )
-      return null;
-    return {
-      prepareAssetDrag: (assetIds) => candidate.prepareLibraryAssetDrag!({ assetIds, libraryMode }),
-      startPreparedAssetDrag: candidate.startPreparedAssetDrag.bind(candidate),
-      cancelAssetDragPreparation: candidate.cancelAssetDragPreparation?.bind(candidate),
-      discardPreparedAssetDrag: candidate.discardPreparedAssetDrag?.bind(candidate),
-      onAssetDragPreparationProgress: candidate.onAssetDragPreparationProgress?.bind(candidate),
-    };
-  }
   return candidate?.version === 1 &&
     typeof candidate.prepareAssetDrag === 'function' &&
     typeof candidate.startPreparedAssetDrag === 'function'

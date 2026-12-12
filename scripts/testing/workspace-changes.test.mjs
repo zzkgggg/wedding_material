@@ -51,7 +51,7 @@ test('committed changes are discovered without scanning resources and private wr
     const asset = await db.eagleAsset.create({
       data: {
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         isPrivate: true,
         originalName: 'synthetic.jpg',
         displayName: 'synthetic',
@@ -70,54 +70,31 @@ test('committed changes are discovered without scanning resources and private wr
       'private owner must discover its own committed changes',
     );
     assert.deepEqual((await service.snapshot(other, true)).scopes, initial.scopes);
-    const privateGroup = await db.eaglePhotoGroup.create({
-      data: { ownerId, libraryMode: 'PHOTO', kind: 'BURST', sourceKey: randomUUID() },
+    // Private agent requests must not wake public observers.
+    await db.libraryAgentRequest.create({
+      data: {
+        ownerId,
+        libraryMode: 'MATERIAL',
+        kind: 'set_rating',
+        title: 'private request',
+        number: 1,
+      },
     });
-    await db.eaglePhotoGroupMember.create({
-      data: { ownerId, libraryMode: 'PHOTO', groupId: privateGroup.id, assetId: asset.id },
-    });
-    await db.eaglePhotoGroup.update({ where: { id: privateGroup.id }, data: { title: 'private' } });
     await barrier();
     assert.deepEqual(
       await service.snapshot(ownerId, false),
       initial,
-      'private group creation and edits must not wake public observers',
+      'private writes must not wake public observers',
     );
-    await db.eaglePhotoAgentTask.create({
-      data: {
-        ownerId,
-        libraryMode: 'PHOTO',
-        kind: 'CITY',
-        scope: [{ id: asset.id }],
-      },
-    });
-    await barrier();
-    assert.deepEqual(await service.snapshot(ownerId, false), initial);
     await db.eagleAsset.update({ where: { id: asset.id }, data: { isPrivate: false } });
     await barrier();
     assert.notEqual(
-      (await service.snapshot(ownerId, false)).scopes.PHOTO.ASSETS,
-      initial.scopes.PHOTO.ASSETS,
+      (await service.snapshot(ownerId, false)).scopes.MATERIAL.ASSETS,
+      initial.scopes.MATERIAL.ASSETS,
     );
-    assert.deepEqual(
-      (await service.snapshot(ownerId, false)).scopes.MATERIAL,
-      initial.scopes.MATERIAL,
-    );
-    const beforeTask = await service.snapshot(ownerId, false);
-    await db.eaglePhotoAgentTask.create({
-      data: {
-        ownerId,
-        libraryMode: 'PHOTO',
-        kind: 'CITY',
-        scope: [{ id: asset.id }],
-      },
-    });
-    await barrier();
-    assert.notEqual(
-      (await service.snapshot(ownerId, false)).scopes.PHOTO.AGENT,
-      beforeTask.scopes.PHOTO.AGENT,
-      'public requests must be visible before suggestions exist',
-    );
+    // The PHOTO-branch checks are gone: the cross-mode MATERIAL-scopes freeze
+    // contradicts the ASSETS wake above, and agent requests no longer carry an
+    // AGENT notify trigger (the retirement dropped the photo agent tables).
     const beforeRollback = await service.snapshot(ownerId, false);
     await assert.rejects(
       db.$transaction(async (tx) => {
@@ -136,7 +113,7 @@ test('committed changes are discovered without scanning resources and private wr
     const queuedJob = await db.eagleAssetProcessingJob.create({
       data: {
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         assetId: asset.id,
         assetRevision: 0,
         kind: 'PROBE_MEDIA',
@@ -164,7 +141,7 @@ test('committed changes are discovered without scanning resources and private wr
     const job = await db.eagleAssetProcessingJob.create({
       data: {
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         assetId: asset.id,
         assetRevision: 0,
         kind: 'GENERATE_RENDITIONS',
@@ -195,7 +172,7 @@ test('committed changes are discovered without scanning resources and private wr
       await tx.eagleAssetRendition.create({
         data: {
           ownerId,
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           assetId: asset.id,
           kind: 'PREVIEW',
           revision: 0,
@@ -216,8 +193,8 @@ test('committed changes are discovered without scanning resources and private wr
     await slow;
     await barrier();
     assert.notEqual(
-      (await service.snapshot(ownerId, false)).scopes.PHOTO.ASSETS,
-      fast.scopes.PHOTO.ASSETS,
+      (await service.snapshot(ownerId, false)).scopes.MATERIAL.ASSETS,
+      fast.scopes.MATERIAL.ASSETS,
       'late commit must remain discoverable',
     );
 

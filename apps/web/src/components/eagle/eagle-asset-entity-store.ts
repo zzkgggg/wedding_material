@@ -62,7 +62,7 @@ export class EagleAssetEntityStore {
   }
 
   normalizePage(page: EagleAssetPage): NormalizedEagleAssetPage {
-    this.upsertMany([...page.items, ...(page.photoStacks?.map(({ cover }) => cover) ?? [])]);
+    this.upsertMany([...page.items]);
     const { items, ...metadata } = page;
     return { ...metadata, assetIds: items.map(({ id }) => id) };
   }
@@ -84,8 +84,6 @@ export class EagleAssetEntityStore {
             ? update.updatedAt
             : current.updatedAt,
         ...(update.chronologicalAt ? { chronologicalAt: update.chronologicalAt } : {}),
-        ...(update.photoLocation !== undefined ? { photoLocation: update.photoLocation } : {}),
-        ...(update.photoMetadata !== undefined ? { photoMetadata: update.photoMetadata } : {}),
         renditions: update.renditions,
       });
       changed = true;

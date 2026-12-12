@@ -16,7 +16,7 @@ export function EagleLibraryNavigation({
   scopeKey,
 }: {
   children: ReactNode | ((dismiss: () => void) => ReactNode);
-  header: ReactNode;
+  header?: ReactNode;
   label: string;
   className: string;
   headerClassName: string;

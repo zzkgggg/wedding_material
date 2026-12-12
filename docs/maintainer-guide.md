@@ -1,13 +1,13 @@
 # 维护者接手指南
 
-> 状态：现行 | 核验日期：2026-11-16 | 对应提交：93b5d583
+> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
 
 这份文档是接手 SekerGallery 的入口。它说明项目为什么存在、哪些边界不能破坏，以及日常
 维护应从哪里开始。具体操作仍以链接的架构、运行和发布文档为准。
 
 ## 十分钟了解项目
 
-SekerGallery 是独立、自托管、多用户的图片管理系统；账号由管理员创建，不对外公开注册，素材与照片业务隔离、底层实现共用。PostgreSQL 保存业务事实，MinIO
+SekerGallery 是独立、自托管、多用户的素材图库（导入托管，唯一模式 MATERIAL）；账号由管理员创建，不对外公开注册。照片图库已退役：没有照片专属视图、人脸分析或跨模式「发送到」。PostgreSQL 保存业务事实，MinIO
 保存对象，NestJS API 承载业务规则，可重试 worker 生成缩略图、预览、颜色和切片等派生
 资源。React Web、Eagle 导入器和浏览器采集插件只通过同源 gateway 访问 API。Apple
 Silicon 上可以启用独立的 MLX HTTP sidecar，生成本地多模态向量和人工标签建议。图片向量是否生成受处理队列和宿主模型可用性控制，普通图片语义搜索只依赖 2B 模型。按[产品边界](product-frame.md)，本产品不设大型公开多租户 SaaS 的配额或防滥用限流。
@@ -45,33 +45,33 @@ Silicon 上可以启用独立的 MLX HTTP sidecar，生成本地多模态向量�
 
 ## 目录地图
 
-| 目录                           | 职责                                         | 常见改动入口                                    |
-| ------------------------------ | -------------------------------------------- | ----------------------------------------------- |
-| `apps/api`                     | NestJS API、认证、Prisma、素材与导入领域     | `src/eagle`、`src/auth`、`prisma/schema.prisma` |
-| `apps/worker`                  | 可重试媒体任务和对象存储派生资源             | `src/main.ts` 与媒体策略模块                    |
-| `apps/web`                     | React/Vite 用户界面                          | `src/components/eagle`、`src/lib/eagle-api.ts`  |
-| `apps/android`                 | Kotlin／Jetpack Compose 安卓客户端与本机备份 | `docs/android-native-plan.md`、客户端生命周期   |
-| `apps/desktop`                 | 桌面壳与客户端集成，不承载图库数据库         | 客户端启动、服务连接及桌面能力                  |
-| `apps/photo-agent-mcp`         | 通过受限应用能力对接照片助手的 MCP 适配器    | `server.mjs`、凭据边界及工具契约                |
-| `apps/eagle-migrator`          | 独立 Eagle library/backup 导入 CLI           | `src/runner.ts`、journal 与 snapshot            |
-| `packages/library-core`        | 共用图库领域规则与窄接口                     | 模式／资源／任务规则，不依赖 UI                 |
-| `packages/library-persistence` | 共用业务持久化与事务适配                     | 发布、隔离与数据库并发语义                      |
-| `packages/media-core`          | 共用媒体格式、摄影信息读取及派生工具         | 格式识别、ExifTool 与受限解码边界               |
-| `packages/config`              | 运行时配置与安全目标校验                     | `src/index.ts`                                  |
-| `packages/contracts`           | OpenAPI 生成契约                             | `openapi.json`、`src/generated/openapi.ts`      |
-| `packages/eagle-filter-core`   | API、Web 共用的筛选规则                      | `src/index.ts`                                  |
-| `packages/vector-core`         | 向量校验、聚类和标签建议算法                 | `src/index.ts`                                  |
-| `plugins/eagle-importer`       | Eagle 桌面端导入插件                         | `js/` 与 `tests/`                               |
-| `plugins/browser-capture`      | 浏览器采集扩展                               | `src/` 与 `tests/`                              |
-| `services/mlx-embedding`       | 独立 GPLv3 MLX embedding sidecar             | `app/`、`tests/`、`pyproject.toml`              |
-| `deploy/nas`                   | NAS 镜像与配置覆盖模板                       | 初始部署模板；现用覆盖链见 `current-runtime.md` |
-| `deploy/mac`                   | 本机 Compose 部署                            | `docker-compose.yml`                            |
-| `scripts`                      | 安全门禁、生成、smoke、性能和维护脚本        | 先确认脚本是否已有对应流程                      |
+| 目录                           | 职责                                         | 常见改动入口                                                             |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------ |
+| `apps/api`                     | NestJS API、认证、Prisma、素材与导入领域     | `src/eagle`、`src/auth`、`prisma/schema.prisma`                          |
+| `apps/worker`                  | 可重试媒体任务和对象存储派生资源             | `src/main.ts` 与媒体策略模块                                             |
+| `apps/web`                     | React/Vite 用户界面                          | `src/components/eagle`、`src/lib/eagle-api.ts`                           |
+| `apps/android`                 | Kotlin／Jetpack Compose 安卓客户端与本机备份 | `docs/android-native-plan.md`、客户端生命周期                            |
+| `apps/desktop`                 | 桌面壳与客户端集成，不承载图库数据库         | 客户端启动、服务连接及桌面能力                                           |
+| `apps/library-agent-mcp`       | 通过受限应用能力对接整理审批的 MCP 适配器    | `server.mjs`、凭据边界及工具契约（见 [library-agent](library-agent.md)） |
+| `apps/eagle-migrator`          | 独立 Eagle library/backup 导入 CLI           | `src/runner.ts`、journal 与 snapshot                                     |
+| `packages/library-core`        | 共用图库领域规则与窄接口                     | 模式／资源／任务规则，不依赖 UI                                          |
+| `packages/library-persistence` | 共用业务持久化与事务适配                     | 发布、隔离与数据库并发语义                                               |
+| `packages/media-core`          | 共用媒体格式、摄影信息读取及派生工具         | 格式识别、ExifTool 与受限解码边界                                        |
+| `packages/config`              | 运行时配置与安全目标校验                     | `src/index.ts`                                                           |
+| `packages/contracts`           | OpenAPI 生成契约                             | `openapi.json`、`src/generated/openapi.ts`                               |
+| `packages/eagle-filter-core`   | API、Web 共用的筛选规则                      | `src/index.ts`                                                           |
+| `packages/vector-core`         | 向量校验、聚类和标签建议算法                 | `src/index.ts`                                                           |
+| `plugins/eagle-importer`       | Eagle 桌面端导入插件                         | `js/` 与 `tests/`                                                        |
+| `plugins/browser-capture`      | 浏览器采集扩展                               | `src/` 与 `tests/`                                                       |
+| `services/mlx-embedding`       | 独立 GPLv3 MLX embedding sidecar             | `app/`、`tests/`、`pyproject.toml`                                       |
+| `deploy/nas`                   | NAS 镜像与配置覆盖模板                       | 初始部署模板；现用覆盖链见 `current-runtime.md`                          |
+| `deploy/mac`                   | 本机 Compose 部署                            | `docker-compose.yml`                                                     |
+| `scripts`                      | 安全门禁、生成、smoke、性能和维护脚本        | 先确认脚本是否已有对应流程                                               |
 
 依赖方向应保持为“适配器 → 应用服务 → 领域规则与窄端口 → 基础设施实现”。不要让领域
 规则反向依赖 Controller、React、Prisma 或 MinIO 细节。
 
-素材／照片通用逻辑的边界、门禁命令与扩展流程见 [共用逻辑门禁](library-sharing-gate.md)。
+图库共享逻辑的边界、门禁命令与扩展流程见 [共用逻辑门禁](library-sharing-gate.md)。
 
 ## 开发工作流
 

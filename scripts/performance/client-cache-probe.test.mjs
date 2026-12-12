@@ -11,11 +11,11 @@ test('probe records response-header timing without retaining URLs, headers or cr
   const probe = installClientCacheProbe(dom.window);
   probe.begin('folder-open');
   const response = await dom.window.fetch(
-    '/api/photos/assets/secret-id/renditions/secret-id?token=secret',
+    '/api/eagle/assets/secret-id/renditions/secret-id?token=secret',
   );
   assert.equal(await response.text(), 'image');
   const result = probe.report();
-  assert.equal(result.scenarios[0].requests[0].kind, 'photo-image');
+  assert.equal(result.scenarios[0].requests[0].kind, 'material-image');
   assert.equal(result.scenarios[0].requests[0].cacheResult, 'REVALIDATED');
   assert(!JSON.stringify(result).includes('secret'));
   probe.stop();
@@ -31,7 +31,7 @@ test('probe separates scenarios, ignores unrelated traffic, and preserves networ
   };
   const probe = installClientCacheProbe(dom.window);
   probe.begin('folder-open');
-  await dom.window.fetch('/api/photos/assets?limit=120');
+  await dom.window.fetch('/api/eagle/assets?limit=120');
   await dom.window.fetch('https://unrelated.invalid/path');
   probe.begin('folder-return');
   await assert.rejects(dom.window.fetch('/api/eagle/assets?fail=1'), /private error/);
@@ -40,7 +40,7 @@ test('probe separates scenarios, ignores unrelated traffic, and preserves networ
   assert.equal(report.scenarios[1].requests[0].status, 0);
   assert.equal(report.scenarios[1].requests[0].kind, 'material-list');
   assert(!JSON.stringify(report).includes('private error'));
-  assert.throws(() => probe.begin('an arbitrary photo name'));
+  assert.throws(() => probe.begin('an arbitrary asset name'));
   probe.stop();
   dom.window.close();
 });

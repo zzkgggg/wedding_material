@@ -9,7 +9,7 @@ import {
 import { validateSync } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 
-for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+for (const mode of ['MATERIAL'] as const) {
   test(`watermark presets are owner and mode scoped (${mode})`, async () => {
     let where: unknown;
     const db = {

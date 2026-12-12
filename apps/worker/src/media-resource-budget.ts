@@ -9,10 +9,9 @@ export const WORKER_INFLIGHT_MEMORY_MIB = 1536;
 export function mediaMemoryMiB(
   resource: MediaResource,
   job: Pick<EagleAssetProcessingJob, 'kind'> &
-    Partial<Pick<EagleAssetProcessingJob, 'processorVersion' | 'libraryMode'>>,
+    Partial<Pick<EagleAssetProcessingJob, 'processorVersion'>>,
 ) {
   if (resource === 'EMBEDDING') return 64;
-  if (job.kind === 'ANALYZE_PHOTO_FACES') return resource === 'REMOTE_MEDIA' ? 64 : 384;
   if (resource === 'REMOTE_MEDIA' && job.kind === 'GENERATE_IMAGE_PYRAMID') return 128;
   if (resource === 'REMOTE_MEDIA' && job.kind === 'EXTRACT_COLOR_PALETTE') return 64;
   if (
@@ -23,7 +22,6 @@ export function mediaMemoryMiB(
   if (resource === 'REMOTE_MEDIA')
     return imageWorkMemoryMiB({
       kind: job.kind,
-      mode: job.libraryMode ?? 'MATERIAL',
       detailsOnly: job.processorVersion === PHOTO_SOURCE_DETAILS_PROCESSOR_VERSION,
     });
   if (job.kind === 'EXTRACT_COLOR_PALETTE') return 96;

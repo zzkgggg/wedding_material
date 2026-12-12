@@ -4,7 +4,7 @@ import { useProgressQueryInterval } from '../../lib/useRefreshPolicy';
 import { TaskTransitionHistory } from './TaskTransitionHistory';
 import { TaskQueueBrowser } from './TaskQueueBrowser';
 import { AssetOperationsPanel } from './AssetOperationsPanel';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import {
   resolveTaskPresentation,
@@ -16,7 +16,6 @@ import {
   type TaskGroup,
   type TaskCenterOverview,
 } from '@sekereagle/library-core';
-import { createEagleTaskCenterApi } from '../../lib/eagle-task-center-api';
 import type { LibraryMode } from '../../lib/library-api-scope';
 import { useLibraryWorkspace } from '../../lib/library-workspace';
 import { getLocale, t } from '../../i18n';
@@ -55,11 +54,7 @@ export function EagleTaskCenter({
   const client = useQueryClient();
   const key = ['task-center', ownerId];
   const [showHistory, setShowHistory] = useState(false);
-  const [scope, setScope] = useState<'ALL' | LibraryMode>('ALL');
-  const modes: LibraryMode[] = scope === 'ALL' ? ['MATERIAL', 'PHOTO'] : [scope];
-  const otherMode = libraryMode === 'PHOTO' ? 'MATERIAL' : 'PHOTO';
-  const otherApi = useMemo(() => createEagleTaskCenterApi(otherMode), [otherMode]);
-  const apiFor = (mode: LibraryMode) => (mode === libraryMode ? api : otherApi);
+  const modes: LibraryMode[] = ['MATERIAL'];
   const hasWork = (value: TaskCenterOverview) =>
     value.groups.some((group) => group.running > 0 || group.presentation?.status === 'QUEUED');
   const progress = (value: TaskCenterOverview) =>
@@ -71,10 +66,7 @@ export function EagleTaskCenter({
       group.failed,
       group.approval,
     ]);
-  const intervals = {
-    MATERIAL: useProgressQueryInterval(hasWork, progress, nextTaskWake),
-    PHOTO: useProgressQueryInterval(hasWork, progress, nextTaskWake),
-  };
+  const interval = useProgressQueryInterval(hasWork, progress, nextTaskWake);
   const queries = useQueries({
     queries: modes.map((mode) => ({
       queryKey: [
@@ -83,10 +75,8 @@ export function EagleTaskCenter({
         showHistory ? 'HISTORY' : 'ACTIVE',
       ],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        showHistory
-          ? apiFor(mode).fetchEagleTaskHistory(signal)
-          : apiFor(mode).fetchEagleTaskCenter(signal),
-      refetchInterval: showHistory ? false : intervals[mode],
+        showHistory ? api.fetchEagleTaskHistory(signal) : api.fetchEagleTaskCenter(signal),
+      refetchInterval: showHistory ? false : interval,
       refetchOnWindowFocus: false,
       retry: false,
     })),
@@ -124,15 +114,11 @@ export function EagleTaskCenter({
     setNotice('');
     setShowDetails(false);
     setShowHistory(false);
-  }, [ownerId, libraryMode, includePrivate, scope]);
+  }, [ownerId, libraryMode, includePrivate]);
   const save = useMutation({
     mutationFn: async (settings: BackgroundSchedule) => {
-      const results = await Promise.allSettled(
-        modes.map((mode) => apiFor(mode).updateEagleTaskSchedule(settings)),
-      );
+      await api.updateEagleTaskSchedule(settings);
       await client.invalidateQueries({ queryKey: key });
-      if (results.some((result) => result.status === 'rejected'))
-        throw new Error(t('部分安排未保存，请核对各库当前设置后重试。'));
     },
     onSuccess: async () => {
       setDraft(null);
@@ -141,10 +127,9 @@ export function EagleTaskCenter({
     },
   });
   const retry = useMutation({
-    mutationFn: ({ mode, family }: { mode: LibraryMode; family: TaskFamily }) =>
-      apiFor(mode).retryEagleTaskFamily(family),
-    onSuccess: async (result, { mode }) => {
-      if (observeAcceptedOperation(client, ownerId, mode, result)) {
+    mutationFn: (family: TaskFamily) => api.retryEagleTaskFamily(family),
+    onSuccess: async (result) => {
+      if (observeAcceptedOperation(client, ownerId, libraryMode, result)) {
         setNotice(t('任务已加入后台队列，可在任务中心查看进度。'));
         return;
       }
@@ -152,28 +137,15 @@ export function EagleTaskCenter({
       await client.invalidateQueries({ queryKey: key });
     },
   });
-  const start = useMutation({
-    mutationFn: ({ mode, family }: { mode: LibraryMode; family: TaskFamily }) =>
-      apiFor(mode).startEagleTaskFamily(family),
-    onSuccess: async (result, { mode }) => {
-      if (observeAcceptedOperation(client, ownerId, mode, result)) {
-        setNotice(t('任务已加入后台队列，可在任务中心查看进度。'));
-        return;
-      }
-      setNotice(t('已加入 {{value1}} 个本地人脸分析任务', { value1: result.queued }));
-      await client.invalidateQueries({ queryKey: key });
-    },
-  });
   const policy = useMutation({
-    mutationFn: ({ mode, ...input }: { mode: LibraryMode; family: TaskFamily; paused: boolean }) =>
-      apiFor(mode).updateEagleTaskPolicy(input),
+    mutationFn: (input: { family: TaskFamily; paused: boolean }) =>
+      api.updateEagleTaskPolicy(input),
     onSuccess: async () => {
       setNotice(t('后台安排已保存'));
       await client.invalidateQueries({ queryKey: key });
     },
   });
-  const summary =
-    entries.find((entry) => entry.mode === libraryMode)?.summary ?? entries[0]?.summary;
+  const summary = entries[0]?.summary;
   const cards = entries
     .flatMap(({ mode, summary: entry }) =>
       entry.groups.map((group) => ({
@@ -183,17 +155,7 @@ export function EagleTaskCenter({
         embedding: entry.embedding,
       })),
     )
-    .sort(
-      (a, b) =>
-        taskExecutionPriority(b.group.id) - taskExecutionPriority(a.group.id) ||
-        a.mode.localeCompare(b.mode),
-    );
-  const differentSchedules =
-    entries.length > 1 &&
-    entries.some(
-      (entry) =>
-        JSON.stringify(entry.summary.settings) !== JSON.stringify(entries[0].summary.settings),
-    );
+    .sort((a, b) => taskExecutionPriority(b.group.id) - taskExecutionPriority(a.group.id));
   const settings =
     draft ??
     (summary
@@ -203,7 +165,7 @@ export function EagleTaskCenter({
           nightEnd: summary.settings.nightEnd,
         }
       : null);
-  const error = save.error ?? retry.error ?? policy.error ?? start.error ?? query.error;
+  const error = save.error ?? retry.error ?? policy.error ?? query.error;
   const modelStates = entries.map(({ summary: entry }) =>
     entry.modelIssue !== undefined
       ? entry.modelIssue
@@ -240,17 +202,6 @@ export function EagleTaskCenter({
             {showHistory ? t('返回当前任务') : t('已完成记录')}
           </button>
         </div>
-        <label className={styles.scope}>
-          {t('查看范围')}
-          <select
-            value={scope}
-            onChange={(event) => setScope(event.target.value as 'ALL' | LibraryMode)}
-          >
-            <option value="ALL">{t('全部图库')}</option>
-            <option value="MATERIAL">{t('素材')}</option>
-            <option value="PHOTO">{t('照片')}</option>
-          </select>
-        </label>
         <button type="button" onClick={() => void query.refetch()} disabled={query.isFetching}>
           {t('刷新')}
         </button>
@@ -274,7 +225,7 @@ export function EagleTaskCenter({
             : t('模型节点连接中断，向量任务等待恢复；其他处理继续。')}
         </p>
       )}
-      <AssetOperationsPanel includePrivate={includePrivate} scope={scope} />
+      <AssetOperationsPanel includePrivate={includePrivate} scope="MATERIAL" />
       {query.isPending && <p role="status">{t('正在读取后台工作…')}</p>}
       {summary && !query.isPending && (
         <>
@@ -332,7 +283,7 @@ export function EagleTaskCenter({
                               ? t('大图切片')
                               : op === 'video'
                                 ? t('视频转码')
-                                : t('人物'),
+                                : t('其他'),
                       )
                       .join(' · ')}
                   </span>
@@ -355,7 +306,7 @@ export function EagleTaskCenter({
                 }}
               >
                 <label>
-                  {scope === 'ALL' ? t('全部图库的后台运行方式') : t('后台运行方式')}
+                  {t('后台运行方式')}
                   <select
                     value={settings.mode}
                     onChange={(event) => setDraft({ ...settings, mode: event.target.value })}
@@ -395,11 +346,6 @@ export function EagleTaskCenter({
                 <button type="submit" disabled={save.isPending}>
                   {save.isPending ? t('保存中…') : t('保存安排')}
                 </button>
-                {differentSchedules && (
-                  <p>
-                    {t('素材与照片当前安排不同，卡片显示各自生效的安排；保存后统一应用到两个库。')}
-                  </p>
-                )}
                 <p>
                   {t(
                     '暂停后不再领取新的分析任务，当前步骤完成后停下；基础浏览、地图索引和必要清理继续运行。',
@@ -411,7 +357,7 @@ export function EagleTaskCenter({
           {!cards.length && <p>{t('暂时没有后台工作。新任务会自动出现在这里。')}</p>}
           <TaskQueueBrowser
             history={showHistory}
-            key={`${ownerId}:${includePrivate}:${scope}:${showHistory}`}
+            key={`${ownerId}:${includePrivate}:${showHistory}`}
             items={cards}
             renderDetails={(card) => (
               <TaskCard
@@ -420,22 +366,17 @@ export function EagleTaskCenter({
                 embedding={card.embedding}
                 schedule={card.schedule}
                 mode={card.mode}
-                busy={retry.isPending || policy.isPending || start.isPending}
+                busy={retry.isPending || policy.isPending}
                 pendingPolicy={
-                  policy.isPending &&
-                  policy.variables?.mode === card.mode &&
-                  policy.variables.family === card.group.id
+                  policy.isPending && policy.variables?.family === card.group.id
                     ? policy.variables.paused
                       ? 'pause'
                       : 'resume'
                     : undefined
                 }
-                onStart={() => start.mutate({ mode: card.mode, family: card.group.id })}
-                onRetry={() => retry.mutate({ mode: card.mode, family: card.group.id })}
-                onPolicy={(paused) =>
-                  policy.mutate({ mode: card.mode, family: card.group.id, paused })
-                }
-                onReview={card.mode === libraryMode ? onReview : undefined}
+                onRetry={() => retry.mutate(card.group.id)}
+                onPolicy={(paused) => policy.mutate({ family: card.group.id, paused })}
+                onReview={onReview}
               />
             )}
           />
@@ -478,7 +419,6 @@ function TaskCard({
   busy,
   pendingPolicy,
   onRetry,
-  onStart,
   onPolicy,
   onReview,
 }: {
@@ -490,7 +430,6 @@ function TaskCard({
   busy: boolean;
   pendingPolicy?: 'pause' | 'resume';
   onRetry: () => void;
-  onStart: () => void;
   onPolicy: (paused: boolean) => void;
   onReview?: () => void;
 }) {
@@ -518,7 +457,7 @@ function TaskCard({
       <header>
         <div className={styles.identity}>
           <h3>{title}</h3>
-          <span className={styles.badge}>{mode === 'PHOTO' ? t('照片') : t('素材')}</span>
+          <span className={styles.badge}>{t('素材')}</span>
         </div>
         {group.id === 'APPROVALS' && group.approval > 0 ? (
           <strong className={styles.state}>
@@ -558,11 +497,6 @@ function TaskCard({
           )}
         </div>
         <div className={styles.actions}>
-          {management.canStart && (
-            <button type="button" disabled={busy} onClick={onStart}>
-              {t('扫描未分析照片')}
-            </button>
-          )}
           {management.canRetry && (
             <button type="button" disabled={busy} onClick={onRetry}>
               {t('重试失败任务')}

@@ -21,12 +21,11 @@ test('operation registration is exhaustive and direct admission is an explicit c
     Object.keys(ASSET_OPERATION_PROTOCOLS).sort(),
     [...ASSET_OPERATION_KINDS].sort(),
   );
-  assert.deepEqual(DIRECT_ASSET_OPERATION_KINDS, ['SEND', 'TRASH', 'RESTORE', 'EMPTY_TRASH']);
+  assert.deepEqual(DIRECT_ASSET_OPERATION_KINDS, ['TRASH', 'RESTORE', 'EMPTY_TRASH']);
   assert.equal(assetOperationProtocol('FUTURE_KIND'), undefined);
   assert.equal(assetOperationProtocol('__proto__'), undefined);
   assert.equal(assetOperationProtocol('constructor'), undefined);
   assert.equal(assetOperationProtocol('TRASH')?.execution, 'METADATA');
-  assert.equal(assetOperationProtocol('SEND')?.execution, 'TRANSFER');
   assert.equal(assetOperationProtocol('DUPLICATE_SCAN')?.execution, 'SCAN');
   assert.equal(assetOperationProtocol('EMPTY_TRASH')?.execution, 'CUTOFF');
   assert.equal(assetOperationProtocol('DUPLICATE_CLEANUP')?.compensation, 'RESTORE');

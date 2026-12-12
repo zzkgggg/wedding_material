@@ -4,7 +4,7 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const MAX_TILE_COORDINATE = 1_000_000;
 const MAX_TILE_LEVEL = 63;
 
-export type DesktopLibraryMode = 'MATERIAL' | 'PHOTO';
+export type DesktopLibraryMode = 'MATERIAL';
 export type DesktopMediaIdentity = (
   | {
       kind: 'RENDITION';
@@ -125,17 +125,17 @@ function cacheScopeIdentity(
   deployment: string,
   mode: DesktopLibraryMode = 'MATERIAL',
 ) {
-  if (mode !== 'MATERIAL' && mode !== 'PHOTO') throw new Error('图库模式无效。');
+  if (mode !== 'MATERIAL') throw new Error('图库模式无效。');
   // v1/v2 included the connection origin; v3 deliberately omits it so the same
   // library shares one cache across local, LAN and public entries. The previous
   // origin-keyed files cannot be re-keyed (only hashes were stored) and remain
-  // orphaned until the cache limit evicts them.
-  return mode === 'MATERIAL' ? `v3\n${deployment}\n${owner}` : `v3\n${deployment}\n${owner}\nPHOTO`;
+  // orphaned until the cache limit evicts them. PHOTO-scope entries were retired
+  // with the photo library and remain orphaned until eviction.
+  return `v3\n${deployment}\n${owner}`;
 }
 
 function parseLibraryMode(value: string): DesktopLibraryMode {
   if (value === 'material') return 'MATERIAL';
-  if (value === 'photo') return 'PHOTO';
   throw new Error('图库模式无效。');
 }
 

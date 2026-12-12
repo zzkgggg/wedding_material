@@ -5,7 +5,6 @@ import { libraryApiPath, type LibraryMode } from './library-api-scope';
 export interface DuplicateFilters {
   sameVisual?: string;
   sameName?: string;
-  sameCapturedAt?: string;
   sameDimensions?: string;
   sameFormat?: string;
   sameBytes?: string;

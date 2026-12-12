@@ -1,8 +1,5 @@
 import { observePrismaAdapter } from './database-query-probe.mjs';
-import { publishStoredEmbedding } from '../../apps/worker/dist/embedding-publication.js';
-import { EAGLE_EMBEDDING_MODEL } from '../../packages/vector-core/dist/index.js';
 import { AssetOperationWakeup } from '../../apps/api/dist/asset-operation-wakeup.js';
-import { OPERATION_SEND_CONCURRENCY } from '../../apps/api/dist/eagle/eagle-operation-settings.js';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import console from 'node:console';
@@ -12,7 +9,6 @@ import { after, afterEach, test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { assertSafeRuntimeTarget } from '../../packages/config/dist/index.js';
 import { EagleAssetOperationService } from '../../apps/api/dist/eagle/eagle-asset-operations.service.js';
-import { EagleLibraryTransferService } from '../../apps/api/dist/eagle/eagle-library-transfer.service.js';
 import { EagleService } from '../../apps/api/dist/eagle/eagle.service.js';
 import { drainObjectDeletion } from '../../apps/worker/dist/asset-purge.js';
 import { lockOwnerPrivacyProjection } from '../../packages/library-persistence/dist/privacy-lock.js';
@@ -25,13 +21,11 @@ assert.equal(new URL(process.env.DATABASE_URL).pathname, '/sekereagle_test');
 const prisma = new PrismaClient({
   adapter: observePrismaAdapter(({ query }) => {
     queryCount++;
-    if (query.trim().startsWith('BEGIN')) transactionCount++;
     if (query.includes('UPDATE "EagleObjectDeletion" d')) deletionClaimQuery = query;
   }),
   log: [{ emit: 'event', level: 'query' }],
 });
 let queryCount = 0;
-let transactionCount = 0;
 let deletionClaimQuery = '';
 
 const owners = [];
@@ -48,7 +42,7 @@ function deferred() {
   });
   return { promise, resolve };
 }
-async function fixture(mode = 'PHOTO', copy) {
+async function fixture(mode = 'MATERIAL') {
   const ownerId = randomUUID();
   owners.push(ownerId);
   await prisma.user.create({
@@ -66,48 +60,14 @@ async function fixture(mode = 'PHOTO', copy) {
   };
   let copies = 0;
   const storage = {
-    copyObject: async (...args) => {
+    copyObject: async () => {
       copies++;
-      await copy?.(...args);
     },
     headObject: async () => ({ ContentLength: 1 }),
   };
-  const transferDb = copy
-    ? prisma.$extends({
-        query: {
-          eagleLibraryTransfer: {
-            create({ args, query }) {
-              if (Array.isArray(args.data.plan))
-                args.data.plan = args.data.plan.map((item) => ({
-                  ...item,
-                  storageAction: undefined,
-                  targetKey: `users/${ownerId}/assets/${item.targetId}/original.jpg`,
-                  renditions: (item.renditions ?? []).map((r) => ({
-                    ...r,
-                    targetKey: `users/${ownerId}/assets/${item.targetId}/transfer/${r.id}`,
-                  })),
-                  ...(item.pyramid
-                    ? {
-                        pyramid: {
-                          ...item.pyramid,
-                          targetPrefix: `users/${ownerId}/assets/${item.targetId}/pyramids/1/transfer-${item.pyramid.id}/`,
-                        },
-                      }
-                    : {}),
-                }));
-              return query(args);
-            },
-          },
-        },
-      })
-    : prisma;
-  const createService = (db = prisma, transfer = transferDb) =>
-    new EagleAssetOperationService(
-      db,
-      new EagleLibraryTransferService(transfer, storage, mode),
-      new EagleService(prisma, undefined, mode),
-      mode,
-    );
+  void storage;
+  const createService = (db = prisma) =>
+    new EagleAssetOperationService(db, new EagleService(prisma, undefined, mode), mode);
   const add = async (changes = {}) => {
     const id = randomUUID();
     return prisma.eagleAsset.create({
@@ -144,30 +104,7 @@ async function fixture(mode = 'PHOTO', copy) {
     copies: () => copies,
   };
 }
-async function transferTestSpace() {
-  const current = await prisma.eagleEmbeddingSpace.findFirst({ where: { isCurrent: true } });
-  if (current) {
-    assert.equal(current.model, EAGLE_EMBEDDING_MODEL);
-    assert.equal(current.dimensions, 1024);
-    assert.equal(current.normalized, true);
-    assert.equal(current.instructionVersion, 'image-retrieval-v1');
-    assert.equal(current.preprocessingVersion, 'preview-webp-v1');
-    return current;
-  }
-  return prisma.eagleEmbeddingSpace.create({
-    data: {
-      id: 'send-publication-test-space',
-      model: EAGLE_EMBEDDING_MODEL,
-      revision: 'synthetic-v1',
-      dimensions: 1024,
-      instructionVersion: 'image-retrieval-v1',
-      preprocessingVersion: 'preview-webp-v1',
-      normalized: true,
-      isCurrent: true,
-    },
-  });
-}
-for (const mode of ['PHOTO', 'MATERIAL']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode} local admission executes after commit without waiting for the five-second recovery poll`, async () => {
     const f = await fixture(mode);
     const asset = await f.add();
@@ -225,9 +162,8 @@ test('scope, privacy and command identity fail closed per resource while valid d
     other = await fixture(),
     row = await f.add(),
     foreign = await other.add(),
-    material = await f.add({ libraryMode: 'MATERIAL' }),
     hidden = await f.add({ isPrivate: true });
-  for (const resource of [foreign, material, hidden]) {
+  for (const resource of [foreign, hidden]) {
     await assert.rejects(f.enqueue('TRASH', [resource]), /不存在/);
     const owned = await f.add();
     const partial = await f.enqueue('TRASH', [owned, resource]);
@@ -241,172 +177,16 @@ test('scope, privacy and command identity fail closed per resource while valid d
       null,
     );
   }
-  const receipt = await f.enqueue('SEND', [row]);
+  const receipt = await f.enqueue('TRASH', [row]);
   await assert.rejects(other.service.retry(other.principal, receipt.id), /不存在/);
   await assert.rejects(other.service.cancel(other.principal, receipt.id), /不存在/);
-  await assert.rejects(other.enqueue('SEND', [foreign], receipt.id), /不存在/);
-  await assert.rejects(f.enqueue('TRASH', [row], receipt.id), /不一致/);
+  await assert.rejects(other.enqueue('TRASH', [foreign], receipt.id), /不存在/);
+  // At HEAD the receipt was SEND and replaying TRASH mismatched its kind; SEND is
+  // retired, so the identity check replays the same selection under RESTORE.
+  await assert.rejects(f.enqueue('RESTORE', [row], receipt.id), /不一致/);
   assert.deepEqual(await other.service.list(other.ownerId, false), []);
-  const materials = new EagleAssetOperationService(
-    prisma,
-    {},
-    new EagleService(prisma, undefined, 'MATERIAL'),
-    'MATERIAL',
-  );
-  assert.deepEqual(await materials.list(f.ownerId, true), []);
-  await assert.rejects(materials.retry(f.principal, receipt.id), /不存在/);
-});
-test('a failed copy does not block later items and retry reuses durable target identities', async () => {
-  let failures = 1;
-  const f = await fixture('PHOTO', async () => {
-    if (failures-- > 0) throw Error('synthetic storage failure with secret text');
-  });
-  const rows = [await f.add(), await f.add()],
-    receipt = await f.enqueue('SEND', rows);
-  assert.equal(f.copies(), 0);
-  await f.service.tick();
-  await f.service.tick();
-  const partial = await f.state(receipt.id);
-  assert.equal(partial.failed, 1);
-  assert.equal(partial.completed, 1);
-  assert.deepEqual(partial.errors, [{ code: 'OPERATION_FAILED', count: 1 }]);
-  assert.ok(!JSON.stringify(partial).includes('secret text'));
-  const plans = await prisma.eagleLibraryTransfer.findMany({
-    where: { ownerId: f.ownerId },
-    orderBy: { id: 'asc' },
-  });
-  const before = plans.map((row) => [row.id, row.plan]);
-  await f.service.retry(f.principal, receipt.id);
-  await f.createService().tick();
-  assert.equal((await f.state(receipt.id)).state, 'COMPLETED');
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    2,
-  );
-  assert.deepEqual(
-    (
-      await prisma.eagleLibraryTransfer.findMany({
-        where: { ownerId: f.ownerId },
-        orderBy: { id: 'asc' },
-      })
-    ).map((row) => [row.id, row.plan]),
-    before,
-  );
-});
-test('a live lease excludes other executors and stopping cancels only the waiting tail', async () => {
-  const entered = deferred(),
-    finish = deferred();
-  const f = await fixture('PHOTO', async () => {
-    entered.resolve();
-    await finish.promise;
-  });
-  const rows = [];
-  for (let i = 0; i < OPERATION_SEND_CONCURRENCY + 1; i++) rows.push(await f.add());
-  const receipt = await f.enqueue('SEND', rows),
-    processing = f.service.tick();
-  await entered.promise;
-  try {
-    for (let i = 0; f.copies() < OPERATION_SEND_CONCURRENCY; i++) {
-      assert.ok(i < 200, 'claimed sends must reach the copy boundary');
-      await delay(5);
-    }
-    await f.createService().tick();
-    assert.equal(f.copies(), OPERATION_SEND_CONCURRENCY);
-    const stopped = await f.service.cancel(f.principal, receipt.id);
-    assert.equal(stopped.running, OPERATION_SEND_CONCURRENCY);
-    assert.equal(stopped.cancelled, 1);
-  } finally {
-    finish.resolve();
-    await processing;
-  }
-  const result = await f.state(receipt.id);
-  assert.equal(result.completed, OPERATION_SEND_CONCURRENCY);
-  assert.equal(result.cancelled, 1);
-  assert.equal(result.state, 'STOPPED');
-  assert.equal(
-    await prisma.eagleAsset.count({
-      where: {
-        ownerId: f.ownerId,
-        libraryMode: 'PHOTO',
-        id: { in: rows.map((row) => row.id) },
-        deletedAt: { not: null },
-        transferredAt: { not: null },
-      },
-    }),
-    OPERATION_SEND_CONCURRENCY,
-    'already copying sources retire atomically with their targets',
-  );
-  assert.equal(
-    await prisma.eagleAsset.count({
-      where: {
-        ownerId: f.ownerId,
-        libraryMode: 'PHOTO',
-        id: { in: rows.map((row) => row.id) },
-        deletedAt: null,
-        transferredAt: null,
-      },
-    }),
-    1,
-    'the cancelled waiting source stays active and untouched',
-  );
-
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    OPERATION_SEND_CONCURRENCY,
-  );
 });
 
-test('a crash after transfer publication replays the result without making another resource', async () => {
-  const f = await fixture(),
-    receipt = await f.enqueue('SEND', [await f.add()]);
-  await f.service.tick();
-  const copies = f.copies();
-  const item = await prisma.eagleAssetOperationItem.findFirstOrThrow({
-    where: { operationId: receipt.id },
-  });
-  await prisma.eagleAssetOperationItem.update({
-    where: { id: item.id },
-    data: { status: 'RUNNING', leaseUntil: new Date(0) },
-  });
-  await prisma.user.update({ where: { id: f.ownerId }, data: { authVersion: 1 } });
-  await f.createService().tick();
-  assert.equal(f.copies(), copies);
-  assert.equal((await f.state(receipt.id)).completed, 1);
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    1,
-  );
-});
-test('account revocation during copying blocks publication, and explicit retry reauthorizes the same plan', async () => {
-  const entered = deferred(),
-    finish = deferred();
-  const f = await fixture('PHOTO', async () => {
-    entered.resolve();
-    await finish.promise;
-  });
-  const row = await f.add(),
-    receipt = await f.enqueue('SEND', [row, await f.add()]);
-  const processing = f.service.tick();
-  await entered.promise;
-  await prisma.user.update({ where: { id: f.ownerId }, data: { authVersion: 1 } });
-  finish.resolve();
-  await processing;
-  assert.equal((await f.state(receipt.id)).failed, 2);
-  assert.equal((await f.state(receipt.id)).errors[0].code, 'AUTH_REQUIRED');
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    0,
-  );
-  assert.equal(
-    (await prisma.eagleAsset.findUniqueOrThrow({ where: { id: row.id } })).deletedAt,
-    null,
-  );
-  f.principal.authVersion = 1;
-  await f.service.retry(f.principal, receipt.id);
-  await f.service.tick();
-  await f.service.tick();
-  assert.equal((await f.state(receipt.id)).completed, 2);
-});
 test('changed or disabled sources are not mutated and failed work remains explicit', async () => {
   const f = await fixture(),
     row = await f.add(),
@@ -477,33 +257,6 @@ test('clear trash is queued, excludes resources trashed after acceptance, and us
     1,
   );
 });
-test('a stale executor cannot publish after another instance takes over its lease', async () => {
-  const entered = deferred(),
-    finish = deferred();
-  let first = true;
-  const f = await fixture('PHOTO', async () => {
-    if (first) {
-      first = false;
-      entered.resolve();
-      await finish.promise;
-    }
-  });
-  const receipt = await f.enqueue('SEND', [await f.add()]);
-  const oldExecutor = f.service.tick();
-  await entered.promise;
-  await prisma.eagleAssetOperationItem.updateMany({
-    where: { operationId: receipt.id },
-    data: { leaseUntil: new Date(0) },
-  });
-  await f.createService().tick();
-  finish.resolve();
-  await oldExecutor;
-  assert.equal((await f.state(receipt.id)).completed, 1);
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    1,
-  );
-});
 test('live photo components remain atomic and a changed pairing stops the frozen operation', async () => {
   const f = await fixture();
   const identifier = randomUUID();
@@ -518,7 +271,7 @@ test('live photo components remain atomic and a changed pairing stops the frozen
     data: {
       assetId: motion.id,
       ownerId: f.ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: f.mode,
       kind: 'PREVIEW',
       variant: 'default',
       revision: 1,
@@ -538,19 +291,6 @@ test('live photo components remain atomic and a changed pairing stops the frozen
   const restore = await f.enqueue('RESTORE', [still]);
   await f.service.tick();
   assert.equal((await f.state(restore.id)).completed, 1);
-  const send = await f.enqueue('SEND', [still]);
-  // Losing the playable motion changes the logical resource without a rowVersion bump.
-  await prisma.eagleAssetRendition.updateMany({
-    where: { assetId: motion.id },
-    data: { status: 'FAILED' },
-  });
-  await f.service.tick();
-  assert.equal((await f.state(send.id)).errors[0].code, 'ASSET_CHANGED');
-  assert.equal(f.copies(), 0);
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, deletedAt: null } }),
-    2,
-  );
 });
 
 test('cancelling during claim discovery cannot resurrect a cancelled item', async () => {
@@ -579,28 +319,6 @@ test('cancelling during claim discovery cannot resurrect a cancelled item', asyn
     (await prisma.eagleAsset.findUniqueOrThrow({ where: { id: row.id } })).deletedAt,
     null,
   );
-});
-
-test('a blocked SEND does not block trash; a second executor cannot steal either live lane', async () => {
-  const entered = deferred(),
-    finish = deferred();
-  const f = await fixture('PHOTO', async () => {
-    entered.resolve();
-    await finish.promise;
-  });
-  const send = await f.enqueue('SEND', [await f.add()]);
-  const processing = f.service.tick();
-  await entered.promise;
-  try {
-    const trash = await f.enqueue('TRASH', [await f.add(), await f.add()]);
-    await f.createService().tick();
-    assert.equal((await f.state(trash.id)).completed, 2);
-    assert.equal((await f.state(send.id)).running, 1);
-    assert.equal(f.copies(), 1);
-  } finally {
-    finish.resolve();
-    await processing;
-  }
 });
 
 test('metadata batches are bounded and commit one bulk resource write per batch', async () => {
@@ -705,7 +423,7 @@ test('batching cannot conceal live components reassigned between selected resour
     data: {
       assetId: motion.id,
       ownerId: f.ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: f.mode,
       kind: 'PREVIEW',
       variant: 'default',
       revision: 1,
@@ -791,7 +509,7 @@ test('object cleanup claims a bounded batch and deletes keys in bulk without wai
   await prisma.eagleObjectDeletion.createMany({
     data: Array.from({ length: 8 }, (_, i) => ({
       ownerId: f.ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       createdAt: new Date(0),
       availableAt: new Date(0),
       objectKeys: [`users/${f.ownerId}/${i}-original`, `users/${f.ownerId}/${i}-preview`],
@@ -822,7 +540,7 @@ test('a failed or unsafe cleanup receipt never deletes foreign keys or loses its
     prisma.eagleObjectDeletion.create({
       data: {
         ownerId: f.ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         createdAt: new Date(0),
         availableAt: new Date(0),
         objectKeys: [`users/${f.ownerId}/valid`, 'users/foreign/private'],
@@ -832,7 +550,7 @@ test('a failed or unsafe cleanup receipt never deletes foreign keys or loses its
     prisma.eagleObjectDeletion.create({
       data: {
         ownerId: f.ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         createdAt: new Date(0),
         availableAt: new Date(0),
         objectKeys: [`users/${f.ownerId}/retry`],
@@ -875,7 +593,7 @@ test('a metadata batch waits for a bounded publication lock without failing its 
     release = deferred();
   const holder = prisma.$transaction(
     async (tx) => {
-      await lockOwnerPrivacyProjection(tx, f.ownerId, 'PHOTO');
+      await lockOwnerPrivacyProjection(tx, f.ownerId, f.mode);
       entered.resolve();
       await release.promise;
     },
@@ -929,33 +647,6 @@ test('a private grant expiring during the bulk write rolls back resources and al
   );
 });
 
-test('conflicting send and trash cannot both publish the same frozen source', async () => {
-  const entered = deferred(),
-    finish = deferred();
-  const f = await fixture('PHOTO', async () => {
-    entered.resolve();
-    await finish.promise;
-  });
-  const row = await f.add();
-  const send = await f.enqueue('SEND', [row]);
-  const sending = f.service.tick();
-  await entered.promise;
-  try {
-    const trash = await f.enqueue('TRASH', [row]);
-    await f.service.tick();
-    assert.equal((await f.state(trash.id)).completed, 1);
-  } finally {
-    finish.resolve();
-    await sending;
-  }
-  assert.equal((await f.state(send.id)).completed, 0);
-  assert.equal((await f.state(send.id)).failed, 1);
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    0,
-  );
-});
-
 test('cleanup discovery reads a bounded window from a 50k due backlog', async () => {
   const f = await fixture();
   try {
@@ -963,7 +654,7 @@ test('cleanup discovery reads a bounded window from a 50k due backlog', async ()
       await prisma.eagleObjectDeletion.createMany({
         data: Array.from({ length: 1000 }, (_, i) => ({
           ownerId: f.ownerId,
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           objectKeys: [`users/${f.ownerId}/scale-${offset + i}`],
           prefixes: [],
           createdAt: new Date(0),
@@ -1012,7 +703,7 @@ test('cleanup chunks 2001 keys and safely retries after a partially successful s
   const receipt = await prisma.eagleObjectDeletion.create({
     data: {
       ownerId: f.ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       objectKeys: keys,
       prefixes: [],
       availableAt: new Date(0),
@@ -1051,7 +742,7 @@ test('a stale cleanup executor cannot remove a replacement receipt while its new
   const receipt = await prisma.eagleObjectDeletion.create({
     data: {
       ownerId: f.ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       objectKeys: [`users/${f.ownerId}/leased`],
       prefixes: [],
       availableAt: new Date(0),
@@ -1151,7 +842,7 @@ test('a mismatched live pair fails individually while an unaffected pair is tras
       data: {
         assetId: motion.id,
         ownerId: f.ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: f.mode,
         kind: 'PREVIEW',
         variant: 'default',
         revision: 1,
@@ -1224,7 +915,7 @@ test('a 60000-item selection is one durable operation with bounded SQL batches a
       start = performance.now();
     const receipt = await f.service.enqueue(f.principal, {
       operationId: randomUUID(),
-      kind: 'SEND',
+      kind: 'TRASH',
       assetIds: ids,
     });
     const admission = {
@@ -1248,96 +939,6 @@ test('a 60000-item selection is one durable operation with bounded SQL batches a
   }
 });
 
-test('a 100-photo send measures the complete queue cost without object copies', async () => {
-  const f = await fixture();
-  const rows = await Promise.all(Array.from({ length: 100 }, () => f.add()));
-  const beforeAdmission = queryCount,
-    beforeAdmissionTransactions = transactionCount,
-    admissionStart = performance.now();
-  const receipt = await f.enqueue('SEND', rows);
-  const admission = {
-    sql: queryCount - beforeAdmission,
-    transactions: transactionCount - beforeAdmissionTransactions,
-    durationMs: Math.round(performance.now() - admissionStart),
-  };
-  const beforeExecution = queryCount,
-    beforeExecutionTransactions = transactionCount,
-    executionStart = performance.now();
-  for (let cursor = 0; cursor < rows.length; cursor += 4) await f.service.tick();
-  const execution = {
-    sql: queryCount - beforeExecution,
-    transactions: transactionCount - beforeExecutionTransactions,
-    durationMs: Math.round(performance.now() - executionStart),
-  };
-  const outcome = await f.state(receipt.id);
-  assert.equal(outcome.completed, rows.length);
-  assert.equal(outcome.failed, 0);
-  assert.equal(f.copies(), 0);
-  console.log(
-    'Complete send cost:',
-    JSON.stringify({
-      count: rows.length,
-      admission,
-      execution,
-      s3Copies: f.copies(),
-      syntheticNoExifTagsOrRenditions: true,
-    }),
-  );
-  assert(
-    execution.sql <= 3800,
-    'plain handoff must not repeat snapshot/journal reads outside its publication transaction',
-  );
-  assert(
-    execution.transactions <= 150,
-    'plain handoff must not open redundant validation/upsert transactions',
-  );
-});
-
-test('a failed atomic send receipt rolls back target and source retirement, then retries the same plan', async () => {
-  const f = await fixture();
-  const source = await f.add(),
-    receipt = await f.enqueue('SEND', [source]);
-  let fail = true;
-  const injected = prisma.$extends({
-    query: {
-      eagleAssetOperationItem: {
-        updateMany({ args, query }) {
-          if (args.data.status === 'COMPLETED' && fail) {
-            fail = false;
-            throw new Error('synthetic receipt interruption');
-          }
-          return query(args);
-        },
-      },
-    },
-  });
-  const service = f.createService(injected, injected);
-  await service.tick();
-  assert.equal((await f.state(receipt.id)).failed, 1);
-  const unchanged = await prisma.eagleAsset.findUniqueOrThrow({ where: { id: source.id } });
-  assert.equal(unchanged.deletedAt, null);
-  assert.equal(unchanged.storageTransferredOut, false);
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    0,
-  );
-  const plan = await prisma.eagleLibraryTransfer.findFirstOrThrow({
-    where: { ownerId: f.ownerId },
-  });
-  await service.retry(f.principal, receipt.id);
-  await service.tick();
-  assert.equal((await f.state(receipt.id)).completed, 1);
-  assert.equal(
-    await prisma.eagleAsset.count({ where: { ownerId: f.ownerId, libraryMode: 'MATERIAL' } }),
-    1,
-  );
-  assert.equal(
-    (await prisma.eagleLibraryTransfer.findUniqueOrThrow({ where: { id: plan.id } })).result
-      .assets[0].assetId,
-    plan.plan[0].targetId,
-  );
-});
-
 test('large admission does not hold the owner privacy mutex or block unrelated workspace writes', async () => {
   const f = await fixture(),
     source = await f.add();
@@ -1355,7 +956,7 @@ test('large admission does not hold the owner privacy mutex or block unrelated w
   let admitted = false,
     blocked = false,
     failure;
-  const admission = f.enqueue('SEND', [source]).then(
+  const admission = f.enqueue('TRASH', [source]).then(
     () => {
       admitted = true;
     },
@@ -1387,7 +988,7 @@ test('large admission does not hold the owner privacy mutex or block unrelated w
   if (failure) throw failure;
 });
 
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode} undo cancels queued deletion durably and never restores already-trashed skips`, async () => {
     const f = await fixture(mode),
       a = await f.add(),
@@ -1450,13 +1051,6 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
       f.service.undo({ ...f.principal, sub: randomUUID() }, op.id, randomUUID()),
       /操作不存在/,
     );
-    const wrong = new EagleAssetOperationService(
-      prisma,
-      undefined,
-      undefined,
-      mode === 'PHOTO' ? 'MATERIAL' : 'PHOTO',
-    );
-    await assert.rejects(wrong.results(f.principal, op.id, {}), /操作不存在/);
   });
   test(`${mode} durable undo follows a deletion that was already claimed by another executor`, async () => {
     const f = await fixture(mode),
@@ -1477,11 +1071,11 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
 }
 
 test('independent LISTEN wakes after committed admission, reconnects, and closes without API polling', async () => {
-  const f = await fixture('PHOTO');
+  const f = await fixture();
   let ticks = 0;
   const listener = new AssetOperationWakeup(process.env.DATABASE_URL, [
     {
-      mode: 'PHOTO',
+      mode: 'MATERIAL',
       tick: async () => {
         ticks++;
       },
@@ -1511,7 +1105,7 @@ test('independent LISTEN wakes after committed admission, reconnects, and closes
     await waitFor(() => ticks > beforeReconnect);
     await listener.close();
     const afterClose = ticks;
-    await prisma.$queryRaw`SELECT pg_notify('eagle_asset_operations','PHOTO')::text`;
+    await prisma.$queryRaw`SELECT pg_notify('eagle_asset_operations','MATERIAL')::text`;
     await delay(100);
     assert.equal(ticks, afterClose);
   } finally {
@@ -1519,7 +1113,7 @@ test('independent LISTEN wakes after committed admission, reconnects, and closes
   }
 });
 
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode} receipts use current visible membership for successes, skips and missing resources`, async () => {
     const f = await fixture(mode);
     const hidden = await f.add();
@@ -1558,161 +1152,3 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
     assert.equal(authorized.membership.find((row) => row.id === hidden.id).state, 'TRASH');
   });
 }
-
-test('SEND publishes a quantum in one transaction while retaining independent per-item journals', async () => {
-  const f = await fixture();
-  const rows = await Promise.all(Array.from({ length: OPERATION_SEND_CONCURRENCY }, () => f.add()));
-  const receipt = await f.enqueue('SEND', rows);
-  const before = transactionCount;
-  await f.service.tick();
-  assert.equal((await f.state(receipt.id)).completed, rows.length);
-  assert.equal(transactionCount - before, 2, 'one claim and one publication transaction');
-  const journals = await prisma.eagleLibraryTransfer.findMany({ where: { ownerId: f.ownerId } });
-  assert.equal(journals.length, rows.length);
-  assert.ok(journals.every((row) => row.sourceIds.length === 1 && row.status === 'COMPLETED'));
-});
-
-test('SEND rotates to a newer operation after one quantum, including after executor restart', async () => {
-  const f = await fixture();
-  const rows = await Promise.all(
-    Array.from({ length: OPERATION_SEND_CONCURRENCY * 3 }, () => f.add()),
-  );
-  const first = await f.enqueue('SEND', rows);
-  await f.service.tick();
-  const second = await f.enqueue('SEND', [await f.add()]);
-  await f.createService().tick();
-  assert.equal((await f.state(second.id)).completed, 1);
-  assert.equal((await f.state(first.id)).completed, OPERATION_SEND_CONCURRENCY);
-});
-
-for (const mode of ['PHOTO', 'MATERIAL'])
-  test(`${mode} SEND preserves a vector off-index until its scoped worker lease atomically activates it`, async () => {
-    const f = await fixture(mode);
-    const source = await f.add();
-    const identity = await transferTestSpace();
-    const vector = `[1,${Array.from({ length: 1023 }, () => 0).join(',')}]`;
-    await prisma.$executeRaw`INSERT INTO "EagleAssetEmbedding" (id,"ownerId","libraryMode","assetId","assetRevision","spaceId",status,"isCurrent",embedding,"l2Norm","updatedAt") VALUES (${randomUUID()},${f.ownerId},${mode}::"LibraryMode",${source.id},1,${identity.id},'READY',true,${vector}::vector,1,now())`;
-    const receipt = await f.enqueue('SEND', [source]);
-    await f.service.tick();
-    assert.equal((await f.state(receipt.id)).completed, 1);
-    const target = await prisma.eagleAsset.findFirstOrThrow({
-      where: {
-        ownerId: f.ownerId,
-        libraryMode: mode === 'PHOTO' ? 'MATERIAL' : 'PHOTO',
-        deletedAt: null,
-      },
-    });
-    const copied = await prisma.eagleAssetEmbedding.findFirstOrThrow({
-      where: { assetId: target.id },
-    });
-    assert.equal(copied.status, 'PENDING');
-    assert.equal(copied.isCurrent, false);
-    const queued = await prisma.eagleAssetProcessingJob.findFirstOrThrow({
-      where: { assetId: target.id, kind: 'GENERATE_EMBEDDING' },
-    });
-    const job = await prisma.eagleAssetProcessingJob.update({
-      where: { id: queued.id },
-      data: { status: 'PROCESSING', leaseVersion: { increment: 1 }, lockedAt: new Date() },
-    });
-    const suggest = async () => {};
-    assert.equal(
-      await publishStoredEmbedding(
-        prisma,
-        job,
-        { ...identity, revision: 'wrong-model-revision' },
-        suggest,
-      ),
-      false,
-    );
-    assert.equal(
-      await publishStoredEmbedding(
-        prisma,
-        { ...job, leaseVersion: job.leaseVersion - 1 },
-        identity,
-        suggest,
-      ),
-      true,
-    );
-    assert.equal(
-      (await prisma.eagleAssetEmbedding.findUniqueOrThrow({ where: { id: copied.id } })).status,
-      'PENDING',
-    );
-    await assert.rejects(
-      publishStoredEmbedding(prisma, job, identity, async () => {
-        throw new Error('synthetic-rollback');
-      }),
-      /synthetic-rollback/,
-    );
-    assert.equal(
-      (await prisma.eagleAssetProcessingJob.findUniqueOrThrow({ where: { id: job.id } })).status,
-      'PROCESSING',
-    );
-    assert.equal(
-      (await prisma.eagleAssetEmbedding.findUniqueOrThrow({ where: { id: copied.id } })).status,
-      'PENDING',
-    );
-    assert.equal(await publishStoredEmbedding(prisma, job, identity, suggest), true);
-    const ready = await prisma.eagleAssetEmbedding.findUniqueOrThrow({ where: { id: copied.id } });
-    assert.equal(ready.status, 'READY');
-    assert.equal(ready.isCurrent, true);
-    assert.equal(
-      (await prisma.eagleAssetProcessingJob.findUniqueOrThrow({ where: { id: job.id } })).status,
-      'COMPLETED',
-    );
-    const [actual] =
-      await prisma.$queryRaw`SELECT embedding::text AS value FROM "EagleAssetEmbedding" WHERE id=${copied.id}`;
-    assert.equal(actual.value, vector);
-    const regeneration = await prisma.eagleAssetProcessingJob.update({
-      where: { id: job.id },
-      data: { status: 'PROCESSING', leaseVersion: { increment: 1 } },
-    });
-    assert.equal(
-      await publishStoredEmbedding(prisma, regeneration, identity, suggest),
-      false,
-      'explicit regeneration must not silently reuse an already indexed vector',
-    );
-
-    assert.equal(f.copies(), 0);
-  });
-
-test('sending back before background indexing preserves the stored vector instead of recomputing it', async () => {
-  const f = await fixture();
-  const source = await f.add();
-  const space = await transferTestSpace();
-  const vector = `[1,${Array.from({ length: 1023 }, () => 0).join(',')}]`;
-  await prisma.$executeRaw`INSERT INTO "EagleAssetEmbedding" (id,"ownerId","libraryMode","assetId","assetRevision","spaceId",status,"isCurrent",embedding,"l2Norm","updatedAt") VALUES (${randomUUID()},${f.ownerId},'PHOTO',${source.id},1,${space.id},'READY',true,${vector}::vector,1,now())`;
-  await f.enqueue('SEND', [source]);
-  await f.service.tick();
-  const material = await prisma.eagleAsset.findFirstOrThrow({
-    where: { ownerId: f.ownerId, libraryMode: 'MATERIAL', deletedAt: null },
-  });
-  // Simulate rendition completion independently of vector indexing.
-  await prisma.eagleAsset.update({
-    where: { id: material.id },
-    data: { lifecycleStatus: 'READY' },
-  });
-  const back = new EagleAssetOperationService(
-    prisma,
-    new EagleLibraryTransferService(prisma, {}, 'MATERIAL'),
-    new EagleService(prisma, undefined, 'MATERIAL'),
-    'MATERIAL',
-  );
-  const receipt = await back.enqueue(f.principal, {
-    operationId: randomUUID(),
-    kind: 'SEND',
-    assetIds: [material.id],
-  });
-  await back.tick();
-  assert.equal(
-    (await back.list(f.ownerId, true)).find((row) => row.id === receipt.id).completed,
-    1,
-  );
-  const photo = await prisma.eagleAsset.findFirstOrThrow({
-    where: { ownerId: f.ownerId, libraryMode: 'PHOTO', deletedAt: null },
-  });
-  const [stored] =
-    await prisma.$queryRaw`SELECT status,embedding::text AS value FROM "EagleAssetEmbedding" WHERE "ownerId"=${f.ownerId} AND "assetId"=${photo.id}`;
-  assert.ok(stored, 'a compatible vector pending indexing is still reusable intrinsic data');
-  assert.equal(stored.status, 'PENDING');
-  assert.equal(stored.value, vector);
-});

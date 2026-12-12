@@ -11,7 +11,6 @@ export function EagleDuplicateFilters({
   const conditions = [
     ['sameVisual', t('画面相同（包括缩放、压缩副本）')],
     ['sameName', t('文件名相同')],
-    ['sameCapturedAt', t('拍摄时间相同')],
     ['sameDimensions', t('尺寸相同')],
     ['sameFormat', t('格式相同')],
     ['sameBytes', t('文件大小相同')],
@@ -81,11 +80,7 @@ export function EagleDuplicateFilters({
       <button type="button" onClick={() => onChange({ sameVisual: 'true', protectEdits: 'true' })}>
         {t('还原默认条件')}
       </button>
-      <small>
-        {t(
-          '只检查勾选的条件，多个条件同时满足。画面匹配包含疑似连拍，请比较后清理；缺少拍摄时间不算相同。',
-        )}
-      </small>
+      <small>{t('只检查勾选的条件，多个条件同时满足。画面匹配包含疑似连拍，请比较后清理。')}</small>
     </fieldset>
   );
 }

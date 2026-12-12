@@ -188,7 +188,6 @@ try {
   ];
   for (const options of [
     { owner: other },
-    { mode: 'PHOTO' },
     { private: true },
     { stale: true },
     { old: true },
@@ -211,9 +210,7 @@ try {
   ]);
   const ordinary = fixtures.filter(
     (row) =>
-      !['owner', 'mode', 'private', 'stale', 'old', 'pending', 'notCurrent', 'deleted'].some(
-        (k) => row[k],
-      ),
+      !['owner', 'private', 'stale', 'old', 'pending', 'notCurrent', 'deleted'].some((k) => row[k]),
   );
   for (const target of ['#ffffff', '#0000ff', '#040404', '#dddddd']) {
     const sql = await db.$queryRaw(
@@ -269,8 +266,6 @@ try {
     { includePrivate: true },
   );
   assert.equal(privatePage.items.length, 1);
-  const photo = new EagleService(db, undefined, 'PHOTO');
-  assert.equal((await photo.listAssets(owner, { limit: 100, color: '#ffffff' })).items.length, 1);
   const first = await service.listAssets(owner, { limit: 2, color: '#ffffff' });
   assert.ok(first.nextCursor);
   const second = await service.listAssets(owner, {
@@ -417,7 +412,7 @@ try {
         randomSqlMathPairs: 100,
         fixtures: fixtures.length,
         pagination: 'forward/backward without duplicates',
-        isolation: 'owner/mode/private/deleted/version/status/mediaRevision',
+        isolation: 'owner/private/deleted/version/status/mediaRevision',
         scale: 60000,
         seededMs,
         fullServicePageMs: measurements,

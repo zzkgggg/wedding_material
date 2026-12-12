@@ -12,7 +12,6 @@ import {
 describe('createEagleQueryKeys', () => {
   it('isolates every Eagle cache namespace by owner', () => {
     const ownerA = createEagleQueryKeys('owner-a');
-    expect(createEagleQueryKeys('owner-a', 'PHOTO').assets).not.toEqual(ownerA.assets);
     const ownerB = createEagleQueryKeys('owner-b');
 
     expect(ownerA.assets).toEqual(['eagle', 'owner-a', 'MATERIAL', 'assets']);
@@ -30,8 +29,8 @@ describe('createEagleQueryKeys', () => {
 });
 
 it('shares count and operation namespaces without conflating list pages or privacy scopes', () => {
-  const keys = createEagleQueryKeys('owner', 'PHOTO');
-  expect(keys.libraryCounts).toEqual(['eagle', 'owner', 'PHOTO', 'assets', 'library-count']);
+  const keys = createEagleQueryKeys('owner');
+  expect(keys.libraryCounts).toEqual(['eagle', 'owner', 'MATERIAL', 'assets', 'library-count']);
   expect(keys.libraryCount(false, 2)).toEqual([...keys.libraryCounts, false, 2]);
   expect(keys.libraryCount(false, 2)).not.toEqual(keys.libraryCount(true, 2));
   expect(keys.libraryCount(false, 2)).not.toEqual(keys.libraryCount(false, 3));
@@ -40,15 +39,15 @@ it('shares count and operation namespaces without conflating list pages or priva
 });
 
 it('centralizes the asset list shape and filters beside the constructors', () => {
-  const keys = createEagleQueryKeys('owner', 'PHOTO');
+  const keys = createEagleQueryKeys('owner');
   const list = keys.assetList('ACTIVE', { smartFolderId: 'folder' });
   expect(eagleQuerySection(list)).toBe('assets');
   expect(isEagleAssetListShape(list)).toBe(true);
   expect(eagleAssetListFilters(list)).toEqual({ smartFolderId: 'folder' });
   for (const key of [
     keys.libraryCount(false, 0),
-    ['eagle', 'owner', 'PHOTO', 'assets', 'ACTIVE', null],
-    ['eagle', 'owner', 'PHOTO', 'assets', 'ACTIVE', []],
+    ['eagle', 'owner', 'MATERIAL', 'assets', 'ACTIVE', null],
+    ['eagle', 'owner', 'MATERIAL', 'assets', 'ACTIVE', []],
   ]) {
     expect(isEagleAssetListShape(key)).toBe(false);
     expect(eagleAssetListFilters(key)).toBeNull();
@@ -56,50 +55,43 @@ it('centralizes the asset list shape and filters beside the constructors', () =>
 });
 
 it('recognizes only scoped asset pages, excluding counts, receipts and transient fetches', () => {
-  const keys = createEagleQueryKeys('owner', 'PHOTO');
+  const keys = createEagleQueryKeys('owner');
   for (const view of ['ACTIVE', 'PRIVATE', 'TRASH'])
-    expect(isEagleAssetListKey(keys.assetList(view, {}), 'owner', 'PHOTO')).toBe(true);
+    expect(isEagleAssetListKey(keys.assetList(view, {}), 'owner', 'MATERIAL')).toBe(true);
   for (const key of [
     keys.libraryCount(false, 0),
     keys.operationList(false),
     [...keys.assetList('ACTIVE', {}), 'operation-first-page'],
-    ['eagle', 'owner', 'PHOTO', 'assets', 'ACTIVE', null],
-    ['eagle', 'owner', 'PHOTO', 'assets', 'ACTIVE', []],
+    ['eagle', 'owner', 'MATERIAL', 'assets', 'ACTIVE', null],
+    ['eagle', 'owner', 'MATERIAL', 'assets', 'ACTIVE', []],
   ])
-    expect(isEagleAssetListKey(key, 'owner', 'PHOTO')).toBe(false);
-  expect(isEagleAssetListKey(keys.assetList('ACTIVE', {}), 'other', 'PHOTO')).toBe(false);
-  expect(isEagleAssetListKey(keys.assetList('ACTIVE', {}), 'owner', 'MATERIAL')).toBe(false);
-  expect(isEagleOperationKey(keys.operationList(true), 'owner', 'PHOTO')).toBe(true);
-  expect(isEagleOperationKey(keys.assets, 'owner', 'PHOTO')).toBe(false);
-  expect(isEagleQuery(keys.assets, 'owner', 'PHOTO')).toBe(true);
+    expect(isEagleAssetListKey(key, 'owner', 'MATERIAL')).toBe(false);
+  expect(isEagleAssetListKey(keys.assetList('ACTIVE', {}), 'other', 'MATERIAL')).toBe(false);
+  expect(isEagleOperationKey(keys.operationList(true), 'owner', 'MATERIAL')).toBe(true);
+  expect(isEagleOperationKey(keys.assets, 'owner', 'MATERIAL')).toBe(false);
+  expect(isEagleQuery(keys.assets, 'owner', 'MATERIAL')).toBe(true);
 });
 
-it('owns photography namespaces with stable shapes and isolated privacy scopes', () => {
-  const keys = createEagleQueryKeys('owner', 'PHOTO');
-  expect(keys.photoStatistics(false, { grain: 'month' })).toEqual([
-    ...keys.root,
-    'statistics',
-    false,
-    { grain: 'month' },
-  ]);
-  expect(keys.photoAgent(true)).toEqual([...keys.root, 'agent', true]);
-  expect(keys.photoAgentTask(true, 'task')).toEqual([...keys.photoAgent(true), 'task', 'task']);
-  expect(keys.photoAgentHistory(false, 'task')).toEqual([
-    ...keys.photoAgent(false),
+it('owns the agent namespaces with stable shapes and isolated privacy scopes', () => {
+  const keys = createEagleQueryKeys('owner');
+  expect(keys.agentKinds).toEqual([...keys.root, 'agent', 'kinds']);
+  expect(keys.agent(true)).toEqual([...keys.root, 'agent', true]);
+  expect(keys.agentRequest(true, 'request')).toEqual([...keys.agent(true), 'request', 'request']);
+  expect(keys.agentRequestHistory(false, 'request')).toEqual([
+    ...keys.agent(false),
     'history',
-    'task',
+    'request',
   ]);
-  expect(keys.photoAgent(false)).not.toEqual(keys.photoAgent(true));
+  expect(keys.agent(false)).not.toEqual(keys.agent(true));
   expect(keys.pyramid('asset')).toEqual([...keys.root, 'pyramid', 'asset']);
 });
 
 it('selects a list view through the key protocol without leaking its tuple positions', () => {
-  const keys = createEagleQueryKeys('owner', 'PHOTO');
-  expect(isEagleAssetListKey(keys.assetList('TRASH', {}), 'owner', 'PHOTO', 'TRASH')).toBe(true);
+  const keys = createEagleQueryKeys('owner');
+  expect(isEagleAssetListKey(keys.assetList('TRASH', {}), 'owner', 'MATERIAL', 'TRASH')).toBe(true);
   for (const view of ['ACTIVE', 'PRIVATE'])
-    expect(isEagleAssetListKey(keys.assetList(view, {}), 'owner', 'PHOTO', 'TRASH')).toBe(false);
-  expect(isEagleAssetListKey(keys.assetList('TRASH', {}), 'other', 'PHOTO', 'TRASH')).toBe(false);
-  expect(isEagleAssetListKey(keys.assetList('TRASH', {}), 'owner', 'MATERIAL', 'TRASH')).toBe(
+    expect(isEagleAssetListKey(keys.assetList(view, {}), 'owner', 'MATERIAL', 'TRASH')).toBe(false);
+  expect(isEagleAssetListKey(keys.assetList('TRASH', {}), 'other', 'MATERIAL', 'TRASH')).toBe(
     false,
   );
 });

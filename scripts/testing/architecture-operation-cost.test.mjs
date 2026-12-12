@@ -9,7 +9,6 @@ import { PrismaClient } from '@prisma/client';
 import { assertSafeRuntimeTarget } from '../../packages/config/dist/index.js';
 import { EagleAssetOperationService } from '../../apps/api/dist/eagle/eagle-asset-operations.service.js';
 import { EagleDuplicateService } from '../../apps/api/dist/eagle/eagle-duplicates.service.js';
-import { EagleLibraryTransferService } from '../../apps/api/dist/eagle/eagle-library-transfer.service.js';
 import { EagleService } from '../../apps/api/dist/eagle/eagle.service.js';
 import { OPERATION_METADATA_BATCH_SIZE } from '../../apps/api/dist/eagle/eagle-operation-settings.js';
 
@@ -68,7 +67,6 @@ const report = {
   ordinary500Comparison:
     'No prior same-fixture measurement exists. This work records current behavior; protocol extraction preserves the existing mutation and transaction lifecycle, and no SQL reduction is claimed.',
   prior32GroupReference: {
-    PHOTO: { sql: 439, transactions: 2, s3: 0 },
     MATERIAL: { sql: 471, transactions: 2, s3: 0 },
     source: 'docs/history/records/background-processing-performance-2026-11-01.md',
     scope:
@@ -160,13 +158,7 @@ async function fixture(mode) {
   );
   const duplicates = new EagleDuplicateService(db, storage, mode);
   const createOperations = () =>
-    new EagleAssetOperationService(
-      db,
-      new EagleLibraryTransferService(db, storage, mode),
-      new EagleService(db, undefined, mode),
-      mode,
-      duplicates,
-    );
+    new EagleAssetOperationService(db, new EagleService(db, undefined, mode), mode, duplicates);
   function asset(
     index,
     sha256 = createHash('sha256').update(`single-${index}`).digest('hex'),
@@ -236,7 +228,14 @@ async function execute(f, operationId, total, kind) {
   assert.equal(completed, total);
   const idle = await measure(() => f.operations.tick());
   assert.equal(idle.cost.transactions, 0);
-  assert.equal(idle.cost.sql, 4, 'idle lanes use four unlocked probes, without claim transactions');
+  // One unlocked claim probe per lane. HEAD ran four lanes (SEND, METADATA, SCAN,
+  // COMMAND); the cross-mode SEND lane was retired with the photo library, leaving
+  // three idle probes. Verified against tick() in eagle-asset-operations.service.ts.
+  assert.equal(
+    idle.cost.sql,
+    3,
+    'idle lanes use three unlocked probes, without claim transactions',
+  );
   const drain = await measure(() => f.operations.drain());
   assert.equal(drain.cost.sql, 0);
   const execution = combine(batches);
@@ -252,7 +251,7 @@ async function execute(f, operationId, total, kind) {
     fullDrainIncludingProgressAndIdle: combine([execution, progressReads, idle.cost, drain.cost]),
   };
 }
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode}: record actual 500-resource trash and restore domain/executor costs`, async () => {
     const f = await fixture(mode);
     const rows = Array.from({ length: 500 }, (_, index) => f.asset(index));

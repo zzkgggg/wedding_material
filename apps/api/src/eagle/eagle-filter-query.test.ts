@@ -80,25 +80,25 @@ test('uses the generated aspect ratio for shape filtering', () => {
   });
 });
 
-test('photography rules share the compiler and reject material mode', () => {
-  const query = readEagleFilterQuery({
-    version: 2,
-    conditions: [
-      {
-        id: 'photo',
-        match: 'ALL',
-        result: 'MATCH',
-        rules: [
-          { id: 'camera', field: 'CAMERA_MODEL', operator: 'EQUALS', value: 'Test Camera' },
-          { id: 'gps', field: 'GPS', operator: 'EQUALS', value: 'WITHOUT' },
+test('photography-only rules are rejected at query read time and never reach the compiler', () => {
+  assert.throws(
+    () =>
+      readEagleFilterQuery({
+        version: 2,
+        conditions: [
+          {
+            id: 'photo',
+            match: 'ALL',
+            result: 'MATCH',
+            rules: [
+              { id: 'camera', field: 'CAMERA_MODEL', operator: 'EQUALS', value: 'Test Camera' },
+              { id: 'gps', field: 'GPS', operator: 'EQUALS', value: 'WITHOUT' },
+            ],
+          },
         ],
-      },
-    ],
-  });
-  assert.throws(() => buildEagleFilterWhere(query), /摄影筛选/);
-  const where = buildEagleFilterWhere(query, 'PHOTO');
-  assert.match(JSON.stringify(where), /Test Camera/);
-  assert.match(JSON.stringify(where), /null/);
+      }),
+    /不支持的字段/,
+  );
 });
 
 test('ordinary rule compilation rejects semantic intent instead of silently broadening results', () => {
@@ -113,7 +113,7 @@ test('ordinary rule compilation rejects semantic intent instead of silently broa
   );
 });
 
-test('camera NOT_EMPTY excludes empty strings just as EMPTY includes them', () => {
+test('source NOT_EMPTY excludes empty strings just as EMPTY includes them', () => {
   const query = readEagleFilterQuery({
     version: 2,
     conditions: [
@@ -121,17 +121,17 @@ test('camera NOT_EMPTY excludes empty strings just as EMPTY includes them', () =
         id: 'g',
         match: 'ALL',
         result: 'MATCH',
-        rules: [{ id: 'r', field: 'CAMERA_MODEL', operator: 'NOT_EMPTY' }],
+        rules: [{ id: 'r', field: 'SOURCE_URL', operator: 'NOT_EMPTY' }],
       },
     ],
   });
-  assert.deepEqual(buildEagleFilterWhere(query, 'PHOTO'), {
+  assert.deepEqual(buildEagleFilterWhere(query), {
     AND: [
       {
         AND: [
           {
-            photoMetadata: { is: { cameraModel: { not: null } } },
-            NOT: { photoMetadata: { is: { cameraModel: '' } } },
+            annotation: { is: { sourceUrl: { not: null } } },
+            NOT: { annotation: { is: { sourceUrl: '' } } },
           },
         ],
       },
@@ -157,59 +157,43 @@ test('semantic predicates participate in ALL, ANY and group negation without esc
                 value: '海边',
                 breadth: 'BROAD',
               },
-              { id: 'camera', field: 'CAMERA_MODEL', operator: 'EMPTY' },
+              { id: 'fmt', field: 'FORMAT', operator: 'EQUALS', value: 'png' },
             ],
           },
         ],
       });
-      assert.throws(() => buildEagleFilterWhere(query, 'PHOTO'), /智能文件夹/);
+      assert.throws(() => buildEagleFilterWhere(query), /智能文件夹/);
       const scene = { id: { in: ['match'] } };
-      const where = buildEagleFilterWhere(query, 'PHOTO', scene);
+      const where = buildEagleFilterWhere(query, 'MATERIAL', scene);
       const group = (where.AND as Record<string, unknown>[])[0]!;
       const expression = result === 'NOT_MATCH' ? (group.NOT as Record<string, unknown>) : group;
       assert.deepEqual((expression[match === 'ALL' ? 'AND' : 'OR'] as unknown[])[0], scene);
-      assert.throws(() => buildEagleFilterWhere(query, 'MATERIAL', scene), /照片/);
     }
 });
 
-test('capture date filters actual metadata, includes the complete last day and rejects material mode', () => {
-  const query = readEagleFilterQuery({
-    version: 2,
-    conditions: [
-      {
-        id: 'date',
-        match: 'ALL',
-        result: 'MATCH',
-        rules: [
+test('photo-only capture date rules are rejected instead of silently ignored', () => {
+  assert.throws(
+    () =>
+      readEagleFilterQuery({
+        version: 2,
+        conditions: [
           {
-            id: 'capture',
-            field: 'CAPTURED_AT',
-            operator: 'BETWEEN',
-            value: ['2016-01-01', '2026-06-02'],
-          },
-        ],
-      },
-    ],
-  });
-  assert.deepEqual(buildEagleFilterWhere(query, 'PHOTO'), {
-    AND: [
-      {
-        AND: [
-          {
-            photoMetadata: {
-              is: {
-                capturedAt: {
-                  gte: new Date('2016-01-01T00:00:00.000Z'),
-                  lte: new Date('2026-06-02T23:59:59.999Z'),
-                },
+            id: 'date',
+            match: 'ALL',
+            result: 'MATCH',
+            rules: [
+              {
+                id: 'capture',
+                field: 'CAPTURED_AT',
+                operator: 'BETWEEN',
+                value: ['2016-01-01', '2026-06-02'],
               },
-            },
+            ],
           },
         ],
-      },
-    ],
-  });
-  assert.throws(() => buildEagleFilterWhere(query, 'MATERIAL'), /摄影筛选/);
+      }),
+    /不支持的字段/,
+  );
 });
 test('date-only ranges include the complete end date even when entered in reverse', () => {
   for (const value of [

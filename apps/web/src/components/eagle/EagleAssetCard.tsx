@@ -1,13 +1,12 @@
 import { memo, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { IconCheck, IconLock } from '@tabler/icons-react';
 import { t } from '../../i18n';
-import type { EagleAssetListItem, EaglePhotoStack } from '../../lib/eagle-api';
+import type { EagleAssetListItem } from '../../lib/eagle-api';
 import type { MediaLoadScheduler } from '../media/loading/mediaLoadScheduler';
 import type { ThumbnailLoadService } from '../media/loading/thumbnailLoadService';
 import { getEagleLivePhotoContentUrl } from './eagle-media-sources';
 import { mediaProcessingFailure } from '../../lib/media-processing-error';
 import { EagleAssetThumbnail } from './EagleAssetThumbnail';
-import { EagleStackBadge } from './EagleStackBadge';
 import styles from './SekerEaglePage.module.css';
 
 export interface AssetCardLayout {
@@ -32,13 +31,11 @@ export interface AssetCardActions {
 
 interface EagleAssetCardProps {
   asset: EagleAssetListItem;
-  stack?: EaglePhotoStack;
   selected: boolean;
   disabled: boolean;
   selectionMode: boolean;
   batchSelection: boolean;
   dragEnabled: boolean;
-  libraryMode: 'MATERIAL' | 'PHOTO';
   layout?: AssetCardLayout;
   scheduler: MediaLoadScheduler;
   loadService?: ThumbnailLoadService;
@@ -47,13 +44,11 @@ interface EagleAssetCardProps {
 
 function EagleAssetCardView({
   asset,
-  stack,
   selected,
   disabled,
   selectionMode,
   batchSelection,
   dragEnabled,
-  libraryMode,
   layout,
   scheduler,
   loadService,
@@ -68,7 +63,7 @@ function EagleAssetCardView({
       type="button"
       className={`${styles.assetCard} ${selected ? styles.assetCardSelected : ''}`}
       aria-pressed={selected}
-      aria-label={`${asset.displayName}，${asset.format.toUpperCase()}${stack ? `，${t('照片组，共 {{value1}} 张', { value1: stack.assetIds.length })}` : ''}`}
+      aria-label={`${asset.displayName}，${asset.format.toUpperCase()}`}
       draggable={dragEnabled}
       style={
         layout
@@ -93,7 +88,6 @@ function EagleAssetCardView({
         {getEagleLivePhotoContentUrl(asset) && (
           <span className={styles.livePhotoBadge}>{t('实况')}</span>
         )}
-        <EagleStackBadge count={stack?.assetIds.length ?? 0} />
         {(selectionMode || batchSelection) && (
           <span className={styles.selectionMark}>{selected && <IconCheck size={13} />}</span>
         )}
@@ -127,10 +121,7 @@ function EagleAssetCardView({
           </span>
         )}
         {asset.isPrivate && (
-          <span
-            className={styles.privateMark}
-            title={libraryMode === 'PHOTO' ? t('隐私照片') : t('隐私素材')}
-          >
+          <span className={styles.privateMark} title={t('隐私素材')}>
             <IconLock size={12} />
           </span>
         )}

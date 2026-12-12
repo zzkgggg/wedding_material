@@ -128,12 +128,9 @@ async function verify(page, client) {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto(w.loginUrl);
-  await page.getByRole('button', { name: '照片', exact: true }).waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: '素材', exact: true }).waitFor({ timeout: 30000 });
   const modes = [];
-  for (const [mode, label, dbMode] of [
-    ['photos', '照片', 'PHOTO'],
-    ['eagle', '素材', 'MATERIAL'],
-  ]) {
+  for (const [mode, label, dbMode] of [['eagle', '素材', 'MATERIAL']]) {
     await page.getByRole('button', { name: label, exact: true }).click();
     let assets = (await json(page, 'GET', `${mode}/assets?limit=100`)).items.filter(
       (asset) => asset.lifecycleStatus === 'READY' && asset.mimeType.startsWith('image/'),
@@ -197,10 +194,7 @@ async function verify(page, client) {
     );
     // Selection, a second write and metadata editing remain usable while publication is locked.
     await select(page, [ids[0]]);
-    const showDetails = page.getByRole('button', {
-      name: mode === 'photos' ? '显示照片详情' : '显示素材详情',
-      exact: true,
-    });
+    const showDetails = page.getByRole('button', { name: '显示素材详情', exact: true });
     if (await showDetails.count()) await showDetails.click();
     const ratingValue = assets[0].rating === 5 ? 4 : 5;
     const rating = await submitResponse(page, `${mode}/assets/${ids[0]}`, () =>
@@ -298,7 +292,7 @@ try {
     JSON.stringify({
       passed: true,
       clients: results.map((result) => result.client),
-      modesPerClient: 2,
+      modesPerClient: 1,
     }) + '\n',
   );
 } catch (error) {

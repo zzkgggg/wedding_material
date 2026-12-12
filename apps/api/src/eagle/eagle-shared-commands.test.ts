@@ -9,7 +9,7 @@ import { EagleVectorService } from './eagle-vector.service';
 const context = {
   operationId: 'operation',
   ownerId: 'owner',
-  libraryMode: 'PHOTO' as const,
+  libraryMode: 'MATERIAL' as const,
   includePrivate: false,
   beforePublish: async () => undefined,
 };
@@ -90,7 +90,7 @@ test('tag command admission rejects foreign owner or mode without locks or trans
       },
     } as never,
     undefined,
-    'PHOTO',
+    'MATERIAL',
   );
   const definition = registry(service).get('ASSET_TAGS');
   await assert.rejects(
@@ -98,7 +98,7 @@ test('tag command admission rejects foreign owner or mode without locks or trans
     NotFoundException,
   );
   assert.deepEqual(reads, [
-    { where: { ownerId: 'owner', libraryMode: 'PHOTO', id: { in: ['foreign'] } } },
+    { where: { ownerId: 'owner', libraryMode: 'MATERIAL', id: { in: ['foreign'] } } },
   ]);
 });
 
@@ -113,7 +113,7 @@ test('suggestion admission scopes owner, mode and private access before persisti
         },
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const definition = registry({}, vectors).get('VECTOR_REVIEW');
   await assert.rejects(
@@ -124,11 +124,11 @@ test('suggestion admission scopes owner, mode and private access before persisti
     {
       where: {
         ownerId: 'owner',
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         id: { in: ['hidden'] },
         asset: {
           ownerId: 'owner',
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           deletedAt: null,
           storageTransferredOut: false,
           isPrivate: false,
@@ -143,13 +143,13 @@ test('tag metadata publication reuses transaction rather than nesting or reading
     eagleManualTag: {
       findFirst: async (query: unknown) => {
         assert.deepEqual(query, {
-          where: { ownerId: 'owner', id: 'missing', libraryMode: 'PHOTO' },
+          where: { ownerId: 'owner', id: 'missing', libraryMode: 'MATERIAL' },
         });
         return null;
       },
     },
   };
-  const service = new EagleService({} as never, undefined, 'PHOTO');
+  const service = new EagleService({} as never, undefined, 'MATERIAL');
   await assert.rejects(
     service.updateManualTag('owner', 'missing', { rowVersion: 1 }, false, transaction as never),
     NotFoundException,
@@ -168,12 +168,12 @@ test('terminal card facts omit inaccessible assets through the original scoped p
       },
     } as never,
     undefined,
-    'PHOTO',
+    'MATERIAL',
   );
   assert.deepEqual(await service.listAssetFacts('owner', ['foreign', 'private', 'deleted']), []);
   assert.deepEqual(reads[0]!.where, {
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     id: { in: ['foreign', 'private', 'deleted'] },
     deletedAt: null,
     isPrivate: false,
@@ -181,7 +181,7 @@ test('terminal card facts omit inaccessible assets through the original scoped p
   assert.deepEqual(await service.listAssetFacts('owner', ['private'], true), []);
   assert.deepEqual(reads[1]!.where, {
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     id: { in: ['private'] },
     deletedAt: null,
   });
@@ -199,7 +199,7 @@ test('background vector publication stops before writes when the queued actor ha
     {
       $transaction: async (work: (tx: typeof transaction) => Promise<unknown>) => work(transaction),
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(
     service.scanMissingEmbeddings('owner', false, async (tx) => {
@@ -223,7 +223,7 @@ test('long vector publication revalidates queued grant before committing its dom
         return value;
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(
     service.scanMissingEmbeddings('owner', false, async () => {

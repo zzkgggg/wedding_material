@@ -12,7 +12,7 @@ type Projection = {
 type CachedFile = { logicalBytes: number; contentType: string };
 const UUID_BODY = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const UUID = new RegExp(`^${UUID_BODY}$`, 'iu');
-const PYRAMID_READ = new RegExp(`^/api/(eagle|photos)/assets/(${UUID_BODY})/pyramid$`, 'i');
+const PYRAMID_READ = new RegExp(`^/api/eagle/assets/(${UUID_BODY})/pyramid$`, 'i');
 const record = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -54,12 +54,12 @@ export class MediaSnapshotAuthorization {
   /** A projection for this exact asset exists but does not authorize the cached file:
    * the page already knows it was deleted, made private or changed. */
   denies(media: DesktopMediaIdentity, identity: AuthenticatedIdentity, file: CachedFile): boolean {
-    const key = this.key(identity, media.libraryMode ?? 'MATERIAL', media.assetId);
+    const key = this.key(identity, media.assetId);
     return this.assets.has(key) && !this.allows(media, identity, file);
   }
 
   allows(media: DesktopMediaIdentity, identity: AuthenticatedIdentity, file: CachedFile): boolean {
-    const key = this.key(identity, media.libraryMode ?? 'MATERIAL', media.assetId);
+    const key = this.key(identity, media.assetId);
     const projection = this.assets.get(key);
     if (media.kind === 'TILE') {
       if (
@@ -136,7 +136,7 @@ export class MediaSnapshotAuthorization {
       this.reset();
       return;
     }
-    for (const mode of ['MATERIAL', 'PHOTO']) {
+    for (const mode of ['MATERIAL']) {
       const scope = record(scopes?.[mode]);
       for (const kind of ['ASSETS', 'LABELS', 'PEOPLE']) {
         if (typeof scope?.[kind] !== 'string') {
@@ -165,8 +165,7 @@ export class MediaSnapshotAuthorization {
       this.reset();
       return;
     }
-    const mode = match[1]!.toLowerCase() === 'photos' ? 'PHOTO' : 'MATERIAL';
-    const assetId = match[2]!.toLowerCase();
+    const assetId = match[1]!.toLowerCase();
     const body = record(value);
     const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id.toLowerCase() : null;
     const reportedRevision = body?.revision;
@@ -180,7 +179,7 @@ export class MediaSnapshotAuthorization {
       this.reset();
       return;
     }
-    const key = this.key(identity, mode, assetId);
+    const key = this.key(identity, assetId);
     const previous = this.assets.get(key);
     if (previous && previous.sequence > sequence) return;
     const projection: Projection = previous ?? { sequence, renditions: new Map() };
@@ -199,21 +198,17 @@ export class MediaSnapshotAuthorization {
     identity: AuthenticatedIdentity,
     sequence: number,
   ): void {
-    const mode = path.startsWith('/api/photos/') ? 'PHOTO' : 'MATERIAL';
     const body = record(value);
     if (!body) {
       this.reset();
       return;
     }
     const items: unknown[] = Array.isArray(body.items) ? body.items : [body];
-    const covers: unknown[] = Array.isArray(body.photoStacks)
-      ? body.photoStacks.map((stack) => record(stack)?.cover)
-      : [];
-    for (const value of [...items, ...covers]) {
+    for (const value of items) {
       const asset = record(value);
       if (typeof asset?.id !== 'string' || !UUID.test(asset.id)) continue;
       const assetId = asset.id.toLowerCase();
-      const key = this.key(identity, mode, assetId);
+      const key = this.key(identity, assetId);
       const previous = this.assets.get(key);
       if ((previous?.sequence ?? 0) > sequence) continue;
       const renditions = new Map<string, Rendition>();
@@ -224,7 +219,7 @@ export class MediaSnapshotAuthorization {
       const eligible =
         asset.isPrivate === false &&
         asset.deletedAt === null &&
-        asset.libraryMode === mode &&
+        asset.libraryMode === 'MATERIAL' &&
         mediaRevision !== undefined &&
         renditionRows !== null;
       if (eligible && renditionRows) {
@@ -263,7 +258,7 @@ export class MediaSnapshotAuthorization {
         this.assets.delete(this.assets.keys().next().value!);
     }
   }
-  private key(identity: AuthenticatedIdentity, mode: string, assetId: string): string {
-    return `${identity.deploymentId}\n${identity.ownerId}\n${mode}\n${assetId}`;
+  private key(identity: AuthenticatedIdentity, assetId: string): string {
+    return `${identity.deploymentId}\n${identity.ownerId}\n${assetId}`;
   }
 }

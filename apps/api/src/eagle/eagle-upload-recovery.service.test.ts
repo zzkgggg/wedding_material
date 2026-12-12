@@ -77,12 +77,12 @@ test('expired and exhausted uploads retain cleanup intent until multipart abort 
         if (failDelete) throw new Error('temporary storage failure');
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await recovery.recoverPendingFinalizations();
   assert.equal(acknowledged, 0);
   const expired = writes.find((write) => write.data.lastError === 'UPLOAD_EXPIRED');
-  assert.equal(expired?.where.libraryMode, 'PHOTO');
+  assert.equal(expired?.where.libraryMode, 'MATERIAL');
   assert.equal(expired?.where.status, 'INITIATED');
   assert.equal(expired?.data.objectCleanupPending, true);
   failDelete = false;

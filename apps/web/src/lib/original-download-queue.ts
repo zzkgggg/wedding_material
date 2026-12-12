@@ -71,11 +71,7 @@ export class OriginalDownloadQueue {
     ]);
   }
   canSaveToDirectory() {
-    return (
-      !!directoryPicker() ||
-      (!!getDesktopOriginalFileDownloadBridge() &&
-        this.#snapshot.items.every((item) => item.target.libraryMode !== 'PHOTO'))
-    );
+    return !!directoryPicker() || !!getDesktopOriginalFileDownloadBridge();
   }
   cancel() {
     this.#controller?.abort();
@@ -104,7 +100,7 @@ export class OriginalDownloadQueue {
     this.#publish(this.#snapshot.items, true);
     try {
       const desktop = getDesktopOriginalFileDownloadBridge();
-      if (desktop && pending.every((item) => item.target.libraryMode !== 'PHOTO')) {
+      if (desktop) {
         const result = await desktop.downloadOriginalFiles(
           pending.map((item) => item.target.id),
           getLocale(),

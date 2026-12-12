@@ -114,12 +114,6 @@ export function createCoordinator({
           types: ['application/octet-stream'],
           maximum: 5_000_000_000,
         },
-        '/v1/media/faces': {
-          operation: 'faces',
-          interactive: false,
-          types: ['image/jpeg', 'image/png', 'image/webp'],
-          maximum: 20 * 1024 * 1024,
-        },
       };
       const route = routes[path];
       if (!route || req.method !== 'POST') return json(res, 404, { error: 'NOT_FOUND' });
@@ -199,9 +193,7 @@ export function createCoordinator({
         ? 2 * 1024 ** 3 + 4096 * 4096 + 8192
         : route.operation === 'image'
           ? 256 * 1024 * 1024
-          : route.operation === 'faces'
-            ? 1024 * 1024
-            : 128 * 1024;
+          : 128 * 1024;
       let size = 0;
       if (!res.destroyed)
         res.writeHead(200, {

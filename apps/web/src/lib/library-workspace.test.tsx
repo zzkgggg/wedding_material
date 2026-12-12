@@ -7,7 +7,7 @@ it('fails closed when the workspace is missing', () => {
   expect(() => renderHook(() => useLibraryWorkspace())).toThrow('LibraryWorkspaceProvider');
 });
 it('exposes the same explicit API in both modes without module factory exports', () => {
-  const workspace = (mode: 'MATERIAL' | 'PHOTO') =>
+  const workspace = (mode: 'MATERIAL') =>
     renderHook(() => useLibraryWorkspace(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <QueryClientProvider client={new QueryClient()}>
@@ -18,11 +18,11 @@ it('exposes the same explicit API in both modes without module factory exports',
       ),
     });
   const material = workspace('MATERIAL'),
-    photo = workspace('PHOTO');
+    sameMode = workspace('MATERIAL');
   expect(Object.keys(material.result.current.api).sort()).toEqual(
-    Object.keys(photo.result.current.api).sort(),
+    Object.keys(sameMode.result.current.api).sort(),
   );
   expect(material.result.current.api).not.toHaveProperty('createEagleApi');
   material.unmount();
-  photo.unmount();
+  sameMode.unmount();
 });

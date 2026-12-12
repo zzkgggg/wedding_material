@@ -154,7 +154,7 @@ export class EagleMediaService {
       overlap: pyramid.overlap,
       format: pyramid.format,
       maxLevel: pyramid.maxLevel,
-      tileUrlTemplate: `/api/${this.libraryMode === 'PHOTO' ? 'photos' : 'eagle'}/assets/${encodeURIComponent(assetId)}/pyramids/${encodeURIComponent(pyramid.id)}/tiles/{level}/{x}/{y}`,
+      tileUrlTemplate: `/api/eagle/assets/${encodeURIComponent(assetId)}/pyramids/${encodeURIComponent(pyramid.id)}/tiles/{level}/{x}/{y}`,
     };
   }
 

@@ -164,40 +164,27 @@ try {
   run(
     process.execPath,
     [
-      ...(process.env.PHOTO_AGENT_COVERAGE === '1'
-        ? [
-            '--experimental-test-coverage',
-            '--test-coverage-include=apps/api/dist/photos/photo-agent.service.js',
-            '--test-coverage-include=apps/api/dist/photos/photo-agent-instructions.js',
-            '--test-coverage-include=apps/api/dist/photos/photo-agent-manual.js',
-            '--test-coverage-include=apps/api/dist/eagle/eagle-library-transfer.service.js',
-            '--test-coverage-include=apps/api/dist/eagle/eagle-transfer-*.js',
-            '--test-coverage-exclude=**/*.test.js',
-            '--test-coverage-lines=80',
-            '--test-coverage-branches=80',
-            '--test-coverage-functions=80',
-          ]
-        : []),
-      ...(process.env.PHOTO_PRIVACY_COVERAGE === '1'
-        ? [
-            '--experimental-test-coverage',
-            '--test-coverage-include=packages/library-persistence/dist/index.js',
-            '--test-coverage-lines=80',
-            '--test-coverage-branches=80',
-            '--test-coverage-functions=80',
-          ]
-        : []),
       '--test',
       'packages/library-persistence/dist/privacy.test.js',
-      'apps/api/dist/eagle/eagle-library-transfer.service.test.js',
-      'apps/api/dist/eagle/eagle-transfer-pyramid.test.js',
       'scripts/testing/background-schedule-parity.test.mjs',
       'scripts/testing/library-isolation.test.mjs',
       'scripts/testing/library-service-isolation.test.mjs',
-      'scripts/testing/photo-agent.test.mjs',
       'scripts/testing/library-agent.test.mjs',
-      'scripts/testing/photo-privacy.test.mjs',
       'scripts/testing/auth-session-security.test.mjs',
+    ],
+    {
+      env,
+      stdio: 'inherit',
+    },
+  );
+  // The retirement guard checks this freshly migrated database; the cleanup tool provisions its
+  // own database that still holds photo rows.
+  run(
+    process.execPath,
+    [
+      '--test',
+      'scripts/testing/retire-photo-library-migration.test.mjs',
+      'scripts/cleanup/remove-photo-data.test.mjs',
     ],
     {
       env,
@@ -276,33 +263,16 @@ try {
     'scripts/testing/upload-recovery-performance.test.mjs',
     'scripts/testing/upload-finalization-queue.test.mjs',
     'scripts/testing/upload-resume-part-size.test.mjs',
-    'scripts/testing/photo-timeline-timezone.test.mjs',
     'scripts/testing/upload-content-check-batch.test.mjs',
     'scripts/testing/empty-trash-performance.test.mjs',
     'scripts/testing/empty-trash-budget.test.mjs',
     'scripts/testing/embedding-publication-performance.test.mjs',
-    'scripts/testing/transfer-background.test.mjs',
     'scripts/testing/operation-protocol-performance.test.mjs',
     'scripts/testing/architecture-operation-cost.test.mjs',
   ])
     run(process.execPath, ['--test', file], { env, stdio: 'inherit' });
   run(process.execPath, ['--test', 'scripts/testing/reader-performance.test.mjs'], {
     env,
-    stdio: 'inherit',
-  });
-  run(process.execPath, ['--test', 'scripts/testing/photo-face-scan.test.mjs'], {
-    env,
-    stdio: 'inherit',
-  });
-  // Keep the synthetic identity scale fixture out of the 50k face-enqueue transaction.
-  run(process.execPath, ['--test', 'scripts/testing/photo-person-review.test.mjs'], {
-    env,
-    stdio: 'inherit',
-  });
-  run(process.execPath, ['--test', 'scripts/testing/photo-person-ranked.test.mjs'], {
-    // This fixture asserts that every weak pair is traversed; the product review
-    // threshold (0.30) would filter all synthetic orthogonal vectors.
-    env: { ...env, PHOTO_PEOPLE_REVIEW_MIN_SIMILARITY: '0' },
     stdio: 'inherit',
   });
   // Queue claim tests run after other fixtures to avoid competing for their leases.
@@ -345,7 +315,7 @@ try {
   );
   if (!source.startsWith('BEGIN;') || !source.trimEnd().endsWith('COMMIT;'))
     throw new Error('Migration must be atomic');
-  // Full database round-trip: all new photo tables and business corrections are
+  // Full database round-trip: all business tables and corrections are
   // restored into a second disposable database, never the operator's current data.
   run('docker', [
     'run',

@@ -14,7 +14,7 @@ const input = {
 };
 
 test('edited source authorization is checked in its owner and library before allocating storage', async () => {
-  for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+  for (const mode of ['MATERIAL'] as const) {
     let predicate: unknown;
     const service = new EagleUploadService(
       {
@@ -165,7 +165,7 @@ test('edited source IDs and versions form a validated declaration without client
   }
 });
 
-for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+for (const mode of ['MATERIAL'] as const) {
   for (const [alreadyTagged, privateSource] of [
     [false, false],
     [true, false],

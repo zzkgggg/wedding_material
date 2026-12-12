@@ -15,7 +15,6 @@ vi.mock('../../lib/eagle-task-center-api', () => ({
   fetchEagleTaskEvents: vi.fn(),
   updateEagleTaskSchedule: vi.fn(),
   retryEagleTaskFamily: vi.fn(),
-  startEagleTaskFamily: vi.fn(),
   updateEagleTaskPolicy: vi.fn(),
   createEagleTaskCenterApi: vi.fn(),
 }));
@@ -61,28 +60,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.fetchEagleTaskCenter).mockResolvedValue(summary);
   vi.mocked(api.fetchEagleTaskHistory).mockResolvedValue({ ...summary, groups: [] });
+  vi.mocked(api.fetchEagleTaskEvents).mockResolvedValue([]);
   vi.mocked(api.updateEagleTaskSchedule).mockResolvedValue(summary.settings);
-  const photoApi = {
-    fetchEagleTaskCenter: vi.fn().mockResolvedValue({ ...summary, groups: [] }),
-    fetchEagleTaskHistory: vi.fn().mockResolvedValue({ ...summary, groups: [] }),
-    fetchEagleTaskEvents: vi.fn().mockResolvedValue([]),
-    updateEagleTaskSchedule: vi.fn().mockResolvedValue(summary.settings),
-    updateEagleTaskPolicy: vi.fn(),
-    retryEagleTaskFamily: vi.fn(),
-    startEagleTaskFamily: vi.fn(),
-  };
-  vi.mocked(api.createEagleTaskCenterApi).mockImplementation((mode) =>
-    mode === 'PHOTO'
-      ? photoApi
-      : {
-          fetchEagleTaskCenter: api.fetchEagleTaskCenter,
-          fetchEagleTaskHistory: api.fetchEagleTaskHistory,
-          fetchEagleTaskEvents: api.fetchEagleTaskEvents,
-          updateEagleTaskSchedule: api.updateEagleTaskSchedule,
-          updateEagleTaskPolicy: api.updateEagleTaskPolicy,
-          retryEagleTaskFamily: api.retryEagleTaskFamily,
-          startEagleTaskFamily: api.startEagleTaskFamily,
-        },
+  vi.mocked(api.createEagleTaskCenterApi).mockImplementation(
+    () =>
+      ({
+        fetchEagleTaskCenter: api.fetchEagleTaskCenter,
+        fetchEagleTaskHistory: api.fetchEagleTaskHistory,
+        fetchEagleTaskEvents: api.fetchEagleTaskEvents,
+        updateEagleTaskSchedule: api.updateEagleTaskSchedule,
+        updateEagleTaskPolicy: api.updateEagleTaskPolicy,
+        retryEagleTaskFamily: api.retryEagleTaskFamily,
+      }) as never,
   );
 });
 describe('unified task center', () => {
@@ -123,18 +112,6 @@ describe('unified task center', () => {
     if (mode === 'ALWAYS') fireEvent.click(card.getByText('查看处理步骤'));
     expect(card.getByText(label)).toBeVisible();
   });
-  it('explains location-triggered updates even while scheduled analysis is paused', async () => {
-    vi.mocked(api.fetchEagleTaskCenter).mockResolvedValue({
-      ...summary,
-      settings: { ...summary.settings, mode: 'MANUAL' },
-      groups: [{ ...summary.groups[0]!, id: 'PHOTO_MAP', background: false }],
-    });
-    mount();
-    await screen.findByRole('heading', { name: '照片位置索引' });
-    const card = within(screen.getByRole('article'));
-    fireEvent.click(card.getByText('查看处理步骤'));
-    expect(card.getByText('位置变化后分批更新')).toBeVisible();
-  });
   it('shows remaining work including failures and keeps completed counts in details', async () => {
     vi.mocked(api.fetchEagleTaskCenter).mockResolvedValue({
       ...summary,
@@ -171,7 +148,7 @@ describe('unified task center', () => {
     mount();
     await screen.findByRole('heading', { name: '2B 向量搜图' });
     fireEvent.click(screen.getByText('后台安排'));
-    fireEvent.change(screen.getByRole('combobox', { name: '全部图库的后台运行方式' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: '后台运行方式' }), {
       target: { value: 'MANUAL' },
     });
     fireEvent.click(screen.getByRole('button', { name: '保存安排' }));
@@ -257,7 +234,7 @@ describe('unified task center', () => {
     await screen.findByText('暂时没有后台工作。新任务会自动出现在这里。');
     fireEvent.change(screen.getByLabelText('结束时间'), { target: { value: '07:00' } });
     fireEvent.click(screen.getByRole('button', { name: '保存安排' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('部分安排未保存');
+    expect(await screen.findByRole('alert')).toHaveTextContent('保存失败');
   });
 });
 
@@ -290,59 +267,6 @@ describe('execution sections', () => {
     expect(details.getByText('服务器未启用')).toBeVisible();
     expect(details.queryByRole('button', { name: '继续这项工作' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('处理顺序')).not.toBeInTheDocument();
-  });
-});
-
-describe('cross-library task visibility and controls', () => {
-  it('defaults to both libraries and routes a filtered action to its own library', async () => {
-    const other = api.createEagleTaskCenterApi('PHOTO');
-    vi.mocked(other.fetchEagleTaskCenter).mockResolvedValue({
-      ...summary,
-      groups: [{ ...summary.groups[0]!, id: 'COLOR', queued: 7, waiting: [] }],
-    });
-    mount();
-    await screen.findByRole('heading', { name: '代表色提取' });
-    expect(screen.getByText('剩余 19 项')).toBeVisible();
-    expect(within(screen.getAllByRole('article')[0]!).getByText('照片')).toBeVisible();
-    fireEvent.change(screen.getByLabelText('查看范围'), { target: { value: 'PHOTO' } });
-    await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: '2B 向量搜图' })).not.toBeInTheDocument(),
-    );
-    fireEvent.click(screen.getByRole('button', { name: '暂停这项工作' }));
-    await waitFor(() =>
-      expect(other.updateEagleTaskPolicy).toHaveBeenCalledWith({ family: 'COLOR', paused: true }),
-    );
-    expect(api.updateEagleTaskPolicy).not.toHaveBeenCalled();
-  });
-
-  it('saves a shared window to both libraries and reports partial failures without claiming success', async () => {
-    const other = api.createEagleTaskCenterApi('PHOTO');
-    vi.mocked(other.updateEagleTaskSchedule).mockRejectedValue(new Error('Unavailable'));
-    mount();
-    await screen.findByRole('heading', { name: '2B 向量搜图' });
-    fireEvent.change(screen.getByLabelText('开始时间'), { target: { value: '02:00' } });
-    fireEvent.click(screen.getByRole('button', { name: '保存安排' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('部分安排未保存');
-    expect(api.updateEagleTaskSchedule).toHaveBeenCalledWith({
-      mode: 'NIGHT',
-      nightStart: '02:00',
-      nightEnd: '06:00',
-    });
-    expect(other.updateEagleTaskSchedule).toHaveBeenCalledWith({
-      mode: 'NIGHT',
-      nightStart: '02:00',
-      nightEnd: '06:00',
-    });
-    expect(screen.queryByText('后台安排已保存')).not.toBeInTheDocument();
-  });
-
-  it('labels partial totals when one library cannot be loaded instead of silently losing its tasks', async () => {
-    const other = api.createEagleTaskCenterApi('PHOTO');
-    vi.mocked(other.fetchEagleTaskCenter).mockRejectedValue(new Error('Photo library unavailable'));
-    mount();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Photo library unavailable');
-    expect(screen.getByText('部分图库读取失败，当前合计仅包含已加载的图库。')).toBeVisible();
-    expect(screen.getAllByText('剩余 12 项')[0]).toBeVisible();
   });
 });
 
@@ -484,131 +408,6 @@ it('honors server management and model warnings without rebuilding them in the p
     screen.queryByText('模型节点连接中断，向量任务等待恢复；其他处理继续。'),
   ).not.toBeInTheDocument();
 });
-
-it('shows unscanned photo coverage and starts a durable scan in the photo scope', async () => {
-  vi.mocked(api.fetchEagleTaskCenter).mockResolvedValue({ ...summary, groups: [] });
-  const start = vi.fn().mockResolvedValue({ queued: 1201 });
-  vi.mocked(api.createEagleTaskCenterApi).mockReturnValue({
-    ...api.createEagleTaskCenterApi('PHOTO'),
-    startEagleTaskFamily: start,
-    fetchEagleTaskCenter: vi.fn().mockResolvedValue({
-      ...summary,
-      groups: [
-        {
-          id: 'FACES',
-          background: true,
-          unscanned: 1201,
-          availability: 'ENABLED',
-          queued: 0,
-          running: 0,
-          failed: 0,
-          completed: 0,
-          approval: 0,
-          waiting: [],
-          steps: [],
-        },
-      ],
-    }),
-  });
-  mount();
-  const heading = await screen.findByRole('heading', { name: '人物识别' });
-  const card = within(heading.closest('article')!);
-  expect(card.getByText('尚未扫描')).toBeVisible();
-  expect(card.getByText('未扫描 1201 张')).toBeVisible();
-  expect(card.queryByText('已完成')).not.toBeInTheDocument();
-  fireEvent.click(card.getByRole('button', { name: '扫描未分析照片' }));
-  await waitFor(() => expect(start).toHaveBeenCalledWith('FACES'));
-  expect(await screen.findByText('已加入 1201 个本地人脸分析任务')).toBeVisible();
-  expect(api.updateEagleTaskPolicy).not.toHaveBeenCalled();
-});
-it('accepts a queued photo scan without claiming that face jobs have already been created', async () => {
-  vi.mocked(api.fetchEagleTaskCenter).mockResolvedValue({ ...summary, groups: [] });
-  const start = vi.fn().mockResolvedValue({
-    id: 'face-command',
-    kind: 'BACKGROUND_COMMAND',
-    commandType: 'PHOTO_PEOPLE_SCAN',
-    libraryMode: 'PHOTO',
-    total: 1,
-    completed: 0,
-    running: 0,
-    queued: 1,
-    failed: 0,
-    cancelled: 0,
-    state: 'QUEUED',
-    errors: [],
-  });
-  const photoApi = {
-    ...api.createEagleTaskCenterApi('PHOTO'),
-    startEagleTaskFamily: start,
-    fetchEagleTaskCenter: vi.fn().mockResolvedValue({
-      ...summary,
-      groups: [
-        {
-          id: 'FACES',
-          background: true,
-          unscanned: 1201,
-          availability: 'ENABLED',
-          queued: 0,
-          running: 0,
-          failed: 0,
-          completed: 0,
-          approval: 0,
-          waiting: [],
-          steps: [],
-        },
-      ],
-    }),
-  };
-  vi.mocked(api.createEagleTaskCenterApi).mockImplementation((mode) =>
-    mode === 'PHOTO' ? photoApi : { ...photoApi, fetchEagleTaskCenter: api.fetchEagleTaskCenter },
-  );
-  mount();
-  const heading = await screen.findByRole('heading', { name: '人物识别' });
-  const card = within(heading.closest('article')!);
-  expect(card.getByText('尚未扫描')).toBeVisible();
-  expect(card.getByText('未扫描 1201 张')).toBeVisible();
-  expect(card.queryByText('已完成')).not.toBeInTheDocument();
-  fireEvent.click(card.getByRole('button', { name: '扫描未分析照片' }));
-  await waitFor(() => expect(start).toHaveBeenCalledWith('FACES'));
-  expect(await screen.findByText('任务已加入后台队列，可在任务中心查看进度。')).toBeVisible();
-  expect(card.getByRole('button', { name: '扫描未分析照片' })).toBeEnabled();
-  expect(api.updateEagleTaskPolicy).not.toHaveBeenCalled();
-});
-it.each(['DISABLED', 'ENABLED'] as const)(
-  'keeps disabled models and empty coverage honest: %s',
-  async (availability) => {
-    vi.mocked(api.fetchEagleTaskCenter).mockResolvedValue({ ...summary, groups: [] });
-    vi.mocked(api.createEagleTaskCenterApi).mockReturnValue({
-      ...api.createEagleTaskCenterApi('PHOTO'),
-      fetchEagleTaskCenter: vi.fn().mockResolvedValue({
-        ...summary,
-        groups: [
-          {
-            id: 'FACES',
-            background: true,
-            unscanned: availability === 'DISABLED' ? 2 : 0,
-            availability,
-            queued: 0,
-            running: 0,
-            failed: 0,
-            completed: 0,
-            approval: 0,
-            waiting: [],
-            steps: [],
-          },
-        ],
-      }),
-    });
-    mount();
-    const heading = await screen.findByRole('heading', { name: '人物识别' });
-    const card = within(heading.closest('article')!);
-    if (availability === 'DISABLED')
-      expect(card.queryByRole('button', { name: '扫描未分析照片' })).not.toBeInTheDocument();
-    else expect(card.getByText('暂无可扫描照片')).toBeVisible();
-    if (availability === 'DISABLED') expect(card.getByText('服务器未启用')).toBeVisible();
-    expect(card.queryByText('已完成')).not.toBeInTheDocument();
-  },
-);
 
 it('allows pausing a completed category before new automatic work arrives', async () => {
   vi.mocked(api.fetchEagleTaskCenter).mockResolvedValue({

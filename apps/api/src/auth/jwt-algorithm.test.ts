@@ -34,14 +34,14 @@ test('access and privacy grants accept HS256 only even with the correct signing 
       sessions.verifyAccessToken(await jwt.signAsync(access, { algorithm, expiresIn: 60 })),
     );
     const token = await jwt.signAsync(
-      { sub: 'owner', kind: 'privacy-visibility', libraryMode: 'PHOTO' },
+      { sub: 'owner', kind: 'privacy-visibility', libraryMode: 'MATERIAL' },
       { algorithm, expiresIn: 60 },
     );
     assert.equal(
       await privacy.readGrant(
         'owner',
-        { cookies: { sekereagle_photo_privacy_visibility: token } } as never,
-        'PHOTO',
+        { cookies: { sekereagle_privacy_visibility: token } } as never,
+        'MATERIAL',
       ),
       null,
     );

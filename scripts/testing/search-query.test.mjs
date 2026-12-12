@@ -40,7 +40,6 @@ const ownerId = randomUUID(),
 const ids = {
   tag: randomUUID(),
   second: randomUUID(),
-  person: randomUUID(),
   folder: randomUUID(),
   snapshot: randomUUID(),
 };
@@ -70,21 +69,11 @@ before(async () => {
     }));
   const vector = `[1,${Array(1023).fill(0).join(',')}]`;
   context = { status: 'READY', spaceId: space.id, vector };
-  await db.eaglePhotoPerson.create({
-    data: {
-      id: ids.person,
-      ownerId,
-      libraryMode: 'PHOTO',
-      name: 'Synthetic',
-      modelVersion: 'synthetic',
-      prototype: [1, ...Array(127).fill(0)],
-    },
-  });
   await db.eagleManualTag.createMany({
     data: [ids.tag, ids.second].map((id, i) => ({
       id,
       ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       name: i ? 'Other' : 'needle',
       normalizedName: i ? 'other' : 'needle',
     })),
@@ -93,7 +82,7 @@ before(async () => {
     data: {
       id: ids.folder,
       ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       name: 'Synthetic',
       normalizedName: 'synthetic',
       queryJson: {},
@@ -103,7 +92,7 @@ before(async () => {
     data: {
       id: ids.snapshot,
       ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       folderId: ids.folder,
       intentKey: 'synthetic',
       text: 'needle',
@@ -116,7 +105,7 @@ before(async () => {
   });
   await db.$executeRaw`UPDATE "EagleSmartFolderSemanticSnapshot" SET "queryVector"=${vector}::vector,status='READY',"isActive"=true WHERE id=${ids.snapshot}`;
   for (let i = 0; i < 36; i++) {
-    const libraryMode = i < 30 ? 'PHOTO' : 'MATERIAL';
+    const libraryMode = 'MATERIAL';
     const id = randomUUID();
     const own = i === 35 ? otherOwner : ownerId;
     const row = await db.eagleAsset.create({
@@ -154,62 +143,15 @@ before(async () => {
           sourceUrl: i % 8 ? null : 'https://example.invalid/a',
         },
       });
-    if (libraryMode === 'PHOTO') {
-      if (i % 3 !== 0)
-        await db.eaglePhotoMetadata.create({
-          data: {
-            assetId: id,
-            ownerId,
-            libraryMode,
-            assetRevision: 1,
-            processorVersion: 'synthetic',
-            capturedAt: i % 4 ? new Date(Date.UTC(2018, 0, (i % 10) + 1, 23, 59, 59, 999)) : null,
-            cameraModel: i % 2 ? 'Sony Camera' : null,
-            lensModel: i % 2 ? 'Lens 35' : '',
-            latitude: i % 5 ? 10 : null,
-            longitude: i % 5 ? 20 : null,
-          },
-        });
-      if (i % 4 === 0)
-        await db.eaglePhotoLocation.create({
-          data: {
-            assetId: id,
-            ownerId,
-            libraryMode,
-            assetRevision: 1,
-            cityId: 'synthetic',
-            name: '北京',
-            country: 'CN',
-            region: 'BJ',
-            latitude: 10,
-            longitude: 20,
-            suggestionId: randomUUID(),
-          },
-        });
-      if (i % 5 === 0)
-        await db.eaglePhotoFace.create({
-          data: {
-            id: randomUUID(),
-            assetId: id,
-            ownerId,
-            libraryMode,
-            assetRevision: 1,
-            modelVersion: 'synthetic',
-            personId: ids.person,
-            box: [0, 0, 1, 1],
-            embedding: [1, ...Array(127).fill(0)],
-            confidence: 0.5,
-          },
-        });
-      if (i % 3 === 0)
-        await db.eagleAssetManualTag.create({
-          data: { ownerId, libraryMode, assetId: id, tagId: ids.tag },
-        });
-      if (i % 7 === 0)
-        await db.eagleAssetManualTag.create({
-          data: { ownerId, libraryMode, assetId: id, tagId: ids.second },
-        });
-    }
+    // The tags belong to this owner; the one foreign asset (i === 35) gets no link to them.
+    if (own === ownerId && i % 3 === 0)
+      await db.eagleAssetManualTag.create({
+        data: { ownerId, libraryMode, assetId: id, tagId: ids.tag },
+      });
+    if (own === ownerId && i % 7 === 0)
+      await db.eagleAssetManualTag.create({
+        data: { ownerId, libraryMode, assetId: id, tagId: ids.second },
+      });
     if (i % 4 === 0) {
       const analysis = await db.eagleAssetColorAnalysis.create({
         data: {
@@ -238,7 +180,7 @@ before(async () => {
     }
     const embeddingId = randomUUID();
     await db.$executeRaw`INSERT INTO "EagleAssetEmbedding" (id,"ownerId","libraryMode","assetId","assetRevision","spaceId",status,"isCurrent",embedding,"l2Norm","updatedAt") VALUES (${embeddingId},${own},${libraryMode}::"LibraryMode",${id},1,${space.id},'READY',true,${vector}::vector,1,now())`;
-    if (libraryMode === 'PHOTO' && i % 2 === 0)
+    if (i % 2 === 0)
       await db.eagleSmartFolderSemanticMatch.create({
         data: { ownerId, libraryMode, embeddingId, snapshotId: ids.snapshot, similarity: 1 },
       });
@@ -350,34 +292,6 @@ const cases = {
     ['WITHIN_DAYS', 5],
   ],
   MODIFIED_AT: [['BEFORE', '2020-01-01']],
-  CAPTURED_AT: [
-    ['BETWEEN', ['2018-01-01', '2018-01-05']],
-    ['BEFORE', '2018-01-05'],
-    ['AFTER', '2018-01-05'],
-    ['WITHIN_DAYS', 5],
-  ],
-  CITY: [
-    ['CONTAINS', '北京'],
-    ['EMPTY', ''],
-    ['NOT_EMPTY', ''],
-  ],
-  CAMERA_MODEL: [
-    ['CONTAINS', 'sony'],
-    ['EQUALS', 'Sony Camera'],
-    ['EMPTY', ''],
-    ['NOT_EMPTY', ''],
-    ['NOT_EQUALS', 'Sony Camera'],
-  ],
-  LENS_MODEL: [
-    ['CONTAINS', 'lens'],
-    ['EMPTY', ''],
-    ['NOT_EMPTY', ''],
-  ],
-  GPS: [
-    ['EQUALS', 'WITH'],
-    ['EQUALS', 'WITHOUT'],
-  ],
-  PERSON: [['EQUALS', 'PERSON']],
   MANUAL_TAGS: [
     ['ANY_OF', 'TAGS'],
     ['ALL_OF', 'TAGS'],
@@ -397,7 +311,7 @@ test('every ordinary shared filter field/operator preserves Prisma membership, n
   let comparisons = 0;
   for (const [field, variants] of Object.entries(cases))
     for (const [operator, raw] of variants) {
-      const value = raw === 'TAGS' ? [ids.tag, ids.second] : raw === 'PERSON' ? ids.person : raw;
+      const value = raw === 'TAGS' ? [ids.tag, ids.second] : raw;
       const filter = {
         version: 2,
         conditions: [
@@ -409,11 +323,11 @@ test('every ordinary shared filter field/operator preserves Prisma membership, n
           },
         ],
       };
-      const compiled = buildEagleFilterWhere(filter, 'PHOTO');
+      const compiled = buildEagleFilterWhere(filter, 'MATERIAL');
       for (const predicate of [compiled, { NOT: compiled }]) {
         await parity({
           ownerId,
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           deletedAt: null,
           isPrivate: false,
           AND: [predicate],
@@ -429,50 +343,45 @@ test('every ordinary shared filter field/operator preserves Prisma membership, n
     { id: { notIn: [] } },
     { OR: [{ rating: null }, { width: { gt: 1200 } }] },
   ])
-    await parity({ ownerId, libraryMode: 'PHOTO', ...special });
-  assert.equal(comparisons, 132);
+    await parity({ ownerId, libraryMode: 'MATERIAL', ...special });
+  assert.equal(comparisons, 96);
 });
 test('semantic folder readiness and nested owner/mode relations stay inside the same scoped SQL', async () => {
-  const membership = smartFolderMatchWhere({ ownerId, libraryMode: 'PHOTO' }, ids.folder);
+  const membership = smartFolderMatchWhere({ ownerId, libraryMode: 'MATERIAL' }, ids.folder);
   const readiness = {
     owner: {
       eagleSmartFolders: {
         some: {
           id: ids.folder,
           ownerId,
-          libraryMode: 'PHOTO',
-          semanticSnapshots: { some: { ownerId, libraryMode: 'PHOTO', isActive: true } },
+          libraryMode: 'MATERIAL',
+          semanticSnapshots: { some: { ownerId, libraryMode: 'MATERIAL', isActive: true } },
         },
       },
     },
   };
-  await parity({ ownerId, libraryMode: 'PHOTO', AND: [membership, readiness] });
-  await parity({ ownerId, libraryMode: 'PHOTO', AND: [{ NOT: membership }, readiness] });
+  await parity({ ownerId, libraryMode: 'MATERIAL', AND: [membership, readiness] });
+  await parity({ ownerId, libraryMode: 'MATERIAL', AND: [{ NOT: membership }, readiness] });
 });
 test('literal text matching, filtered relevance and both date orders retain the same visible results', async () => {
-  for (const libraryMode of ['MATERIAL', 'PHOTO']) {
-    const ranker = new EagleImageSearchService(db, {}, libraryMode);
-    const scope = { ownerId, libraryMode, deletedAt: null, isPrivate: false, rating: { gte: 2 } };
-    const expected = await db.eagleAsset.findMany({ where: scope });
-    for (const sort of [undefined, 'CAPTURED_AT', 'ADDED_AT']) {
-      const actual = await ranker.rankPage(
-        ownerId,
-        'unmatched-text',
-        context,
-        undefined,
-        100,
-        false,
-        false,
-        compileSearchPredicate(scope),
-        sort,
-      );
-      assert.deepEqual(
-        actual.map((row) => row.assetId).sort(),
-        expected.map((row) => row.id).sort(),
-      );
-    }
+  const libraryMode = 'MATERIAL';
+  const ranker = new EagleImageSearchService(db, {}, libraryMode);
+  const scope = { ownerId, libraryMode, deletedAt: null, isPrivate: false, rating: { gte: 2 } };
+  const expected = await db.eagleAsset.findMany({ where: scope });
+  for (const sort of [undefined, 'CAPTURED_AT', 'ADDED_AT']) {
+    const actual = await ranker.rankPage(
+      ownerId,
+      'unmatched-text',
+      context,
+      undefined,
+      100,
+      false,
+      false,
+      compileSearchPredicate(scope),
+      sort,
+    );
+    assert.deepEqual(actual.map((row) => row.assetId).sort(), expected.map((row) => row.id).sort());
   }
-  const ranker = new EagleImageSearchService(db, {}, 'PHOTO');
   const literal = await ranker.rankPage(
     ownerId,
     '100%_cat\\中文',
@@ -567,21 +476,20 @@ test('sampled ANN previews enforce owner, mode, privacy and current media revisi
   const [before] = await db.$queryRawUnsafe('SHOW hnsw.ef_search');
   const sample = await sampleImageSearch(
     db,
-    { ownerId, libraryMode: 'PHOTO' },
+    { ownerId, libraryMode: 'MATERIAL' },
     context,
     0.25,
     false,
   );
+  // Read the scope from the database: the previous test added a thousand public assets of the
+  // same owner, and the sample may legitimately return them.
   const allowed = new Set(
-    rows
-      .filter(
-        (row) =>
-          row.ownerId === ownerId &&
-          row.libraryMode === 'PHOTO' &&
-          !row.isPrivate &&
-          !row.deletedAt,
-      )
-      .map((row) => row.id),
+    (
+      await db.eagleAsset.findMany({
+        where: { ownerId, libraryMode: 'MATERIAL', isPrivate: false, deletedAt: null },
+        select: { id: true },
+      })
+    ).map((row) => row.id),
   );
   assert.ok(sample.length > 0);
   assert.ok(sample.every((row) => allowed.has(row.id)));
@@ -590,7 +498,7 @@ test('sampled ANN previews enforce owner, mode, privacy and current media revisi
 });
 
 test('semantic reads exclude stale vectors and preserve explicitly unlocked private and trash scopes', async () => {
-  const ranker = new EagleImageSearchService(db, {}, 'PHOTO');
+  const ranker = new EagleImageSearchService(db, {}, 'MATERIAL');
   const stale = rows[1];
   await db.eagleAsset.update({ where: { id: stale.id }, data: { mediaRevision: 2 } });
   try {

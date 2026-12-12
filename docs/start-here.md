@@ -1,13 +1,14 @@
 # 接手入口（Start here）
 
-> 状态：现行 | 核验日期：2026-11-16 | 对应提交：93b5d583
+> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
 >
 > 这份文档只回答三个问题：现在跑什么、先读什么、第一条命令是什么。具体设计边界见
 > [architecture](architecture.md)，现用部署事实见 [current-runtime](current-runtime.md)。
 
-SekerGallery 是**多用户、自托管**的素材与照片管理工具。每个账号由认证主体推导 `ownerId`，
-数据按 owner 隔离，跨 owner 访问返回 404；账号由管理员创建，不对外公开注册。默认使用端是
-网页和桌面。
+SekerGallery 是**多用户、自托管**的素材图库（导入托管，`LibraryMode = MATERIAL`，API 前缀
+`/api/eagle`）。照片图库已退役：没有模式切换、照片专属视图或跨模式「发送到」。每个账号由
+认证主体推导 `ownerId`，数据按 owner 隔离，跨 owner 访问返回 404；账号由管理员创建，不对外
+公开注册。默认使用端是网页和桌面。
 
 ## 先读这 5 份
 
@@ -24,13 +25,13 @@ SekerGallery 是**多用户、自托管**的素材与照片管理工具。每个
 
 | 进程                 | 代码入口                                           | 启动 / 更新                                                                    | 负责什么                                                                   | 不负责什么                          |
 | -------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- | ----------------------------------- |
-| API                  | `apps/api/src/main.ts`                             | Compose `api`；本地 `npm run start:dev --workspace @sekereagle/api`            | 认证、owner／模式隔离、查询、上传受理、任务查询                            | 不执行后台轮询、不领取媒体任务      |
+| API                  | `apps/api/src/main.ts`                             | Compose `api`；本地 `npm run start:dev --workspace @sekereagle/api`            | 认证、owner 隔离、查询、上传受理、任务查询                                 | 不执行后台轮询、不领取媒体任务      |
 | operations           | `apps/api/src/asset-operation-executor.ts`         | Compose `operations`；`npm run start:operations --workspace @sekereagle/api`   | 用户批量操作、上传终结、恢复、维护、查重；同一文件还装配上传恢复／维护宿主 | 不提供 HTTP 接口                    |
-| library-reader       | `apps/api/src/library-reader.ts`                   | Compose 叠加文件 `deploy/mac/docker-compose.library-reader.yml`；内部端口 3001 | 可重建的内存读取投影、统计／人物数／筛选分页                               | 不拥有业务写入或模型推理            |
-| 业务 worker          | `apps/worker/src/main.ts`                          | Compose `worker`，或 Mac launchd 的 `.runtime/business-worker/releases/...`    | 领取持久媒体任务：缩略图、预览、颜色、金字塔、向量、人脸、清理             | 不改写已提交的业务事实；不提供 HTTP |
-| 计算协调器／媒体节点 | `apps/compute-coordinator/main.mjs`、`control.mjs` | `npm run start --workspace @sekereagle/compute-coordinator`                    | 计算节点登记、策略、远程媒体／人脸执行                                     | 不保存图库数据、不拥有业务表        |
+| library-reader       | `apps/api/src/library-reader.ts`                   | Compose 叠加文件 `deploy/mac/docker-compose.library-reader.yml`；内部端口 3001 | 可重建的内存读取投影、智能文件夹／颜色等筛选分页                           | 不拥有业务写入或模型推理            |
+| 业务 worker          | `apps/worker/src/main.ts`                          | Compose `worker`（现网为 2080 `nas-media` 受限任务清单）                       | 领取持久媒体任务：缩略图、预览、颜色、金字塔、向量、视频、清理             | 不改写已提交的业务事实；不提供 HTTP |
+| 计算协调器／媒体节点 | `apps/compute-coordinator/main.mjs`、`control.mjs` | `npm run start --workspace @sekereagle/compute-coordinator`                    | 计算节点登记、策略、远程媒体执行                                           | 不保存图库数据、不拥有业务表        |
 
-**不要混淆**：Compose 里的 `worker` 服务与现网 Mac launchd 的业务执行器不是同一个东西。
+**不要混淆**：Compose 里的 `worker` 服务与现网实际运行的媒体执行器不是同一个东西。
 现网实际跑哪一个、镜像和 release 是什么，以 [current-runtime](current-runtime.md) 为准；
 进程职责和启停方式见 [process-map](process-map.md)。
 
@@ -76,6 +77,7 @@ npm run ci:check          # 完整门禁：lint、typecheck、test、build、con
 
 - 写操作走控制器 → `EagleAssetOperationService` 的 operations 队列，不要直接调用
   `EagleService` 的写方法。
-- `/eagle` 是 MATERIAL，`/photos` 是 PHOTO；路由映射见 [route-map](route-map.md)。
+- 产品只有 `/api/eagle` 一个业务前缀；`/photos`、`/api/photos` 与照片专属能力已退役，
+  不要在文档、路由或测试里重新引入。路由映射见 [route-map](route-map.md)。
 - 新增进程、能力或任务种类时，同步更新本页的进程表、`library-capabilities.ts` 和
   `docs/library-sharing-gate.md` 的边界说明。

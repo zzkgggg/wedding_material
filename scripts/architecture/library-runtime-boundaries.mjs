@@ -78,16 +78,12 @@ export function checkRuntimeBoundaries(sources, parsedTrees = new Map()) {
         const values = fields(entry, tree),
           id = values.get('id')?.text;
         const modes = strings(values.get('modes'));
-        if (
-          !id ||
-          capabilities.has(id) ||
-          !modes.length ||
-          modes.some((mode) => !['MATERIAL', 'PHOTO'].includes(mode))
-        )
+        // One library: every capability belongs to it and to nothing else.
+        if (!id || capabilities.has(id) || modes.length !== 1 || modes[0] !== 'MATERIAL')
           report(
             registry,
             'capability-ownership',
-            'Capability identity and eligible modes must be unique and explicit.',
+            'Capability identity must be unique and its only mode is MATERIAL.',
           );
         capabilities.set(id, strings(values.get('dependsOn')));
         const providers = values.get('providers');

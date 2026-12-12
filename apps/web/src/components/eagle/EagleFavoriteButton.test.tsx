@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   batchChangeEagleManualTags: vi.fn(),
 }));
 vi.mock('../../lib/library-workspace', () => ({
-  useLibraryWorkspace: () => ({ api, ownerId: 'owner', libraryMode: 'PHOTO' }),
+  useLibraryWorkspace: () => ({ api, ownerId: 'owner', libraryMode: 'MATERIAL' }),
 }));
 beforeEach(() => {
   vi.resetAllMocks();

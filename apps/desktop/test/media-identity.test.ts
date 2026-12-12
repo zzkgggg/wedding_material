@@ -53,9 +53,6 @@ describe('desktop media identity', () => {
     expect(buildNamespaceId('owner-a', deploymentId, 'MATERIAL')).toBe(
       'ffb862c83b19e04768800e2fbc4d21234537847d32265f8f5fa8a8b585b85956',
     );
-    expect(buildNamespaceId('owner-a', deploymentId, 'PHOTO')).toBe(
-      '4d52a5d2c79b02350d67f137cff8015212ca2c7bab08605d71c019fe9aaa9cb2',
-    );
     const media = parseDesktopMediaUrl(
       `sekereagle-media://rendition/thumbnail/${assetId}/${renditionId}`,
     );

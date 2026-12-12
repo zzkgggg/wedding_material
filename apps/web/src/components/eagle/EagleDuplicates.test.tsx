@@ -197,14 +197,7 @@ describe('duplicate cleanup review', () => {
   it('applies all checked conditions, byte threshold and edit protection without serial requests', async () => {
     render();
     await screen.findByText('1 组待检查');
-    for (const name of [
-      '文件名相同',
-      '拍摄时间相同',
-      '尺寸相同',
-      '格式相同',
-      '文件大小相同',
-      '每张文件都小于',
-    ])
+    for (const name of ['文件名相同', '尺寸相同', '格式相同', '文件大小相同', '每张文件都小于'])
       fireEvent.click(screen.getByRole('checkbox', { name }));
     fireEvent.change(screen.getByRole('spinbutton', { name: '文件大小上限（MB）' }), {
       target: { value: '5' },
@@ -214,7 +207,6 @@ describe('duplicate cleanup review', () => {
       expect(mocks.list).toHaveBeenLastCalledWith(
         expect.objectContaining({
           sameName: 'true',
-          sameCapturedAt: 'true',
           sameDimensions: 'true',
           sameFormat: 'true',
           sameBytes: 'true',

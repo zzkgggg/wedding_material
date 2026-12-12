@@ -5,25 +5,25 @@ import { WorkspaceChangesController } from './workspace-changes.controller';
 import { AccessAuthGuard } from './auth/access-auth.guard';
 import { BrowserPrincipalGuard } from './auth/browser-principal.guard';
 
-test('changes transport derives owner and checks private grants independently for both modes', async () => {
+test('changes transport derives the owner and reads the material private grant', async () => {
   const calls: unknown[] = [];
   const controller = new WorkspaceChangesController(
     {
       snapshot: async (...args: unknown[]) => {
         calls.push(args);
-        return { epoch: 'test', scopes: { MATERIAL: {}, PHOTO: {} } };
+        return { epoch: 'test', scopes: { MATERIAL: {} } };
       },
     } as never,
     {
       readGrant: async (_owner: string, _request: unknown, mode: string) =>
-        mode === 'PHOTO' ? new Date() : null,
+        mode === 'MATERIAL' ? new Date() : null,
     } as never,
   );
   await controller.snapshot({ sub: 'owner-a', canViewPrivate: false } as never, {} as never);
   await controller.snapshot({ sub: 'owner-b', canViewPrivate: true } as never, {} as never);
   assert.deepEqual(calls, [
-    ['owner-a', { MATERIAL: false, PHOTO: true }],
-    ['owner-b', { MATERIAL: false, PHOTO: true }],
+    ['owner-a', true],
+    ['owner-b', true],
   ]);
   assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, WorkspaceChangesController), [
     AccessAuthGuard,

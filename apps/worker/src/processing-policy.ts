@@ -40,20 +40,31 @@ export function parseProcessingJobKinds(
   const kinds = value.split(',').map((kind) => kind.trim());
   if (
     !kinds.length ||
-    kinds.some((kind) => kind === 'GENERATE_AI_TAGS' || !Object.hasOwn(LANE_BY_KIND, kind))
+    kinds.some(
+      (kind) =>
+        kind === 'GENERATE_AI_TAGS' ||
+        // Retired face analysis: explicit configuration fails startup instead of
+        // silently queuing work that no handler can run.
+        kind === 'ANALYZE_PHOTO_FACES' ||
+        !Object.hasOwn(LANE_BY_KIND, kind),
+    )
   )
     throw new Error('EAGLE_PROCESSING_JOB_KINDS must contain supported, nonempty job kinds');
   return Object.freeze([...new Set(kinds as EagleMediaJobKind[])]);
 }
 
-/** Missing optional models leave work queued, instead of consuming retries. */
+/**
+ * The claimable kind set is always explicit and never contains a kind without a
+ * handler: face analysis is removed, so historical face rows stay queued and are
+ * never selected, claimed or used to wake the loop.
+ */
 export function availableProcessingJobKinds(
   configured: readonly EagleMediaJobKind[] | undefined,
-  facesConfigured: boolean,
-): readonly EagleMediaJobKind[] | undefined {
-  if (facesConfigured) return configured;
+): readonly EagleMediaJobKind[] {
   const kinds = configured ?? (Object.keys(LANE_BY_KIND) as EagleMediaJobKind[]);
-  return kinds.filter((kind) => kind !== 'ANALYZE_PHOTO_FACES' && kind !== 'GENERATE_AI_TAGS');
+  return Object.freeze(
+    kinds.filter((kind) => kind !== 'ANALYZE_PHOTO_FACES' && kind !== 'GENERATE_AI_TAGS'),
+  );
 }
 
 export const ASSET_READY_BLOCKING_JOB_KINDS: readonly EagleMediaJobKind[] =

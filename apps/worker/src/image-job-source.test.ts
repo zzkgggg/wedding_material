@@ -129,16 +129,15 @@ test('analysis never loads the large RAW edit copy, even when it precedes the br
     mimeType: 'image/webp',
   };
   const preview = { ...edit, variant: 'default', storageKey: 'preview.webp' };
-  for (const kind of ['GENERATE_EMBEDDING', 'ANALYZE_PHOTO_FACES'] as const) {
-    assert.equal(
-      selectImageJobSource({ ...asset, renditions: [edit, preview] }, kind).storageKey,
-      'preview.webp',
-    );
-    assert.throws(
-      () => selectImageJobSource({ ...asset, renditions: [edit] }, kind),
-      /READY_PREVIEW_MISSING/,
-    );
-  }
+  const kind = 'GENERATE_EMBEDDING' as const;
+  assert.equal(
+    selectImageJobSource({ ...asset, renditions: [edit, preview] }, kind).storageKey,
+    'preview.webp',
+  );
+  assert.throws(
+    () => selectImageJobSource({ ...asset, renditions: [edit] }, kind),
+    /READY_PREVIEW_MISSING/,
+  );
 });
 
 test('details-only work reuses the preview only when the original hash is already known', () => {

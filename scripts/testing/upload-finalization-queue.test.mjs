@@ -15,9 +15,9 @@ assertSafeRuntimeTarget({
 });
 assert.equal(new URL(process.env.DATABASE_URL).pathname, '/sekereagle_test');
 
-const PHOTO = 'PHOTO';
+const MODE = 'MATERIAL';
 
-async function insertSession(db, owner, mode = PHOTO, status = 'ASSEMBLED') {
+async function insertSession(db, owner, mode = MODE, status = 'ASSEMBLED') {
   const sessionId = randomUUID();
   await db.$executeRaw`
     INSERT INTO "UploadSession"
@@ -28,7 +28,7 @@ async function insertSession(db, owner, mode = PHOTO, status = 'ASSEMBLED') {
   return sessionId;
 }
 
-async function insertAsset(db, owner, mode = PHOTO) {
+async function insertAsset(db, owner, mode = MODE) {
   const assetId = randomUUID();
   await db.eagleAsset.create({
     data: {
@@ -89,7 +89,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     };
     const executor = new UploadFinalizationExecutor(
       db,
-      { PHOTO: upload, MATERIAL: upload },
+      { MATERIAL: upload },
       {
         finalizeUpload: async (...args) => {
           completed.push(args);
@@ -127,7 +127,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     const terminalExecutor = new UploadFinalizationExecutor(
       db,
       {
-        PHOTO: {
+        MATERIAL: {
           recoverUploadSession: async (sessionId) => {
             if (sessionId !== terminalSession) return null;
             await db.uploadSession.update({
@@ -137,7 +137,6 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
             throw new Error('synthetic invalid');
           },
         },
-        MATERIAL: { recoverUploadSession: async () => null },
       },
       { finalizeUpload: async () => undefined },
     );
@@ -162,7 +161,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     const leaseExecutor = new UploadFinalizationExecutor(
       db,
       {
-        PHOTO: {
+        MATERIAL: {
           recoverUploadSession: async (sessionId) => {
             if (sessionId !== leaseSession) return null;
             await db.uploadSession.update({
@@ -177,7 +176,6 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
             };
           },
         },
-        MATERIAL: { recoverUploadSession: async () => null },
       },
       { finalizeUpload: async () => undefined },
     );
@@ -189,7 +187,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     );
 
     // Aborted sessions leave no queued upload behind.
-    const abortedSession = await insertSession(db, owner, PHOTO, 'ABORTED');
+    const abortedSession = await insertSession(db, owner, MODE, 'ABORTED');
     await db.uploadFinalizationJob.create({
       data: { uploadSessionId: abortedSession, status: 'PENDING', availableAt: new Date() },
     });
@@ -224,14 +222,13 @@ test('an idle finalization queue reads pending work rather than 120k completed u
       data: { id: owner, email: `${owner}@example.invalid`, passwordHash: 'synthetic' },
     });
     await db.$executeRaw`INSERT INTO "UploadSession" (id,"uploaderId","libraryMode",status,"originalName","mimeType",size,"objectKey","multipartUploadId","updatedAt")
-      SELECT ${owner}||'-history-'||n,${owner},'PHOTO'::"LibraryMode",'COMPLETED','history.jpg','image/jpeg',1,'users/'||${owner}||'/history/'||n,'synthetic',now() FROM generate_series(1,120000) n`;
+      SELECT ${owner}||'-history-'||n,${owner},'MATERIAL'::"LibraryMode",'COMPLETED','history.jpg','image/jpeg',1,'users/'||${owner}||'/history/'||n,'synthetic',now() FROM generate_series(1,120000) n`;
     await db.$executeRaw`INSERT INTO "UploadFinalizationJob" (id,"uploadSessionId",status,"availableAt","updatedAt")
       SELECT gen_random_uuid()::text,id,'COMPLETED',now(),now() FROM "UploadSession" WHERE "uploaderId"=${owner}`;
     await db.$executeRawUnsafe('ANALYZE "UploadFinalizationJob"');
     const executor = new UploadFinalizationExecutor(
       db,
       {
-        PHOTO: { recoverUploadSession: async () => assert.fail('history must not recover') },
         MATERIAL: { recoverUploadSession: async () => assert.fail('history must not recover') },
       },
       { finalizeUpload: async () => assert.fail('history must not publish') },

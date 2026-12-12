@@ -32,7 +32,6 @@ test('cancel persists operation intent before cancelling pending items so claime
   const service = new EagleAssetOperationService(
     { $transaction: async (work: (db: typeof tx) => Promise<unknown>) => work(tx) } as never,
     undefined as never,
-    undefined as never,
     'MATERIAL',
   );
   await service.cancel({ sub: 'owner', canViewPrivate: false } as never, 'operation');
@@ -45,12 +44,7 @@ test('a claimed operation cancelled before publication cannot publish new domain
     user: { findUnique: async () => ({ authVersion: 0, disabledAt: null }) },
     eagleAssetOperationItem: { updateMany: async () => ({ count: 1 }) },
   };
-  const service = new EagleAssetOperationService(
-    {} as never,
-    undefined as never,
-    undefined as never,
-    'MATERIAL',
-  );
+  const service = new EagleAssetOperationService({} as never, undefined as never, 'MATERIAL');
   const executor = service as unknown as {
     assertActor: (db: unknown, operation: unknown, items: unknown[]) => Promise<void>;
   };
@@ -80,7 +74,6 @@ test('cancel between rollback and conflict splitting records CANCELLED without e
       },
     } as never,
     undefined as never,
-    undefined as never,
     'MATERIAL',
   );
   Object.assign(service, {
@@ -108,33 +101,4 @@ test('cancel between rollback and conflict splitting records CANCELLED without e
   assert.equal(publications, 1);
   assert.equal(splits, 1);
   assert.deepEqual(terminal, [{ status: 'CANCELLED', errorCode: null, leaseUntil: null }]);
-});
-
-test('stopping a SEND preserves publication of already claimed copies while retaining actor and lease checks', async () => {
-  let leaseChecks = 0;
-  const tx = {
-    $queryRaw: async () => [{ cancelled: true }],
-    user: { findUnique: async () => ({ authVersion: 0, disabledAt: null }) },
-    eagleAssetOperationItem: {
-      updateMany: async () => {
-        leaseChecks++;
-        return { count: 1 };
-      },
-    },
-  };
-  const service = new EagleAssetOperationService(
-    {} as never,
-    undefined as never,
-    undefined as never,
-    'PHOTO',
-  );
-  const executor = service as unknown as {
-    assertActor: (db: unknown, operation: unknown, items: unknown[]) => Promise<void>;
-  };
-  await executor.assertActor(
-    tx,
-    { id: 'operation', ownerId: 'owner', kind: 'SEND', authVersion: 0, isPrivate: false },
-    [{ id: 'copying', operationId: 'operation', leaseVersion: 1 }],
-  );
-  assert.equal(leaseChecks, 1);
 });

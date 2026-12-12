@@ -6,7 +6,6 @@ import { EagleDuplicateService } from './eagle-duplicates.service';
 import { EagleAssetOperationService } from './eagle-asset-operations.service';
 import { LibraryOperationAdmissionService } from './library-operation-admission.service';
 import { LibraryOperationQueryService } from './library-operation-query.service';
-import { EagleLibraryTransferService } from './eagle-library-transfer.service';
 import { EagleImageSearchService } from './eagle-image-search.service';
 import { EagleEmbeddingClient } from './eagle-embedding-client';
 import { EagleBrowserCaptureService } from './eagle-browser-capture.service';
@@ -45,7 +44,7 @@ export interface LibraryCapability {
 export const EAGLE_LIBRARY_CAPABILITIES = [
   {
     id: 'assets',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [
       EagleService,
       EaglePrivacyService,
@@ -70,13 +69,12 @@ export const EAGLE_LIBRARY_CAPABILITIES = [
       'EagleAssetEditRecipe',
       'EagleWatermarkPreset',
       'EagleEditRender',
-      'EagleAssetTransferFacts',
     ],
     dependsOn: ['search'],
   },
   {
     id: 'search',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [EagleImageSearchService, EagleEmbeddingClient, EagleVectorService],
     tables: [
       'EagleEmbeddingSpace',
@@ -100,7 +98,7 @@ export const EAGLE_LIBRARY_CAPABILITIES = [
   },
   {
     id: 'media',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [EagleMediaService, EagleMediaCapabilityService, LibraryShareRenderService],
     tables: [
       'EagleAssetRendition',
@@ -113,14 +111,14 @@ export const EAGLE_LIBRARY_CAPABILITIES = [
   },
   {
     id: 'uploads',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [EagleUploadService, EagleUploadRecoveryService, EagleUploadInspectionService],
     tables: ['UploadSession', 'UploadFinalizationJob', 'EagleUploadSessionState'],
     dependsOn: ['assets', 'media'],
   },
   {
     id: 'ingestion',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [
       EagleBrowserCaptureService,
       EagleImportsService,
@@ -143,22 +141,15 @@ export const EAGLE_LIBRARY_CAPABILITIES = [
     dependsOn: ['uploads'],
   },
   {
-    id: 'transfers',
-    modes: ['MATERIAL', 'PHOTO'],
-    providers: [EagleLibraryTransferService],
-    tables: ['EagleLibraryTransfer'],
-    dependsOn: ['assets', 'media'],
-  },
-  {
     id: 'duplicates',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [EagleDuplicateService],
     tables: ['EagleDuplicateFingerprint', 'EagleDuplicateGroup', 'EagleDuplicateDismissal'],
     dependsOn: ['assets'],
   },
   {
     id: 'operations',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [
       EagleAssetOperationService,
       LibraryCommandRegistry,
@@ -167,11 +158,11 @@ export const EAGLE_LIBRARY_CAPABILITIES = [
       LibraryOperationAdmissionService,
     ],
     tables: ['EagleAssetOperation', 'EagleAssetOperationItem'],
-    dependsOn: ['assets', 'transfers', 'duplicates', 'search', 'processing'],
+    dependsOn: ['assets', 'duplicates', 'search', 'processing'],
   },
   {
     id: 'processing',
-    modes: ['MATERIAL', 'PHOTO'],
+    modes: ['MATERIAL'],
     providers: [EagleProcessingService, EagleTaskCenterService],
     tables: [
       'EagleAssetProcessingJob',

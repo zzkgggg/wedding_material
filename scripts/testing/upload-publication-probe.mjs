@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import console from 'node:console';
 import { setTimeout as delay } from 'node:timers/promises';
 
-/** Called only by the disposable, loopback photo workbench, never the fixed user test library. */
+/** Called only by the disposable, loopback workbench, never the fixed user test library. */
 export async function verifyUploadPublication({
   db,
   ownerId,
@@ -13,7 +13,7 @@ export async function verifyUploadPublication({
   bytes,
 }) {
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname));
-  const libraryMode = mode === 'photos' ? 'PHOTO' : 'MATERIAL';
+  const libraryMode = 'MATERIAL';
   const sourceBefore = await db.eagleAsset.findUniqueOrThrow({ where: { id: source.id } });
   assert.equal(sourceBefore.ownerId, ownerId);
   assert.equal(sourceBefore.libraryMode, libraryMode);

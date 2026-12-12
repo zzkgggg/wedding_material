@@ -182,23 +182,6 @@ enum EagleImportItemAction {
   SKIP_UNSUPPORTED
 }
 
-model EagleLibraryTransfer {
-  id String @id
-  ownerId String
-  sourceMode LibraryMode
-  targetMode LibraryMode
-  sourceIds String[]
-  plan Json
-  status String @default("PENDING")
-  cleanupAttempts Int @default(0)
-  result Json?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  @@index([status, updatedAt])
-  @@index([ownerId, sourceMode, status, updatedAt])
-}
-
 model EagleAssetOperation {
   id String @id
   ownerId String
@@ -257,12 +240,7 @@ model User {
   assetOperations EagleAssetOperation[]
   duplicateGroups EagleDuplicateGroup[]
   duplicateDismissals EagleDuplicateDismissal[]
-  photoAgentPreferences EaglePhotoAgentPreference[]
   libraryAgentPreferences LibraryAgentPreference[]
-  photoMapStates EaglePhotoMapState[]
-  libraryTransfers EagleLibraryTransfer[]
-  photoPeople EaglePhotoPerson[]
-  photoGroups EaglePhotoGroup[]
   id                       String                    @id @default(uuid())
   email                    String                    @unique
   passwordHash             String
@@ -508,14 +486,7 @@ model EagleAsset {
   tagMemberDistances             EagleTagMemberDistance[]
   browserCaptures                EagleBrowserCapture[]
   duplicateFingerprint EagleDuplicateFingerprint?
-  transferFacts                  EagleAssetTransferFacts?
-  photoMetadata                  EaglePhotoMetadata?
-  photoLocation                  EaglePhotoLocation?
-  photoAgentSuggestions          EaglePhotoAgentSuggestion[]
   libraryAgentItems              LibraryAgentRequestItem[]
-  photoFaces                     EaglePhotoFace[]
-  bestPhotoGroups                EaglePhotoGroup[] @relation("PhotoGroupBestAsset")
-  photoGroupMembers              EaglePhotoGroupMember[]
 
   @@unique([ownerId, id])
   @@unique([ownerId, libraryMode, id])
@@ -1469,105 +1440,6 @@ model EagleTaskPolicy {
   @@id([ownerId,libraryMode,family])
 }
 
-model EaglePhotoMetadata {
-  assetId String @id
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  assetRevision Int
-  processorVersion String
-  capturedAt DateTime?
-  capturedLocal String?
-  captureTimeZoneKnown Boolean @default(false)
-  captureMetadataInherited Boolean @default(false)
-  cameraMake String?
-  cameraModel String?
-  lensModel String?
-  focalLength Float?
-  aperture Float?
-  exposureSeconds Float?
-  iso Int?
-  latitude Float?
-  longitude Float?
-  altitude Float?
-  sharpnessScore Float?
-  perceptualHash String?
-  analyzedAt DateTime @default(now())
-  asset EagleAsset @relation(fields: [ownerId, libraryMode, assetId], references: [ownerId, libraryMode, id], onDelete: Cascade)
-  @@unique([ownerId, libraryMode, assetId])
-  @@index([ownerId, libraryMode, capturedAt, assetId])
-  @@index([ownerId, libraryMode, cameraModel])
-  @@index([ownerId, libraryMode, lensModel])
-}
-
-model EaglePhotoPerson {
-  marksAssetsPrivate Boolean @default(false)
-  id String @id @default(uuid())
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  name String?
-  prototype Float[]
-  modelVersion String
-  rowVersion Int @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  owner User @relation(fields:[ownerId],references:[id],onDelete:Restrict)
-  faces EaglePhotoFace[]
-  separatedAsFirst EaglePhotoPersonSeparation[] @relation("PersonSeparationFirst")
-  separatedAsSecond EaglePhotoPersonSeparation[] @relation("PersonSeparationSecond")
-  @@unique([ownerId, libraryMode, id])
-  @@index([ownerId, libraryMode])
-  @@index([ownerId, libraryMode, createdAt, id])
-}
-
-model EaglePhotoFace {
-  id String @id
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  assetId String
-  assetRevision Int
-  modelVersion String
-  personId String?
-  box Float[]
-  confidence Float
-  embedding Float[]
-  isCurrent Boolean @default(true)
-  userAssigned Boolean @default(false)
-  createdAt DateTime @default(now())
-  asset EagleAsset @relation(fields: [ownerId, libraryMode, assetId], references: [ownerId, libraryMode, id], onDelete: Cascade)
-  person EaglePhotoPerson? @relation(fields: [ownerId, libraryMode, personId], references: [ownerId, libraryMode, id], onDelete: NoAction)
-  @@index([ownerId, libraryMode, personId])
-  @@index([ownerId, libraryMode, assetId, isCurrent])
-}
-
-model EaglePhotoGroup {
-  id String @id @default(uuid())
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  kind String
-  sourceKey String
-  title String?
-  bestAssetId String?
-  bestSelectedByUser Boolean @default(false)
-  dismissed Boolean @default(false)
-  createdAt DateTime @default(now())
-  owner User @relation(fields:[ownerId],references:[id],onDelete:Restrict)
-  bestAsset EagleAsset? @relation("PhotoGroupBestAsset",fields:[ownerId,libraryMode,bestAssetId],references:[ownerId,libraryMode,id],onDelete:NoAction)
-  members EaglePhotoGroupMember[]
-  @@unique([ownerId, libraryMode, id])
-  @@unique([ownerId, libraryMode, sourceKey])
-}
-
-model EaglePhotoGroupMember {
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  groupId String
-  assetId String
-  group EaglePhotoGroup @relation(fields: [ownerId, libraryMode, groupId], references: [ownerId, libraryMode, id], onDelete: Cascade)
-  asset EagleAsset @relation(fields: [ownerId, libraryMode, assetId], references: [ownerId, libraryMode, id], onDelete: Cascade)
-  @@id([groupId, assetId])
-  @@index([ownerId, libraryMode, assetId])
-}
-
 // Independent of asset/user cascades: deletion intent survives removing its source rows.
 model EagleObjectDeletion {
   id           String      @id @default(uuid())
@@ -1599,75 +1471,6 @@ model EagleAssetEditRecipe {
   asset EagleAsset @relation(fields:[ownerId,libraryMode,assetId],references:[ownerId,libraryMode,id],onDelete:Cascade)
   @@unique([ownerId,libraryMode,assetId])
   @@index([ownerId,libraryMode,baseAssetId])
-}
-
-model EaglePhotoAgentPreference {
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  instructions String @default("")
-  revision Int @default(1)
-  updatedAt DateTime @updatedAt
-  owner User @relation(fields:[ownerId],references:[id],onDelete:Cascade)
-  @@id([ownerId,libraryMode])
-}
-
-model EaglePhotoAgentTask {
-  number Int @default(dbgenerated())
-  id String @id @default(uuid())
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  kind String
-  status String @default("OPEN")
-  scope Json
-  createdAt DateTime @default(now())
-  expiresAt DateTime?
-  title String?
-  rationale String?
-  suggestions EaglePhotoAgentSuggestion[]
-  events EaglePhotoAgentEvent[]
-  @@unique([ownerId, libraryMode, id])
-  @@unique([ownerId, libraryMode, number])
-  @@index([ownerId, libraryMode, createdAt, id])
-}
-
-model EaglePhotoAgentEvent {
-  id String @id @default(uuid())
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  taskId String
-  suggestionId String?
-  assetId String?
-  actor String
-  action String
-  details Json
-  createdAt DateTime @default(now())
-  task EaglePhotoAgentTask @relation(fields:[ownerId,libraryMode,taskId],references:[ownerId,libraryMode,id],onDelete:Restrict)
-  @@index([ownerId,libraryMode,taskId,createdAt,id])
-}
-
-model EaglePhotoAgentSuggestion {
-  number Int @default(dbgenerated())
-  reviewBasis String @default("VISUAL")
-  id String @id @default(uuid())
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  taskId String
-  assetId String
-  assetRevision Int
-  assetRowVersion Int
-  kind String
-  value Json
-  evidence Json
-  rationale String
-  status String @default("PENDING")
-  operation Json?
-  createdAt DateTime @default(now())
-  reviewedAt DateTime?
-  asset EagleAsset @relation(fields:[ownerId,libraryMode,assetId],references:[ownerId,libraryMode,id],onDelete:Cascade)
-  task EaglePhotoAgentTask @relation(fields:[ownerId,libraryMode,taskId],references:[ownerId,libraryMode,id],onDelete:Cascade)
-  @@unique([taskId, assetId])
-  @@unique([taskId, number])
-  @@index([ownerId,libraryMode,assetId,assetRevision,status])
 }
 
 /// An agent submits requests for a person to approve; each item targets one asset and every step is recorded.
@@ -1734,28 +1537,6 @@ model LibraryAgentEvent {
   @@index([ownerId,libraryMode,requestId,createdAt,id], map: "LibraryAgentEvent_scope_created_idx")
 }
 
-model EaglePhotoLocation {
-  assetId String @id
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  assetRevision Int
-  cityId String
-  name String
-  country String
-  region String
-  latitude Float
-  longitude Float
-  source String @default("INFERRED")
-  precision String @default("CITY")
-  accuracyMeters Float?
-  suggestionId String
-  rowVersion Int @default(1)
-  updatedAt DateTime @updatedAt
-  asset EagleAsset @relation(fields:[ownerId,libraryMode,assetId],references:[ownerId,libraryMode,id],onDelete:Cascade)
-  @@unique([ownerId,libraryMode,assetId])
-  @@index([ownerId,libraryMode,cityId])
-}
-
 // Only active snapshots are read. Pending builds preserve the previous usable snapshot.
 model EagleSmartFolderSemanticSnapshot {
   id           String                          @id @default(uuid())
@@ -1803,86 +1584,6 @@ model EagleSmartFolderSemanticMatch {
   @@index([ownerId, libraryMode, snapshotId, similarity, embeddingId])
 }
 
-model EaglePhotoMapState {
-  ownerId            String
-  libraryMode        LibraryMode             @default(PHOTO)
-  requestedVersion   Int                     @default(1)
-  visibilityVersion  Int                     @default(0)
-  builtVersion       Int                     @default(0)
-  dirtyAt            DateTime?               @default(now())
-  availableAt        DateTime                @default(now())
-  activeSnapshotId   String?
-  buildingSnapshotId String?
-  nextLevel          Int                     @default(0)
-  leaseToken         String?
-  lockedUntil        DateTime?
-  attempts           Int                     @default(0)
-  lastError          String?
-  owner              User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  snapshots          EaglePhotoMapSnapshot[]
-
-  @@id([ownerId, libraryMode])
-  @@index([availableAt, lockedUntil])
-}
-
-model EaglePhotoMapSnapshot {
-  id                String               @id @default(uuid())
-  ownerId           String
-  libraryMode       LibraryMode          @default(PHOTO)
-  version           Int
-  visibilityVersion Int
-  summary           Json
-  createdAt         DateTime             @default(now())
-  completedAt       DateTime?
-  state             EaglePhotoMapState   @relation(fields: [ownerId, libraryMode], references: [ownerId, libraryMode], onDelete: Cascade)
-  points            EaglePhotoMapPoint[]
-  cells             EaglePhotoMapCell[]
-
-  @@unique([ownerId, libraryMode, id])
-  @@index([ownerId, libraryMode, createdAt])
-}
-
-model EaglePhotoMapPoint {
-  ownerId         String
-  libraryMode     LibraryMode           @default(PHOTO)
-  snapshotId      String
-  assetId         String
-  assetRevision   Int
-  isPrivate       Boolean
-  chronologicalAt DateTime
-  latitude        Float
-  longitude       Float
-  x               Int
-  y               Int
-  snapshot        EaglePhotoMapSnapshot @relation(fields: [ownerId, libraryMode, snapshotId], references: [ownerId, libraryMode, id], onDelete: Cascade)
-
-  @@id([ownerId, libraryMode, snapshotId, assetId])
-  @@index([ownerId, libraryMode, snapshotId, x, y, chronologicalAt, assetId], map: "EaglePhotoMapPoint_snapshot_position_idx")
-}
-
-model EaglePhotoMapCell {
-  ownerId        String
-  libraryMode    LibraryMode           @default(PHOTO)
-  snapshotId     String
-  includePrivate Boolean
-  level          Int
-  x              Int
-  y              Int
-  count          Int
-  latitude       Float
-  longitude      Float
-  south          Float
-  north          Float
-  west           Float
-  east           Float
-  coverId        String
-  coverRevision  Int
-  snapshot       EaglePhotoMapSnapshot @relation(fields: [ownerId, libraryMode, snapshotId], references: [ownerId, libraryMode, id], onDelete: Cascade)
-
-  @@id([ownerId, libraryMode, snapshotId, includePrivate, level, x, y])
-  @@index([ownerId, libraryMode, snapshotId, includePrivate, level, y, x], map: "EaglePhotoMapCell_snapshot_position_idx")
-}
-
 model EagleEditRender {
   jobId String @id
   ownerId String
@@ -1903,33 +1604,6 @@ model EagleEditRender {
 }
 
 // Intrinsic facts carried across a mode boundary; these are not active PHOTO relationships.
-model EagleAssetTransferFacts {
-  ownerId String
-  libraryMode LibraryMode
-  assetId String
-  assetRevision Int
-  schemaVersion Int @default(1)
-  photoMetadata Json?
-  photoLocation Json?
-  editRecipe Json?
-  detailsReady Boolean @default(false)
-  createdAt DateTime @default(now())
-  asset EagleAsset @relation(fields:[ownerId,libraryMode,assetId],references:[ownerId,libraryMode,id],onDelete:Cascade)
-  @@id([ownerId,libraryMode,assetId])
-}
-
-model EaglePhotoPersonSeparation {
-  ownerId String
-  libraryMode LibraryMode @default(PHOTO)
-  firstId String
-  secondId String
-  createdAt DateTime @default(now())
-  first EaglePhotoPerson @relation("PersonSeparationFirst",fields:[ownerId,libraryMode,firstId],references:[ownerId,libraryMode,id],onDelete:Cascade)
-  second EaglePhotoPerson @relation("PersonSeparationSecond",fields:[ownerId,libraryMode,secondId],references:[ownerId,libraryMode,id],onDelete:Cascade)
-  @@id([ownerId,libraryMode,firstId,secondId])
-  @@index([ownerId,libraryMode,secondId])
-}
-
 model EagleDuplicateFingerprint {
   assetId String @id
   ownerId String

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readAssetTimeline } from './eagle-asset-timeline';
 
 test('daily fast navigation scopes the complete library and uses the chosen date and timezone', async () => {
-  for (const libraryMode of ['PHOTO', 'MATERIAL'] as const) {
+  for (const libraryMode of ['MATERIAL'] as const) {
     for (const sort of ['CAPTURED_AT', 'ADDED_AT'] as const) {
       let sql = '';
       let values: unknown[] = [];
@@ -46,7 +46,7 @@ test('private rows join the aggregate only when the caller can view them', async
   };
   await readAssetTimeline(
     db as never,
-    { ownerId: 'owner', libraryMode: 'PHOTO' },
+    { ownerId: 'owner', libraryMode: 'MATERIAL' },
     'CAPTURED_AT',
     'Asia/Shanghai',
     true,
@@ -58,7 +58,7 @@ test('invalid timezone fails before querying storage', async () => {
   await assert.rejects(() =>
     readAssetTimeline(
       {} as never,
-      { ownerId: 'owner', libraryMode: 'PHOTO' },
+      { ownerId: 'owner', libraryMode: 'MATERIAL' },
       'ADDED_AT',
       'not/a/timezone',
     ),

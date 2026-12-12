@@ -14,7 +14,6 @@ export interface MediaJobContext {
   remoteMediaClient: RemoteMediaClient;
   embeddingProcessor: EmbeddingProcessor;
   runVideoTranscoding: boolean;
-  facesConfigured: boolean;
   remoteKinds: () => readonly MediaJobKind[];
   resourcePool: MediaResourcePool;
   /** Bounded local copy of recently downloaded originals; never a publication input. */

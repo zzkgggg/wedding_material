@@ -8,7 +8,6 @@ import {
   isEagleQuery,
   isEagleTaskCenterKey,
   isEagleAssetDetailKey,
-  isPhotoPrivacyProjection,
   isEagleOperationKey,
   isEagleAssetListKey,
 } from './eagle-query-keys';
@@ -31,12 +30,6 @@ const PRIVACY_COMMAND_TYPES = new Set([
   'TAG_GROUP_DELETE',
   'PRIVACY_SETTINGS',
   'VECTOR_REVIEW',
-  'PHOTO_PERSON_PRIVACY',
-  'PHOTO_PEOPLE_MERGE',
-  'PHOTO_PEOPLE_MERGE_SELECTED',
-  'PHOTO_PEOPLE_REVIEW',
-  'PHOTO_FACE_REASSIGN',
-  'PHOTO_FACE_BATCH',
 ]);
 
 type AssetListView = 'ACTIVE' | 'PRIVATE' | 'TRASH';
@@ -234,15 +227,7 @@ export class AssetOperationRefresher {
         // Tag commands report whether they actually changed visibility; a plain tag
         // rename, color change or deletion must not flush the whole account's disk cache.
         const privacyTouched = requiresPrivacyCacheClear(actual.commandType, actual.privacyChanged);
-        if (privacyTouched && mode === 'PHOTO') await this.clearPhotoPrivacyProjections(epoch);
-
         if (actual.commandType !== 'DUPLICATE_IGNORE') await this.refreshLoadedFacts(mode, epoch);
-        if (
-          mode === 'PHOTO' &&
-          (actual.commandType?.startsWith('PHOTO_GROUP') ||
-            actual.commandType === 'BATCH_EDIT_RENDER')
-        )
-          await this.refreshPhotoStacks(mode, epoch, actual.commandType === 'BATCH_EDIT_RENDER');
         if (privacyTouched) await getDesktopCacheBridge()?.clearCache();
         if (changes.epoch !== epoch || this.disposed) return;
       }
@@ -276,11 +261,6 @@ export class AssetOperationRefresher {
         this.addDestination(mode, ['ACTIVE', 'PRIVATE']);
       if (actual.commandType === 'BATCH_EDIT_RENDER' && actual.completed > 0)
         this.addDestination(mode, ['ACTIVE', 'PRIVATE']);
-      if (actual.kind === 'SEND') {
-        const target = mode === 'PHOTO' ? 'MATERIAL' : 'PHOTO';
-        this.dirtyMetadata.add(target);
-        if (actual.completed > 0) this.addDestination(target, ['ACTIVE', 'PRIVATE']);
-      }
     } catch (error) {
       // Retain the intent and retry on the next status response. A lost response
       // never means that an accepted deletion should be rolled back wholesale.
@@ -289,78 +269,6 @@ export class AssetOperationRefresher {
     } finally {
       this.reading.delete(key);
       await this.flush().catch(() => undefined);
-    }
-  }
-  private async clearPhotoPrivacyProjections(epoch: number) {
-    const cache = getEagleWorkspaceCache(this.client, this.ownerId, 'PHOTO');
-    const queries = this.client
-      .getQueryCache()
-      .findAll({ predicate: (query) => isPhotoPrivacyProjection(query.queryKey, this.ownerId) });
-    await this.client.cancelQueries({
-      predicate: (query) => isPhotoPrivacyProjection(query.queryKey, this.ownerId),
-    });
-    if (this.disposed || cache.operations.epoch !== epoch) return;
-    for (const query of queries) {
-      if (this.client.getQueryCache().get(query.queryHash) !== query) continue;
-      // A denied or offline refetch must not retain a previously visible face,
-      // task photo, location or statistic. Keep the scoped observer to refetch.
-      this.client.setQueryData(query.queryKey, null);
-    }
-  }
-  private async refreshPhotoStacks(
-    mode: LibraryMode,
-    epoch: number,
-    existingCollectionsOnly = false,
-  ) {
-    const cache = getEagleWorkspaceCache(this.client, this.ownerId, mode);
-    const queries = this.client.getQueryCache().findAll({
-      predicate: (query) =>
-        query.isActive() &&
-        isEagleAssetListKey(query.queryKey, this.ownerId, mode) &&
-        !isEagleAssetListKey(query.queryKey, this.ownerId, mode, 'TRASH'),
-    });
-    for (const query of queries) {
-      const data = query.state.data as InfiniteData<NormalizedEagleAssetPage, string> | undefined;
-      const fn = query.options.queryFn;
-      if (!data?.pages.length || typeof fn !== 'function') continue;
-      for (let index = 0; index < data.pages.length; index++) {
-        if (existingCollectionsOnly && !data.pages[index].photoStacks?.length) continue;
-        const fresh = await this.client.fetchQuery<NormalizedEagleAssetPage>({
-          queryKey: [...query.queryKey, 'operation-stack-page', data.pageParams[index]],
-          gcTime: 0,
-          staleTime: 0,
-          retry: 2,
-          queryFn: async ({ signal }) =>
-            (await fn({
-              client: this.client,
-              queryKey: query.queryKey,
-              signal,
-              pageParam: data.pageParams[index],
-              direction: 'forward',
-              meta: query.meta,
-            })) as NormalizedEagleAssetPage,
-        });
-        if (
-          this.disposed ||
-          cache.operations.epoch !== epoch ||
-          this.client.getQueryCache().get(query.queryHash) !== query
-        )
-          return;
-        // Only the collection projection changes. Loaded identity windows, page
-        // count and cursor history remain owned by the browse session.
-        this.client.setQueryData<InfiniteData<NormalizedEagleAssetPage, string>>(
-          query.queryKey,
-          (current) => {
-            if (!current || current.pageParams[index] !== data.pageParams[index]) return current;
-            return {
-              ...current,
-              pages: current.pages.map((page, pageIndex) =>
-                pageIndex === index ? { ...page, photoStacks: fresh.photoStacks ?? [] } : page,
-              ),
-            };
-          },
-        );
-      }
     }
   }
   private async refreshLoadedFacts(mode: LibraryMode, epoch: number) {
@@ -377,12 +285,7 @@ export class AssetOperationRefresher {
       ...new Set([
         ...queries.flatMap((query) => {
           const data = query.state.data as InfiniteData<NormalizedEagleAssetPage> | undefined;
-          return (
-            data?.pages.flatMap((page) => [
-              ...page.assetIds,
-              ...(page.photoStacks?.flatMap((stack) => stack.assetIds) ?? []),
-            ]) ?? []
-          );
+          return data?.pages.flatMap((page) => [...page.assetIds]) ?? [];
         }),
         ...details.flatMap((query) => {
           const data = query.state.data as { id?: string } | undefined;
@@ -426,9 +329,6 @@ export class AssetOperationRefresher {
                     pages: data.pages.map((page) => ({
                       ...page,
                       assetIds: page.assetIds.filter((id) => !missing.has(id)),
-                      photoStacks: page.photoStacks?.filter(
-                        (stack) => !stack.assetIds.some((id) => missing.has(id)),
-                      ),
                     })),
                   }
                 : data,
@@ -500,14 +400,6 @@ export class AssetOperationRefresher {
               {
                 ...first,
                 assetIds: [...page.assetIds, ...first.assetIds.filter((id) => !ids.has(id))],
-                photoStacks: [
-                  ...new Map(
-                    [...(first.photoStacks ?? []), ...(page.photoStacks ?? [])].map((stack) => [
-                      stack.id,
-                      stack,
-                    ]),
-                  ).values(),
-                ],
               },
               ...current.pages.slice(1),
             ],

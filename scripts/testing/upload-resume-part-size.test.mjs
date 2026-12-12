@@ -19,7 +19,7 @@ const PART_SIZE = 16 * 1024 * 1024;
 const FILE_SIZE = 17 * 1024 * 1024;
 
 function service(db, storage) {
-  return new EagleUploadService(db, storage, {}, {}, 'PHOTO');
+  return new EagleUploadService(db, storage, {}, {}, 'MATERIAL');
 }
 
 test('resumed multi-part uploads return and validate the persisted part size', async () => {
@@ -32,7 +32,7 @@ test('resumed multi-part uploads return and validate the persisted part size', a
     await db.$executeRaw`
       INSERT INTO "UploadSession"
         (id,"uploaderId","libraryMode",status,"originalName","mimeType",size,"partSize","objectKey","multipartUploadId","updatedAt")
-      VALUES (${sessionId},${OWNER},'PHOTO'::"LibraryMode",'INITIATED','photo.jpg','image/jpeg',${FILE_SIZE},${PART_SIZE},
+      VALUES (${sessionId},${OWNER},'MATERIAL'::"LibraryMode",'INITIATED','resume.jpg','image/jpeg',${FILE_SIZE},${PART_SIZE},
         ${`users/${OWNER}/assets/${sessionId}/photo.jpg`},'synthetic',now())
     `;
 

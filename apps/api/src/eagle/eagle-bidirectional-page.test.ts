@@ -4,7 +4,8 @@ import { EagleService } from './eagle.service';
 import { decodeEagleAssetCursor, encodeEagleAssetCursor } from './eagle-cursor';
 
 test('jumped lists can prepend nearest newer rows without crossing owner, privacy or mode', async () => {
-  for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+  {
+    const mode = 'MATERIAL' as const;
     const scope = { ownerId: 'owner', libraryMode: mode };
     const date = new Date('2026-01-02T00:00:00.000Z');
     let query: Record<string, unknown> = {};
@@ -25,7 +26,6 @@ test('jumped lists can prepend nearest newer rows without crossing owner, privac
             return rows;
           },
         },
-        eaglePhotoGroup: { findMany: async () => [] },
       } as never,
       undefined,
       mode,
@@ -34,7 +34,7 @@ test('jumped lists can prepend nearest newer rows without crossing owner, privac
       JSON.stringify({
         v: 5,
         ...scope,
-        sort: mode === 'PHOTO' ? 'CAPTURED_AT' : 'ADDED_AT',
+        sort: 'ADDED_AT',
         direction: 'NEWER',
         libraryAddedAt: date.toISOString(),
         id: 'a',
@@ -45,10 +45,7 @@ test('jumped lists can prepend nearest newer rows without crossing owner, privac
       result.items.map((x) => x.id),
       ['c', 'b'],
     );
-    assert.deepEqual(query.orderBy, [
-      { [mode === 'PHOTO' ? 'chronologicalAt' : 'libraryAddedAt']: 'asc' },
-      { id: 'asc' },
-    ]);
+    assert.deepEqual(query.orderBy, [{ libraryAddedAt: 'asc' }, { id: 'asc' }]);
     assert.equal(query.take, 3);
     const where = JSON.stringify(query.where);
     assert.match(where, /"ownerId":"owner"/);
@@ -75,61 +72,6 @@ test('jumped lists can prepend nearest newer rows without crossing owner, privac
   }
 });
 
-test('photo stack projection reports whether the group contains an edited copy', async () => {
-  const date = new Date('2026-01-02T00:00:00.000Z');
-  const rows = ['a', 'b'].map((id) => ({
-    id,
-    libraryAddedAt: date,
-    chronologicalAt: date,
-    createdAt: date,
-    renditions: [],
-    manualTagLinks: [],
-    byteSize: 0n,
-    libraryMode: 'PHOTO',
-    lifecycleStatus: 'READY',
-    mimeType: 'image/jpeg',
-    photoMetadata: { captureMetadataInherited: id === 'b' },
-  }));
-  const group = {
-    id: 'stack',
-    bestAssetId: 'a',
-    bestSelectedByUser: false,
-    members: [
-      {
-        assetId: 'a',
-        asset: {
-          lifecycleStatus: 'READY',
-          createdAt: date,
-          chronologicalAt: date,
-          mimeType: 'image/jpeg',
-          photoMetadata: { captureMetadataInherited: false },
-        },
-      },
-      {
-        assetId: 'b',
-        asset: {
-          lifecycleStatus: 'READY',
-          createdAt: date,
-          chronologicalAt: date,
-          mimeType: 'image/jpeg',
-          photoMetadata: { captureMetadataInherited: true },
-        },
-      },
-    ],
-  };
-  const service = new EagleService(
-    {
-      eagleAsset: { findMany: async () => rows },
-      eaglePhotoGroup: { findMany: async () => [group] },
-    } as never,
-    undefined,
-    'PHOTO',
-  );
-  const result = await service.listAssets('owner', { limit: 2 });
-  assert.equal(result.photoStacks?.[0]?.hasEditedMember, true);
-  assert.equal(result.photoStacks?.[0]?.bestAssetId, 'a');
-});
-
 test('timeline seek and offset windows expose a NEWER previous cursor', async () => {
   const date = new Date('2026-01-02T00:00:00.000Z');
   const rows = ['newer', 'older'].map((id) => ({
@@ -144,7 +86,6 @@ test('timeline seek and offset windows expose a NEWER previous cursor', async ()
   const service = new EagleService(
     {
       eagleAsset: { findMany: async () => rows },
-      eaglePhotoGroup: { findMany: async () => [] },
     } as never,
     undefined,
     'MATERIAL',
@@ -181,7 +122,6 @@ test('offset-only refresh pages expose a NEWER previous cursor', async () => {
           },
         ],
       },
-      eaglePhotoGroup: { findMany: async () => [] },
     } as never,
     undefined,
     'MATERIAL',
@@ -219,7 +159,6 @@ test('first page and empty pages do not expose a previous cursor', async () => {
   const service = new EagleService(
     {
       eagleAsset: { findMany: async () => current },
-      eaglePhotoGroup: { findMany: async () => [] },
     } as never,
     undefined,
     'MATERIAL',
@@ -235,7 +174,6 @@ test('timeline seek still rejects cursor and search combinations', async () => {
   const service = new EagleService(
     {
       eagleAsset: { findMany: async () => [] },
-      eaglePhotoGroup: { findMany: async () => [] },
     } as never,
     undefined,
     'MATERIAL',

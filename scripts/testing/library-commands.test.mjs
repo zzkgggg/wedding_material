@@ -33,7 +33,6 @@ const executors = createAssetOperationExecutors(db, storage);
 after(async () => {
   for (const ownerId of owners) {
     await db.eagleAssetOperation.deleteMany({ where: { ownerId } });
-    await db.eaglePhotoGroup.deleteMany({ where: { ownerId } });
     await db.eagleAssetManualTag.deleteMany({ where: { ownerId } });
     await db.eagleAsset.deleteMany({ where: { ownerId } });
     await db.eagleManualTag.deleteMany({ where: { ownerId } });
@@ -52,7 +51,7 @@ async function fixture(mode = 'MATERIAL') {
   await db.user.create({
     data: { id: ownerId, email: `${ownerId}@example.invalid`, passwordHash: 'synthetic-only' },
   });
-  const service = executors[mode === 'PHOTO' ? 1 : 0];
+  const service = executors[0];
   const principal = {
     sub: ownerId,
     role: 'USER',
@@ -112,7 +111,7 @@ async function fixture(mode = 'MATERIAL') {
   return { ownerId, mode, service, principal, add, tag, enqueue, state, drain };
 }
 
-for (const mode of ['MATERIAL', 'PHOTO'])
+for (const mode of ['MATERIAL'])
   test(`${mode} accepts while publication lock is held, then applies relative tags to current metadata`, async () => {
     const f = await fixture(mode);
     const asset = await f.add();
@@ -220,30 +219,6 @@ test('metadata conflicts isolate stale resources without rejecting healthy batch
   assert.deepEqual(linked.map((row) => row.assetId).sort(), [rows[0].id, rows[2].id].sort());
 });
 
-test('PHOTO group commands use original atomic publication and owner-scoped admission', async () => {
-  const f = await fixture('PHOTO');
-  const first = await f.add();
-  const second = await f.add();
-  const op = await f.service.enqueueCommand(f.principal, {
-    type: 'PHOTO_GROUP_CREATE',
-    payload: { assetIds: [first.id, second.id] },
-  });
-  assert.equal((await f.drain(op.id)).state, 'COMPLETED');
-  const groups = await db.eaglePhotoGroup.findMany({
-    where: { ownerId: f.ownerId },
-    include: { members: true },
-  });
-  assert.equal(groups.length, 1);
-  assert.equal(groups[0].members.length, 2);
-  await assert.rejects(
-    f.service.enqueueCommand(f.principal, {
-      type: 'PHOTO_GROUP_UPDATE',
-      payload: { id: randomUUID(), dismissed: true },
-    }),
-    (error) => error.getStatus?.() === 404,
-  );
-});
-
 test('private grants are checked again when queued publication starts', async () => {
   const f = await fixture();
   const asset = await f.add({ isPrivate: true });
@@ -333,7 +308,7 @@ test('background intent runs independently and rejects a stolen lease before pub
   );
 });
 
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode} consecutive accepted edits preserve both changes from the same visible row version`, async () => {
     const f = await fixture(mode);
     const asset = await f.add();

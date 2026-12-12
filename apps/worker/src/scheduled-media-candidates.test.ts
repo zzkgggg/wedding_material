@@ -28,6 +28,34 @@ test('interactive and recent positive hints retain the 30s discovery bound', asy
   }
 });
 
+test('discovery offers a retired library purges only; revalidation of known IDs needs no eligibility', async () => {
+  const queries: string[] = [];
+  const { selectScheduledMediaCandidates } = await import('./scheduled-media-candidates');
+  const client = {
+    $queryRaw: async (sql: { text: string }) => {
+      queries.push(sql.text);
+      return [];
+    },
+  } as never;
+  const input = {
+    where: { lane: 'MAINTENANCE', kind: 'PURGE_ASSET' },
+    take: 50,
+  } as ClaimFindManyInput;
+  await selectScheduledMediaCandidates(client, input, true, false, { resource: 'LOCAL' });
+  await selectScheduledMediaCandidates(client, input, true, false, {
+    resource: 'LOCAL',
+    candidateIds: ['known-id'],
+  });
+  const [discovery, revalidation] = queries;
+  assert.equal(queries.length, 2);
+  assert.match(
+    discovery!,
+    /JOIN task_policy_snapshot eligibility ON eligibility\."ownerId"=job\."ownerId" AND eligibility\."libraryMode"=job\."libraryMode"\s+AND \(NOT eligibility\."purgeOnly" OR job\.kind='PURGE_ASSET'\)/,
+  );
+  // Hints were discovered under the same policy; they only have to be rechecked for current state.
+  assert.doesNotMatch(revalidation!, /task_policy_snapshot/);
+});
+
 test('known candidate IDs use bounded upload lookups instead of materializing all recent uploads', async () => {
   let query = '';
   const { selectScheduledMediaCandidates } = await import('./scheduled-media-candidates');

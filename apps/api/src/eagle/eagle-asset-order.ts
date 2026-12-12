@@ -3,8 +3,9 @@ import type { LibraryMode } from '@prisma/client';
 export type EagleAssetSort = 'CAPTURED_AT' | 'ADDED_AT';
 export type EagleAssetOrder = EagleAssetSort | 'DELETED_AT';
 
-export function defaultAssetSort(mode: LibraryMode): EagleAssetSort {
-  return mode === 'PHOTO' ? 'CAPTURED_AT' : 'ADDED_AT';
+export function defaultAssetSort(_mode: LibraryMode): EagleAssetSort {
+  // The material library is the only library; newest imports come first.
+  return 'ADDED_AT';
 }
 
 export function assetDateField(

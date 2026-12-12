@@ -32,11 +32,11 @@ try {
     const asset='00000000-0000-4000-8000-000000000001', rendition='00000000-0000-4000-8000-000000000002';
     const tileAsset='00000000-0000-4000-8000-000000000003', pyramid='00000000-0000-4000-8000-000000000004';
     let bodies=0, validations=0;
-    const script = \`(async()=>{const renditions=[];for(const libraryMode of ['MATERIAL','PHOTO']){const u=window.sekerDesktop.createMediaUrl({libraryMode,kind:'RENDITION',renditionKind:'THUMBNAIL',assetId:'\${asset}',renditionId:'\${rendition}'});for(let i=0;i<2;i++){const response=await fetch(u,{credentials:'include'});renditions.push({mode:libraryMode,body:await response.text(),cacheResult:response.headers.get('x-sekereagle-cache-result')});}}const tiles=[];const tileUrl=window.sekerDesktop.createMediaUrl({libraryMode:'MATERIAL',kind:'TILE',assetId:'\${tileAsset}',pyramidId:'\${pyramid}',level:0,x:0,y:0});for(let i=0;i<2;i++){const response=await fetch(tileUrl,{credentials:'include'});tiles.push({body:await response.text(),cacheResult:response.headers.get('x-sekereagle-cache-result')});}return {renditions,tiles};})()\`;
+    const script = \`(async()=>{const renditions=[];{const libraryMode='MATERIAL';const u=window.sekerDesktop.createMediaUrl({libraryMode,kind:'RENDITION',renditionKind:'THUMBNAIL',assetId:'\${asset}',renditionId:'\${rendition}'});for(let i=0;i<2;i++){const response=await fetch(u,{credentials:'include'});renditions.push({mode:libraryMode,body:await response.text(),cacheResult:response.headers.get('x-sekereagle-cache-result')});}}const tiles=[];const tileUrl=window.sekerDesktop.createMediaUrl({libraryMode:'MATERIAL',kind:'TILE',assetId:'\${tileAsset}',pyramidId:'\${pyramid}',level:0,x:0,y:0});for(let i=0;i<2;i++){const response=await fetch(tileUrl,{credentials:'include'});tiles.push({body:await response.text(),cacheResult:response.headers.get('x-sekereagle-cache-result')});}return {renditions,tiles};})()\`;
     const server=createServer((request,response)=>{
       if(request.url==='/') {response.setHeader('Content-Security-Policy', desktopContentSecurityPolicy);response.end('<!doctype html><title>Cache verification</title>');return;}
       if(request.url==='/api/eagle/assets/'+tileAsset+'/pyramid') {response.setHeader('Content-Type','application/json');response.end(JSON.stringify({id:pyramid,width:512,height:512,tileSize:256,overlap:0,format:'webp',maxLevel:1,tileUrlTemplate:'/api/eagle/assets/'+tileAsset+'/pyramids/'+pyramid+'/tiles/{level}/{x}/{y}'}));return;}
-      const isTile=request.url?.includes('/pyramids/');const mode=request.url?.startsWith('/api/photos/')?'PHOTO':'MATERIAL';const etag=isTile?'"tile"':'"'+mode+'"';
+      const isTile=request.url?.includes('/pyramids/');const mode='MATERIAL';const etag=isTile?'"tile"':'"'+mode+'"';
       response.setHeader('X-SekerEagle-Desktop-Cache','public-derived-v1');response.setHeader('ETag',etag);
       if(request.headers['if-none-match']===etag){validations++;response.writeHead(304);response.end();return;}
       bodies++;response.setHeader('Content-Type','image/webp');const body=isTile?'TILE':mode;response.setHeader('Content-Length',String(body.length));response.end(body);
@@ -52,7 +52,7 @@ try {
     protocol.handle('sekereagle-media',async request=>{if(!isAllowedMediaOrigin(origin,request.headers.get('origin')))return new Response(null,{status:403});const result=await controller.resolve(request.url);if(result.source==='upstream')return result.response;if(result.source==='error')return new Response(null,{status:result.status});const stream=createReadStream(result.filePath);stream.on('close',()=>engine.release(result.leaseId));return new Response(Readable.toWeb(stream),{headers:{...mediaCorsHeaders(origin),'content-type':result.contentType,'x-sekereagle-cache-result':result.cacheResult}});});
     const window=new BrowserWindow({show:false,webPreferences:{contextIsolation:true,sandbox:true,preload:${JSON.stringify(join(root, 'apps/desktop/dist/preload.cjs'))}}});
     window.webContents.on('console-message',(event)=>process.stderr.write(String(event.message)+'\\n'));
-    try {await window.loadURL(origin);const results=await window.webContents.executeJavaScript(script);const waitUntil=Date.now()+5000;while(validations<2&&Date.now()<waitUntil)await new Promise(resolve=>setTimeout(resolve,25));process.stdout.write('CACHE_VERIFICATION '+JSON.stringify({results,bodies,validations,photoStats:controller.getRequestStats(buildNamespaceId('fixture','d'.repeat(64),'PHOTO')),materialStats:controller.getRequestStats(buildNamespaceId('fixture','d'.repeat(64),'MATERIAL'))})+'\\n');}
+    try {await window.loadURL(origin);const results=await window.webContents.executeJavaScript(script);const waitUntil=Date.now()+5000;while(validations<2&&Date.now()<waitUntil)await new Promise(resolve=>setTimeout(resolve,25));process.stdout.write('CACHE_VERIFICATION '+JSON.stringify({results,bodies,validations,materialStats:controller.getRequestStats(buildNamespaceId('fixture','d'.repeat(64),'MATERIAL'))})+'\\n');}
     finally{window.destroy();await engine.close();server.close();app.quit();}
     })().catch(error=>{process.stderr.write(String(error.stack ?? error));app.exit(1);});
   `;
@@ -98,8 +98,6 @@ try {
     [
       ['MATERIAL', 'MATERIAL', 'MISS'],
       ['MATERIAL', 'MATERIAL', 'OPTIMISTIC'],
-      ['PHOTO', 'PHOTO', 'MISS'],
-      ['PHOTO', 'PHOTO', 'OPTIMISTIC'],
     ],
   );
   assert.deepEqual(
@@ -109,12 +107,8 @@ try {
       ['TILE', 'LOCAL'],
     ],
   );
-  assert.equal(evidence.bodies, 3);
-  assert.equal(evidence.validations, 2);
-  assert.equal(evidence.photoStats.missCount, 1);
-  assert.equal(evidence.photoStats.localHitCount, 1);
-  assert.equal(evidence.photoStats.revalidatedHitCount, 0);
-  assert.equal(evidence.photoStats.savedBytes, 5);
+  assert.equal(evidence.bodies, 2);
+  assert.equal(evidence.validations, 1);
   assert.equal(evidence.materialStats.missCount, 2);
   assert.equal(evidence.materialStats.localHitCount, 2);
   assert.equal(evidence.materialStats.savedBytes, 12);

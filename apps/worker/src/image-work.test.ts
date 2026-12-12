@@ -13,7 +13,6 @@ test('shared local and remote image work preserves exact outputs and bounds', as
     assetMimeType: 'image/jpeg',
     sourceMimeType: 'image/jpeg',
     kind: 'GENERATE_RENDITIONS',
-    mode: 'MATERIAL',
     detailsOnly: false,
     verifiesOriginalHash: true,
   } as const;
@@ -43,7 +42,6 @@ test('binary image result avoids base64 expansion for real noisy image outputs',
     assetMimeType: 'image/jpeg',
     sourceMimeType: 'image/jpeg',
     kind: 'GENERATE_RENDITIONS',
-    mode: 'MATERIAL',
     detailsOnly: false,
     verifiesOriginalHash: true,
   } as const;
@@ -58,12 +56,11 @@ test('binary image result avoids base64 expansion for real noisy image outputs',
   assert.ok(encoded.length < binary + 65536);
 });
 
-test('remote metadata rejects invalid dimensions, exposure values and live-photo identifiers', async () => {
+test('remote metadata rejects invalid dimensions and live-photo identifiers', async () => {
   const work = {
     assetMimeType: 'image/jpeg',
     sourceMimeType: 'image/jpeg',
     kind: 'GENERATE_RENDITIONS',
-    mode: 'MATERIAL',
     detailsOnly: false,
     verifiesOriginalHash: true,
   } as const;
@@ -82,37 +79,8 @@ test('remote metadata rejects invalid dimensions, exposure values and live-photo
   result.result.metadata.autoOrient = { width: 1e9, height: 1e9 };
   await assert.rejects(decodeImageWork(encodeImageWork(result), work), /INVALID_IMAGE_RESULT/);
   result.result.metadata.autoOrient = orientation;
-  if ('photoAnalysis' in result.result) {
-    result.result.photoAnalysis = { iso: 'x' } as never;
-    await assert.rejects(decodeImageWork(encodeImageWork(result), work), /INVALID_IMAGE_RESULT/);
-    result.result.photoAnalysis = null;
-    result.result.livePhoto = { identifier: 42, motion: null } as never;
-    await assert.rejects(decodeImageWork(encodeImageWork(result), work), /INVALID_IMAGE_RESULT/);
-  }
-});
-
-test('the photo browse producer enforces its compact envelope without changing material or detail limits', async () => {
-  const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#123456' } })
-    .jpeg()
-    .toBuffer();
-  const work = {
-    assetMimeType: 'image/jpeg',
-    sourceMimeType: 'image/jpeg',
-    kind: 'GENERATE_RENDITIONS',
-    mode: 'PHOTO',
-    detailsOnly: false,
-    verifiesOriginalHash: true,
-  } as const;
-  const result = await processImageWork(
-    (async function* () {
-      yield image;
-    })(),
-    { ...work, mode: 'MATERIAL' },
-  );
-  result.result.rendered![0]!.output.data = Buffer.alloc(33 * 1024 ** 2);
-  assert.throws(() => encodeImageWork(result, work), /IMAGE_RESULT_TOO_LARGE/);
-  assert.doesNotThrow(() => encodeImageWork(result, { ...work, detailsOnly: true }));
-  assert.doesNotThrow(() => encodeImageWork(result, { ...work, mode: 'MATERIAL' }));
+  result.result.livePhoto = { identifier: 42, motion: null } as never;
+  await assert.rejects(decodeImageWork(encodeImageWork(result), work), /INVALID_IMAGE_RESULT/);
 });
 
 test('remote color results must prove the current palette processor version before publication', async () => {
@@ -126,7 +94,6 @@ test('remote color results must prove the current palette processor version befo
     sourceMimeType: 'image/png',
     kind: 'EXTRACT_COLOR_PALETTE',
     processorVersion: 'color-v4-eagle-basic',
-    mode: 'MATERIAL',
     detailsOnly: false,
     verifiesOriginalHash: false,
   } as const;

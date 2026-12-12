@@ -23,7 +23,6 @@ import {
 } from '@sekereagle/library-core';
 import { mediaQueueAgeOrder } from './media-queue-policy';
 import { MediaResourcePool, type MediaResource } from './media-resource-pool';
-import { canAdvancePhotoMap, runPhotoMapBuildStep } from './photo-map-build';
 import { reconcileSmartFolderSpaces, runSmartFolderBuildStep } from './smart-folder-build';
 import { SmartFolderBuildRunner } from './smart-folder-runner';
 import { EmbeddingProcessor } from './embedding-job';
@@ -58,12 +57,11 @@ import {
 } from '@prisma/client';
 import { assertSafeRuntimeTarget, describeRuntimeTarget } from '@sekereagle/config';
 import { parseProcessingJobKinds, availableProcessingJobKinds } from './processing-policy';
-import { stopFaceInference } from './photo-faces';
 import {
   createScheduledMediaSelector,
   invalidateMediaCandidates,
 } from './scheduled-media-candidates';
-import { taskPolicyAllowsSql } from '@sekereagle/library-persistence';
+import { libraryIsRunningSql, taskPolicyAllowsSql } from '@sekereagle/library-persistence';
 import { claimNextMediaJob } from './job-claim';
 import {
   assertDedicatedMediaNodeConfig,
@@ -111,8 +109,6 @@ let wakeScheduler: JobWakeScheduler | undefined;
 let wakeListener: PostgresWakeListener | undefined;
 let smartFolderRunner: SmartFolderBuildRunner | undefined;
 let buildingSmartFolder = false;
-let buildingPhotoMap = false;
-let lastPhotoMapStep = 0;
 let stopping = false;
 let activeTagBuildCount = 0;
 let objectDeletionRunner: ObjectDeletionRunner | undefined;
@@ -122,8 +118,7 @@ const runBackgroundProcessing = backgroundProcessingEnabled(
 const configuredJobKinds = parseProcessingJobKinds(process.env.EAGLE_PROCESSING_JOB_KINDS);
 const dedicatedMediaNode = process.env.EAGLE_DEDICATED_MEDIA_NODE === '1';
 assertDedicatedMediaNodeConfig(dedicatedMediaNode, configuredJobKinds);
-const facesConfigured = Boolean(process.env.PHOTO_FACE_PYTHON && process.env.PHOTO_FACE_MODEL_DIR);
-let allowedJobKinds = availableProcessingJobKinds(configuredJobKinds, facesConfigured);
+let allowedJobKinds = availableProcessingJobKinds(configuredJobKinds);
 const runTagBuilds = runBackgroundProcessing && configuredJobKinds === undefined;
 const runVideoTranscoding = videoTranscodingEnabled(process.env.EAGLE_VIDEO_TRANSCODING_ENABLED);
 const configuredConcurrency = Number(process.env.EAGLE_INTERACTIVE_CONCURRENCY ?? '1');
@@ -182,11 +177,7 @@ async function heartbeat(): Promise<void> {
     embeddingReadiness = await embeddingClient.readiness();
     const runtime = embeddingClient.computeRuntime;
     resourcePool.setEmbeddingLimit(runtime?.backgroundLimit ?? legacyEmbeddingLimit);
-    const remoteKinds = remoteMediaKinds(runtime);
-    allowedJobKinds = availableProcessingJobKinds(
-      configuredJobKinds,
-      facesConfigured || remoteKinds.includes('ANALYZE_PHOTO_FACES'),
-    );
+    allowedJobKinds = availableProcessingJobKinds(configuredJobKinds);
     resourcePool.setRemoteMediaLimit(
       Math.min(
         16,
@@ -195,7 +186,7 @@ async function heartbeat(): Promise<void> {
             (n) =>
               n.enabled &&
               n.health === 'READY' &&
-              n.operations.some((op) => ['image', 'faces', 'pyramid', 'video'].includes(op)),
+              n.operations.some((op) => ['image', 'pyramid', 'video'].includes(op)),
           )
           .reduce((sum, n) => sum + n.concurrency, 0) ?? 0,
       ),
@@ -204,15 +195,11 @@ async function heartbeat(): Promise<void> {
     const capabilities = {
       embedding: embeddingReadiness,
       background: runBackgroundProcessing,
-      jobKinds: allowedJobKinds ? [...allowedJobKinds] : null,
-      dedicatedMediaKinds: dedicatedMediaNode && allowedJobKinds ? [...allowedJobKinds] : null,
+      jobKinds: [...allowedJobKinds],
+      dedicatedMediaKinds: dedicatedMediaNode ? [...allowedJobKinds] : null,
       video: runVideoTranscoding,
       tagBuilds: runTagBuilds,
-      smartFolders:
-        runBackgroundProcessing &&
-        (!allowedJobKinds || allowedJobKinds.includes('GENERATE_EMBEDDING')),
-      photoMap: runBackgroundProcessing,
-      faces: facesConfigured || remoteKinds.includes('ANALYZE_PHOTO_FACES'),
+      smartFolders: runBackgroundProcessing && allowedJobKinds.includes('GENERATE_EMBEDDING'),
       compute: runtime ? (JSON.parse(JSON.stringify(runtime)) as Prisma.InputJsonValue) : null,
     };
     await prisma.eagleProcessingWorkerHeartbeat.upsert({
@@ -293,10 +280,8 @@ async function claimJob(resource: MediaResource): Promise<EagleAssetProcessingJo
   const remoteKinds = remoteMediaKinds(embeddingClient.computeRuntime);
   const claimKinds =
     resource === 'REMOTE_MEDIA'
-      ? remoteKinds.filter((k) => !allowedJobKinds || allowedJobKinds.includes(k))
-      : resource === 'LOCAL' && !facesConfigured
-        ? availableProcessingJobKinds(allowedJobKinds, false)
-        : allowedJobKinds;
+      ? remoteKinds.filter((k) => allowedJobKinds.includes(k))
+      : allowedJobKinds;
   if (resource === 'REMOTE_MEDIA' && !remoteKinds.length) return null;
   const sequence = claimSequence[resource]++;
   for (const age of mediaQueueAgeOrder(sequence)) {
@@ -372,7 +357,6 @@ const mediaJobContext = {
   remoteMediaClient,
   embeddingProcessor,
   runVideoTranscoding,
-  facesConfigured,
   remoteKinds: () => remoteMediaKinds(embeddingClient.computeRuntime),
   resourcePool,
   sourceCache,
@@ -445,30 +429,6 @@ async function poll(): Promise<void> {
       resourceBudget('REMOTE_MEDIA'),
     )
     .catch(reportLoopError);
-  if (resourcePool.active('LOCAL') >= workerConcurrency || buildingPhotoMap) return;
-  if (
-    runBackgroundProcessing &&
-    activeTagBuildCount === 0 &&
-    !buildingSmartFolder &&
-    !buildingPhotoMap &&
-    canAdvancePhotoMap(
-      Date.now(),
-      lastPhotoMapStep,
-      resourcePool.active('LOCAL'),
-      workerConcurrency,
-    )
-  ) {
-    buildingPhotoMap = true;
-    lastPhotoMapStep = Date.now();
-    try {
-      await runPhotoMapBuildStep(prisma);
-    } catch (error) {
-      reportLoopError(error);
-    } finally {
-      buildingPhotoMap = false;
-    }
-  }
-
   void resourcePool
     .fill('LOCAL', () => claimJob('LOCAL'), processClaimedJob, resourceBudget('LOCAL'))
     .catch(reportLoopError);
@@ -488,7 +448,7 @@ async function nextQueueWakeAt(now = new Date()): Promise<Date | null> {
     prisma.$queryRaw<PendingMediaWakeRow[]>(buildMediaWakeQuery(allowedJobKinds)),
     runTagBuilds
       ? prisma.$queryRaw<Array<{ ownerId: string; libraryMode: LibraryMode; availableAt: Date }>>(
-          Prisma.sql`SELECT b."ownerId",b."libraryMode",min(b."availableAt") AS "availableAt" FROM "EagleTagSemanticBuild" b WHERE b.status='PENDING' AND ${taskPolicyAllowsSql(Prisma.sql`b."ownerId"`, Prisma.sql`b."libraryMode"`, Prisma.sql`'TAG_INDEX'`)} GROUP BY b."ownerId",b."libraryMode"`,
+          Prisma.sql`SELECT b."ownerId",b."libraryMode",min(b."availableAt") AS "availableAt" FROM "EagleTagSemanticBuild" b WHERE b.status='PENDING' AND ${libraryIsRunningSql(Prisma.sql`b`)} AND ${taskPolicyAllowsSql(Prisma.sql`b."ownerId"`, Prisma.sql`b."libraryMode"`, Prisma.sql`'TAG_INDEX'`)} GROUP BY b."ownerId",b."libraryMode"`,
         )
       : Promise.resolve([]),
     prisma.eagleProcessingSetting.findMany(),
@@ -657,7 +617,6 @@ function hasActiveWork(): boolean {
     resourcePool.activeCount > 0 ||
     activeTagBuildCount > 0 ||
     buildingSmartFolder ||
-    buildingPhotoMap ||
     checkingHeartbeat ||
     Boolean(objectDeletionRunner?.active)
   );
@@ -698,7 +657,6 @@ async function stop(signal: string): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   if (forced) await releaseInFlightJobs();
-  stopFaceInference();
   await prisma.eagleProcessingWorkerHeartbeat.deleteMany({ where: { workerId } });
   await prisma.$disconnect();
   storage.destroy();
@@ -757,7 +715,7 @@ async function main(): Promise<void> {
     (!allowedJobKinds || allowedJobKinds.includes('GENERATE_EMBEDDING'))
   ) {
     const tick = async (allowModelRequest: boolean) => {
-      if (stopping || buildingSmartFolder || buildingPhotoMap) return;
+      if (stopping || buildingSmartFolder) return;
       buildingSmartFolder = true;
       let continueImmediately = false;
       try {

@@ -7,7 +7,7 @@ const expiredBefore = new Date(now.getTime() - MEDIA_LEASE_MS);
 const job = {
   id: 'job',
   ownerId: 'owner',
-  libraryMode: 'PHOTO' as const,
+  libraryMode: 'MATERIAL' as const,
   assetId: 'asset',
   assetRevision: 2,
   status: 'PROCESSING',

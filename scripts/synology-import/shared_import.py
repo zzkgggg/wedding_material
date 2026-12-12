@@ -1,4 +1,4 @@
-"""One-shot managed PHOTO import; source files are read-only and never a live library."""
+"""One-shot managed MATERIAL import; source files are read-only and never a live library."""
 import argparse
 import contextlib
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
@@ -317,8 +317,8 @@ class Api:
         self.owner = None
 
     def request(self, method, path, body=None):
-        if path != '/auth/me' and not re.fullmatch(r'/photos/uploads(?:/[a-f0-9-]+(?:/parts(?:/\d+)?|/complete)?)?', path):
-            raise ValueError('PHOTO_ENDPOINT_REQUIRED')
+        if path != '/auth/me' and not re.fullmatch(r'/eagle/uploads(?:/[a-f0-9-]+(?:/parts(?:/\d+)?|/complete)?)?', path):
+            raise ValueError('MATERIAL_ENDPOINT_REQUIRED')
         connection = http.client.HTTPConnection('api', 3000, timeout=180)
         try:
             data = json.dumps(body).encode() if body is not None else None
@@ -373,7 +373,7 @@ class Api:
 def await_finalization(api, session_id, timeout=600):
     deadline = time.monotonic() + timeout
     while not STOP:
-        session = api.request('GET', '/photos/uploads/'+session_id)
+        session = api.request('GET', '/eagle/uploads/'+session_id)
         status = session.get('status')
         if status == 'COMPLETED' and session.get('eagleAssetId'):
             return session
@@ -411,15 +411,15 @@ def upload_one(root, journal, row, api):
         hashed = time.monotonic()
         session_id, part_size = row['session_id'], row['part_size']
         if session_id:
-            session = api.request('GET', '/photos/uploads/'+session_id)
+            session = api.request('GET', '/eagle/uploads/'+session_id)
             if session['status'] == 'COMPLETED':
                 journal.update(path, status='IMPORTED', asset_id=session['eagleAssetId'], media_status=session.get('assetStatus'))
                 return
             if session['status'] in ('ASSEMBLED', 'FAILED'):
-                parts = api.request('GET', '/photos/uploads/'+session_id+'/parts')['parts']
+                parts = api.request('GET', '/eagle/uploads/'+session_id+'/parts')['parts']
                 if not parts:
                     raise ValueError('ASSEMBLED_PARTS_MISSING')
-                result = api.request('POST', '/photos/uploads/'+session_id+'/complete', {'parts': [{'partNumber': p['partNumber'], 'etag': p['etag']} for p in parts]})
+                result = api.request('POST', '/eagle/uploads/'+session_id+'/complete', {'parts': [{'partNumber': p['partNumber'], 'etag': p['etag']} for p in parts]})
                 if isinstance(result.get('assetId'), str):
                     asset_id, media_status = result['assetId'], 'PROCESSING'
                 else:
@@ -432,13 +432,13 @@ def upload_one(root, journal, row, api):
             elif session['status'] != 'INITIATED':
                 raise ApiError(409)
         if not session_id:
-            session = api.request('POST', '/photos/uploads', {'originalName': row['upload_name'], 'size': row['size'],
+            session = api.request('POST', '/eagle/uploads', {'originalName': row['upload_name'], 'size': row['size'],
                                   'mimeType': row['mime'], 'contentSha256': sha, 'duplicatePolicy': 'SKIP'})
             session_id, part_size = session['id'], session['partSize']
             if not re.fullmatch(r'[a-f0-9-]{36}', session_id) or not 0 < part_size <= 64*1024*1024:
                 raise ValueError('UPLOAD_SESSION_INVALID')
             journal.update(path, status='UPLOADING', session_id=session_id, part_size=part_size)
-        existing = {x['partNumber']: x for x in api.request('GET', '/photos/uploads/'+session_id+'/parts')['parts']}
+        existing = {x['partNumber']: x for x in api.request('GET', '/eagle/uploads/'+session_id+'/parts')['parts']}
         parts = []
         for index, offset in enumerate(range(0, row['size'], part_size), 1):
             if STOP:
@@ -448,13 +448,13 @@ def upload_one(root, journal, row, api):
             if part and part.get('size') == size:
                 etag = part['etag']
             else:
-                signed = api.request('POST', '/photos/uploads/'+session_id+'/parts/'+str(index), {})
+                signed = api.request('POST', '/eagle/uploads/'+session_id+'/parts/'+str(index), {})
                 etag = api.part(signed['uploadUrl'], index, fd, offset, size)
             parts.append({'partNumber': index, 'etag': etag})
         if fingerprint(os.fstat(fd)) != {k: row[k] if k == 'size' else str(row[k]) for k in fingerprint(os.fstat(fd))}:
             raise ValueError('SOURCE_CHANGED')
         transferred = time.monotonic()
-        result = api.request('POST', '/photos/uploads/'+session_id+'/complete', {'parts': parts})
+        result = api.request('POST', '/eagle/uploads/'+session_id+'/complete', {'parts': parts})
         if isinstance(result.get('assetId'), str):
             asset_id, media_status = result['assetId'], 'PROCESSING'
         else:
@@ -475,7 +475,7 @@ def await_processing(journal, api):
             return
         for row in rows:
             try:
-                result = api.request('GET', '/photos/uploads/'+row['session_id'])
+                result = api.request('GET', '/eagle/uploads/'+row['session_id'])
             except ApiError as error:
                 if error.status in (401, 403) or error.status < 500:
                     raise

@@ -36,23 +36,25 @@ test('scoped cursor cannot cross library mode or owner', () => {
 });
 
 test('explicit time ordering binds a cursor to owner, mode and effective date field', () => {
-  const scope = { ownerId: 'owner-a', libraryMode: 'PHOTO' as const };
+  const scope = { ownerId: 'owner-a', libraryMode: 'MATERIAL' as const };
   const value = { id: 'asset', libraryAddedAt: new Date('2026-10-01') };
   const cursor = encodeEagleAssetCursor(value, scope, 'ADDED_AT');
   assert.deepEqual(decodeEagleAssetCursor(cursor, scope, 'ADDED_AT'), value);
   assert.throws(() => decodeEagleAssetCursor(cursor, scope, 'CAPTURED_AT'));
-  assert.throws(() => decodeEagleAssetCursor(cursor, scope));
+  // The material default is ADDED_AT, so omitting the sort keeps the same field.
+  assert.deepEqual(decodeEagleAssetCursor(cursor, scope), value);
   assert.throws(() => decodeEagleAssetCursor(cursor, { ...scope, ownerId: 'other' }, 'ADDED_AT'));
   assert.throws(() =>
-    decodeEagleAssetCursor(cursor, { ...scope, libraryMode: 'MATERIAL' }, 'ADDED_AT'),
+    decodeEagleAssetCursor(cursor, { ...scope, libraryMode: 'PHOTO' }, 'ADDED_AT'),
   );
-  const legacy = encodeEagleAssetCursor(value, scope);
-  assert.deepEqual(decodeEagleAssetCursor(legacy, scope, 'CAPTURED_AT'), value);
-  assert.throws(() => decodeEagleAssetCursor(legacy, scope, 'ADDED_AT'));
+  const captured = encodeEagleAssetCursor(value, scope, 'CAPTURED_AT');
+  assert.deepEqual(decodeEagleAssetCursor(captured, scope, 'CAPTURED_AT'), value);
+  assert.throws(() => decodeEagleAssetCursor(captured, scope));
+  assert.throws(() => decodeEagleAssetCursor(captured, scope, 'ADDED_AT'));
 });
 
 test('trash cursors bind to deletion time and cannot page library date order', () => {
-  const scope = { ownerId: 'owner-a', libraryMode: 'PHOTO' as const };
+  const scope = { ownerId: 'owner-a', libraryMode: 'MATERIAL' as const };
   const value = { id: 'asset', libraryAddedAt: new Date('2026-10-01') };
   const trash = encodeEagleAssetCursor(value, scope, 'DELETED_AT');
   assert.deepEqual(decodeEagleAssetCursor(trash, scope, 'DELETED_AT'), value);
@@ -65,11 +67,11 @@ test('trash cursors bind to deletion time and cannot page library date order', (
 });
 
 test('newer navigation cursor preserves owner, mode and date-order fences', () => {
-  const scope = { ownerId: 'owner-a', libraryMode: 'PHOTO' as const };
+  const scope = { ownerId: 'owner-a', libraryMode: 'MATERIAL' as const };
   const payload = {
     v: 5,
     ...scope,
-    sort: 'CAPTURED_AT',
+    sort: 'ADDED_AT',
     direction: 'NEWER',
     libraryAddedAt: '2026-01-02T00:00:00.000Z',
     id: 'anchor',
@@ -81,10 +83,8 @@ test('newer navigation cursor preserves owner, mode and date-order fences', () =
     direction: 'NEWER',
   });
   assert.throws(() => decodeEagleAssetCursor(encode(payload), { ...scope, ownerId: 'other' }));
-  assert.throws(() =>
-    decodeEagleAssetCursor(encode(payload), { ...scope, libraryMode: 'MATERIAL' }),
-  );
-  assert.throws(() => decodeEagleAssetCursor(encode(payload), scope, 'ADDED_AT'));
+  assert.throws(() => decodeEagleAssetCursor(encode(payload), { ...scope, libraryMode: 'PHOTO' }));
+  assert.throws(() => decodeEagleAssetCursor(encode(payload), scope, 'CAPTURED_AT'));
   assert.throws(() => decodeEagleAssetCursor(encode({ ...payload, direction: 'INVALID' }), scope));
   assert.throws(() => decodeEagleAssetCursor(encode(payload)));
 });

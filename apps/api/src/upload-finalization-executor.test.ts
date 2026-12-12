@@ -6,7 +6,7 @@ const job = {
   id: 'job-1',
   uploadSessionId: 'session-1',
   attempts: 1,
-  libraryMode: 'PHOTO' as const,
+  libraryMode: 'MATERIAL' as const,
 };
 
 function executor(options: {

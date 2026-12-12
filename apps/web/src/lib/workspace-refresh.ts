@@ -8,6 +8,7 @@ import {
 import { request } from './api-client';
 import { ApiError } from './api-error';
 import { retryRefreshDelay } from './refresh-policy';
+import type { LibraryMode } from './library-api-scope';
 import {
   eagleAssetListFilters,
   eagleQuerySection,
@@ -22,15 +23,13 @@ export type WorkspaceRefreshObservation = {
   snapshot?: WorkspaceChanges;
   error?: string;
   /** Local invalidation only; never substitutes for database change watermarks. */
-  commandChanges?: Partial<
-    Record<'MATERIAL' | 'PHOTO', Partial<Record<WorkspaceChangeKind, number>>>
-  >;
+  commandChanges?: Partial<Record<'MATERIAL', Partial<Record<WorkspaceChangeKind, number>>>>;
 };
 /** Wake existing local-state observers from a durable terminal receipt, with no network probe. */
 export function publishWorkspaceCommandCompletion(
   client: QueryClient,
   ownerId: string,
-  mode: 'MATERIAL' | 'PHOTO',
+  mode: LibraryMode,
   commandType: string,
 ) {
   const recommendations =
@@ -47,8 +46,7 @@ export function publishWorkspaceCommandCompletion(
     commandType.startsWith('PROCESSING_') ||
     commandType.startsWith('VECTOR_') ||
     commandType.startsWith('TASK_FAMILY_') ||
-    commandType === 'BATCH_EDIT_RENDER' ||
-    commandType === 'PHOTO_PEOPLE_SCAN';
+    commandType === 'BATCH_EDIT_RENDER';
   const kinds: WorkspaceChangeKind[] = [
     ...(recommendations ? ['RECOMMENDATIONS' as const] : []),
     ...(tasks ? ['TASKS' as const] : []),
@@ -87,18 +85,10 @@ export function awaitWorkspaceRefreshBaseline(
 }
 
 const resources: Record<WorkspaceChangeKind, readonly string[]> = {
-  ASSETS: [
-    'assets',
-    'asset-detail',
-    'statistics',
-    'timeline',
-    'photography-facets',
-    'duplicates',
-    'stack-asset',
-  ],
+  ASSETS: ['assets', 'asset-detail', 'duplicates', 'stack-asset'],
   LABELS: ['manual-tags', 'manual-tag-groups', 'ai-tags'],
-  PEOPLE: ['people', 'people-summary', 'people-merge-targets', 'person-review', 'person-faces'],
-  MAP: ['map', 'map-photos'],
+  PEOPLE: [],
+  MAP: [],
   FOLDERS: ['smart-folders'],
   RECOMMENDATIONS: ['vector-summary'],
   OPERATIONS: ['operations'],
@@ -230,7 +220,7 @@ export function acquireWorkspaceRefresh(
         error: undefined,
       }));
       finishInitial();
-      for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+      for (const mode of ['MATERIAL'] as const) {
         const kinds = new Set(
           WORKSPACE_CHANGE_KINDS.filter(
             (kind) =>

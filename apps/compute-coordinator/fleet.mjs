@@ -3,9 +3,45 @@ import { open, mkdir, rename, lstat, constants } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
-export const OPERATIONS = ['embedding', 'image', 'faces', 'pyramid', 'video'];
+export const OPERATIONS = ['embedding', 'image', 'pyramid', 'video'];
+// Face inference was retired with the photo library. Private state written by an earlier
+// release may still list it for enrolled nodes and active policies: drop it when the state
+// is read so an existing fleet keeps loading, and reject it in every new input.
+export const RETIRED_OPERATIONS = ['faces'];
+function retireOperations(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return state;
+  if (Array.isArray(state.nodes))
+    for (const node of state.nodes) {
+      if (!node || !Array.isArray(node.operations)) continue;
+      node.operations = node.operations.filter(
+        (operation) => !RETIRED_OPERATIONS.includes(operation),
+      );
+      if (!node.operations.length) node.enabled = false;
+    }
+  if (state.policies && !Array.isArray(state.policies))
+    for (const [id, policy] of Object.entries(state.policies)) {
+      const node = Array.isArray(state.nodes) && state.nodes.find((n) => n?.id === id);
+      if (!policy || !Array.isArray(policy.operations)) continue;
+      policy.operations = policy.operations.filter(
+        (operation) => !RETIRED_OPERATIONS.includes(operation),
+      );
+      // A node without any operation left has nothing to grant or to pause.
+      if (!node?.operations?.length) {
+        delete state.policies[id];
+        continue;
+      }
+      if (policy.operations.length) continue;
+      // The policy only granted retired operations, so it now grants nothing: keep the node
+      // paused on its enrolled operations instead of falling back to the enabled baseline.
+      policy.enabled = false;
+      policy.operations = [...node.operations];
+    }
+  return state;
+}
 const idPattern = /^[a-z][a-z0-9-]{0,47}$/;
-export function validateEnrollment(value) {
+// `stored` readmits a node whose operations were all retired: it stays enrolled, disabled
+// and without any operation, so its credentials and history are not lost with the feature.
+export function validateEnrollment(value, { stored = false } = {}) {
   if (
     !value ||
     !idPattern.test(value.id) ||
@@ -57,7 +93,7 @@ export function validateEnrollment(value) {
     throw new Error('INVALID_CAPACITY');
   if (
     !Array.isArray(value.operations) ||
-    !value.operations.length ||
+    !(value.operations.length || (stored && value.enabled === false)) ||
     new Set(value.operations).size !== value.operations.length ||
     !value.operations.every((x) => OPERATIONS.includes(x)) ||
     !['metal', 'cuda', 'cpu'].includes(value.accelerator) ||
@@ -174,6 +210,7 @@ export class Fleet {
       validateGroups(this.state.nodes);
       await this.persist(this.state);
     }
+    retireOperations(this.state);
     if (
       !Number.isSafeInteger(this.state.revision) ||
       this.state.revision < 0 ||
@@ -183,7 +220,7 @@ export class Fleet {
       !Array.isArray(this.state.audit)
     )
       throw new Error('INVALID_STATE');
-    this.state.nodes = this.state.nodes.map(validateEnrollment);
+    this.state.nodes = this.state.nodes.map((node) => validateEnrollment(node, { stored: true }));
     validateGroups(this.state.nodes);
     if (
       Array.isArray(this.state.policies) ||
@@ -372,9 +409,6 @@ export class Fleet {
         (node.accelerator === 'metal'
           ? payload.metal === true
           : payload.accelerator === node.accelerator));
-    const faceCompatible =
-      !node.operations.includes('faces') ||
-      payload?.faceVersion === 'yunet-2023mar-sface-2021dec-v1';
     const media = node.operations.every(
       (op) =>
         op === 'embedding' ||
@@ -385,11 +419,7 @@ export class Fleet {
           (!['pyramid', 'video'].includes(op) || payload.artifactEncoding === 'SEA1')),
     );
     r.health =
-      payload?.status === 'ready' && embedding && media && faceCompatible
-        ? 'READY'
-        : payload
-          ? 'DRIFTED'
-          : 'OFFLINE';
+      payload?.status === 'ready' && embedding && media ? 'READY' : payload ? 'DRIFTED' : 'OFFLINE';
     r.seenAt = this.now();
     r.memory = Object.fromEntries(
       ['activeBytes', 'cacheBytes', 'peakBytes', 'cacheLimitBytes']

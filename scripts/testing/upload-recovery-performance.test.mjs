@@ -29,10 +29,10 @@ test('empty replacement cleanup reads pending entries rather than 120k completed
       data: { id: owner, email: `${owner}@example.invalid`, passwordHash: 'synthetic' },
     });
     await db.$executeRaw`INSERT INTO "UploadSession" (id,"uploaderId","libraryMode",status,"originalName","mimeType",size,"objectKey","multipartUploadId","updatedAt")
-      SELECT ${owner}||'-'||n,${owner},CASE WHEN n%2=0 THEN 'MATERIAL'::"LibraryMode" ELSE 'PHOTO'::"LibraryMode" END,'COMPLETED','history.jpg','image/jpeg',1,'users/'||${owner}||'/history/'||n,'synthetic',now() FROM generate_series(1,120000) n`;
+      SELECT ${owner}||'-'||n,${owner},'MATERIAL'::"LibraryMode",'COMPLETED','history.jpg','image/jpeg',1,'users/'||${owner}||'/history/'||n,'synthetic',now() FROM generate_series(1,120000) n`;
     await db.$executeRaw`INSERT INTO "EagleUploadSessionState" ("uploadSessionId","ownerId","libraryMode","updatedAt") SELECT id,${owner},"libraryMode",now() FROM "UploadSession" WHERE "uploaderId"=${owner}`;
     await db.$executeRaw`INSERT INTO "EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize","originalObjectKey","lifecycleStatus","updatedAt")
-      SELECT ${owner}||'-asset-'||n,${owner},CASE WHEN n%2=0 THEN 'MATERIAL'::"LibraryMode" ELSE 'PHOTO'::"LibraryMode" END,'history.jpg','history','history','image/jpeg','jpeg',1,'users/'||${owner}||'/assets/history/'||n,'READY',now() FROM generate_series(1,120000) n`;
+      SELECT ${owner}||'-asset-'||n,${owner},'MATERIAL'::"LibraryMode",'history.jpg','history','history','image/jpeg','jpeg',1,'users/'||${owner}||'/assets/history/'||n,'READY',now() FROM generate_series(1,120000) n`;
     await db.$executeRawUnsafe('ANALYZE "EagleUploadSessionState"');
     await db.$executeRawUnsafe('ANALYZE "EagleAsset"');
     // Exercise the production replacement query without recovering or deleting
@@ -54,7 +54,8 @@ test('empty replacement cleanup reads pending entries rather than 120k completed
         },
       },
     };
-    for (const mode of ['MATERIAL', 'PHOTO']) {
+    {
+      const mode = 'MATERIAL';
       const recovery = new EagleUploadRecoveryService(
         recoveryDb,
         { recoverUploadSession: async () => assert.fail('completed history must not recover') },
@@ -111,7 +112,9 @@ test('empty replacement cleanup reads pending entries rather than 120k completed
         [],
       );
     }
-    assert.equal(deleted.length, 2);
+    // Only the material library runs since the photo library was retired,
+    // so one replacement cleanup deletes exactly one retired key.
+    assert.equal(deleted.length, 1);
   } finally {
     await db.eagleUploadSessionState.deleteMany({ where: { ownerId: owner } });
     await db.uploadSession.deleteMany({ where: { uploaderId: owner } });

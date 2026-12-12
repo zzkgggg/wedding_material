@@ -74,10 +74,10 @@ const tokenPurposes = {
     defaultName: t('文件上传脚本'),
     scopes: ['asset:write'],
   },
-  photoAgent: {
-    label: t('照片整理 Agent'),
-    defaultName: t('照片整理 Agent'),
-    scopes: ['photo:read', 'photo:suggest'],
+  libraryAgent: {
+    label: t('素材整理 Agent'),
+    defaultName: t('素材整理 Agent'),
+    scopes: ['agent:read', 'agent:suggest'],
   },
   capture: {
     label: t('SekerGallery 灵感采集'),

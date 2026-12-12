@@ -5,7 +5,7 @@ export function installEditRequestBodyParser(app: Pick<NestExpressApplication, '
   const parse = json({ limit: '5mb' });
   const parseBatch = json({ limit: process.env.EAGLE_OPERATION_BODY_LIMIT ?? '32mb' });
   app.use(
-    /^\/api\/(eagle|photos)\/assets\/(?:[0-9a-f-]{36}|batch)\/edit-renders\/?$/i,
+    /^\/api\/eagle\/assets\/(?:[0-9a-f-]{36}|batch)\/edit-renders\/?$/i,
     function editRenderJson(req: Request, res: Response, next: NextFunction) {
       if (req.method === 'POST') {
         // app.use(regex) strips the matched prefix from req.path; originalUrl keeps it.

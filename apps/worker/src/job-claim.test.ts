@@ -223,14 +223,14 @@ test('a paused AI backlog cannot hide ordinary background work', async () => {
 });
 
 test('background permission is checked against the candidate library', async () => {
-  const photo = job('photo', 'BACKGROUND', { libraryMode: 'PHOTO' });
+  const material = job('material', 'BACKGROUND', { libraryMode: 'MATERIAL' });
   const checked: unknown[] = [];
   const client = {
     eagleAssetProcessingJob: {
       findMany: async ({ where }: { where: { lane: string } }) =>
-        where.lane === 'BACKGROUND' ? [photo] : [],
+        where.lane === 'BACKGROUND' ? [material] : [],
       updateMany: async () => ({ count: 1 }),
-      findUniqueOrThrow: async () => photo,
+      findUniqueOrThrow: async () => material,
     },
   };
   await claimNextMediaJob(client, {
@@ -242,7 +242,7 @@ test('background permission is checked against the candidate library', async () 
       return true;
     },
   });
-  assert.deepEqual(checked, [['owner-1', 'EXTRACT_COLOR_PALETTE', 'PHOTO', 'v1']]);
+  assert.deepEqual(checked, [['owner-1', 'EXTRACT_COLOR_PALETTE', 'MATERIAL', 'v1']]);
 });
 
 test('disabled processor versions are excluded before the limited claim scan', async () => {

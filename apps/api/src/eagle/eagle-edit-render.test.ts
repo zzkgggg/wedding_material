@@ -24,13 +24,13 @@ test('render requests derive owner and mode and conceal missing/private/cross-ow
       }),
   } as unknown as PrismaService;
   await assert.rejects(
-    createEditRender(db, 'owner', 'PHOTO', 'source', input, false),
+    createEditRender(db, 'owner', 'MATERIAL', 'source', input, false),
     (reason: unknown) => (reason as { getStatus(): number }).getStatus() === 404,
   );
   assert.deepEqual(where, {
     id: 'source',
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     deletedAt: null,
     purgeAfter: null,
     isPrivate: false,
@@ -68,7 +68,7 @@ test('rejects missing LUT data and unsupported watermark templates before enqueu
       createEditRender(
         {} as PrismaService,
         'owner',
-        'PHOTO',
+        'MATERIAL',
         'source',
         { ...input, recipe: { version: 1, edits: { ...DEFAULT_PHOTO_EDITS, ...edits } } },
         false,
@@ -97,14 +97,14 @@ test('status reads scope both source and result and never expose raw failure/obj
     },
   } as unknown as PrismaService;
   await assert.rejects(
-    readEditRender(db, 'owner', 'PHOTO', 'source', 'job', false),
+    readEditRender(db, 'owner', 'MATERIAL', 'source', 'job', false),
     (reason: unknown) => (reason as { getStatus(): number }).getStatus() === 404,
   );
   assert.deepEqual(queries[1], {
     where: {
       id: 'copy',
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       deletedAt: null,
       purgeAfter: null,
       isPrivate: false,
@@ -119,7 +119,7 @@ test('status reads scope both source and result and never expose raw failure/obj
       }),
     },
   } as unknown as PrismaService;
-  const status = await readEditRender(failed, 'owner', 'PHOTO', 'source', 'job', false);
+  const status = await readEditRender(failed, 'owner', 'MATERIAL', 'source', 'job', false);
   assert.equal(status.status, 'FAILED');
   assert.equal(status.message, '保存失败，请重试。');
   assert.ok(!JSON.stringify(status).includes('secret'));
@@ -132,7 +132,7 @@ test('status reads scope both source and result and never expose raw failure/obj
       }),
     },
   } as unknown as PrismaService;
-  const changedStatus = await readEditRender(changed, 'owner', 'PHOTO', 'source', 'job', false);
+  const changedStatus = await readEditRender(changed, 'owner', 'MATERIAL', 'source', 'job', false);
   assert.equal(changedStatus.status, 'FAILED');
   assert.equal(changedStatus.message, '保存未完成，照片可能已变化，请重新打开后重试。');
 });
@@ -154,12 +154,15 @@ test('idempotency compares canonical intent independently of JSON field order', 
   const db = {
     $transaction: async (run: (client: unknown) => Promise<unknown>) => run(tx),
   } as unknown as PrismaService;
-  const first = await createEditRender(db, 'owner', 'PHOTO', 'source', input, false);
+  const first = await createEditRender(db, 'owner', 'MATERIAL', 'source', input, false);
   const reordered = {
     recipe: input.recipe,
     rowVersion: input.rowVersion,
     mediaRevision: input.mediaRevision,
     requestId: input.requestId,
   };
-  assert.deepEqual(await createEditRender(db, 'owner', 'PHOTO', 'source', reordered, false), first);
+  assert.deepEqual(
+    await createEditRender(db, 'owner', 'MATERIAL', 'source', reordered, false),
+    first,
+  );
 });

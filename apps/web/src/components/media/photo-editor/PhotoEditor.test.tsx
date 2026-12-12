@@ -1310,7 +1310,7 @@ it('loads desktop preview images with credentialed CORS before reading their pix
   const preview = 'sekereagle-media://rendition/photo/preview/image/preview';
   render(
     <PhotoEditor
-      source="/api/photos/assets/image/original"
+      source="/api/eagle/assets/image/original"
       previewSource={preview}
       name="Preview.png"
       onClose={vi.fn()}

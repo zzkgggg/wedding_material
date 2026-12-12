@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodeOperations, readComputeToken, validateWindowsTokenAcl } from './compute-node-config';
 test('node capabilities are explicit and cannot silently claim missing dependencies', () => {
-  assert.deepEqual(nodeOperations('video,faces'), ['video', 'faces']);
-  for (const input of ['', 'image,image', 'embedding', 'video,arbitrary'])
+  assert.deepEqual(nodeOperations('video,image'), ['video', 'image']);
+  for (const input of ['', 'image,image', 'embedding', 'faces', 'video,arbitrary'])
     assert.throws(() => nodeOperations(input));
 });
 test('private tokens reject world access and symlinks', async () => {

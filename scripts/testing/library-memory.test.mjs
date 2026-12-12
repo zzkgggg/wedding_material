@@ -1,6 +1,5 @@
 import { setTimeout, clearTimeout } from 'node:timers';
 import { createPrismaAdapter } from '../../packages/library-persistence/dist/index.js';
-import { photoStatisticsFactFieldsSql } from '../../apps/api/dist/photos/photo-statistics-query.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, after, test } from 'node:test';
@@ -15,11 +14,6 @@ import { libraryReadMetrics } from '../../apps/api/dist/eagle/reader-client.js';
 import { once } from 'node:events';
 import { performance } from 'node:perf_hooks';
 import { log } from 'node:console';
-import { PhotoManagementService } from '../../apps/api/dist/photos/photo-management.service.js';
-import { readResidentPhotoFacets } from '../../apps/api/dist/photos/photo-facets-memory.js';
-import { PhotoStatisticsService } from '../../apps/api/dist/photos/photo-statistics.service.js';
-import { readResidentPhotoStatistics } from '../../apps/api/dist/photos/photo-statistics-memory.js';
-import { residentPersonCounts } from '../../apps/api/dist/photos/photo-people-memory.js';
 import { readSmartFolderPage } from '../../apps/api/dist/eagle/eagle-smart-folder-page.js';
 import { readMemoryCount } from '../../apps/api/dist/eagle/reader-client.js';
 import {
@@ -28,7 +22,6 @@ import {
 } from '../../apps/api/dist/eagle/reader-semantic-store.js';
 import { rankSmartFolderMatches } from '../../apps/api/dist/eagle/eagle-smart-folder-ranking.js';
 import { smartFolderMatchWhere } from '../../packages/library-persistence/dist/index.js';
-import { readPeopleCountPage } from '../../apps/api/dist/photos/photo-person-count-page.js';
 
 assertSafeRuntimeTarget({
   databaseUrl: process.env.DATABASE_URL,
@@ -39,16 +32,12 @@ assert.equal(new URL(process.env.DATABASE_URL).pathname, '/sekereagle_test');
 const db = new PrismaClient({ adapter: createPrismaAdapter() });
 const ownerId = randomUUID(),
   other = randomUUID();
-const personId = randomUUID(),
-  unnamedPersonId = randomUUID(),
-  privatePersonId = randomUUID();
 const pool = createLibraryReadPool(process.env.DATABASE_URL);
-const store = new LibraryReadStore(pool, photoStatisticsFactFieldsSql());
-const scope = { ownerId, libraryMode: 'PHOTO' };
+const store = new LibraryReadStore(pool);
+const scope = { ownerId, libraryMode: 'MATERIAL' };
 const savedReaderActions = process.env.EAGLE_READER_ACTIONS;
 before(async () => {
-  process.env.EAGLE_READER_ACTIONS =
-    'page,count,statistics,facets,peopleCounts,smartFolderPage,colorPage';
+  process.env.EAGLE_READER_ACTIONS = 'page,count,smartFolderPage,colorPage';
   await db.user.createMany({
     data: [ownerId, other].map((id) => ({
       id,
@@ -60,7 +49,7 @@ before(async () => {
     data: Array.from({ length: 40 }, (_, i) => ({
       id: `${ownerId}-${i}`,
       ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       originalName: `image-${i}.jpg`,
       displayName: `image_${i}%`,
       normalizedDisplayName: `image_${i}%`,
@@ -76,50 +65,13 @@ before(async () => {
       chronologicalAt: new Date(1760000000000 + i * 17),
     })),
   });
-  await db.eaglePhotoMetadata.createMany({
-    data: Array.from({ length: 30 }, (_, i) => ({
-      assetId: `${ownerId}-${i}`,
+  await db.eagleAssetAnnotation.createMany({
+    data: [2, 3].map((at) => ({
       ownerId,
-      libraryMode: 'PHOTO',
-      assetRevision: 0,
-      processorVersion: 'fixture',
-      cameraModel: i % 3 === 0 ? null : i % 3 === 1 ? '' : 'Camera',
-      lensModel: i % 4 ? 'Lens' : null,
-      cameraMake: 'Maker',
-      capturedAt: i % 7 ? new Date(1793491200000 + i * 86400000) : null,
-      capturedLocal: i % 7 ? `2026-11-${String(i + 1).padStart(2, '0')}T08:00:00` : null,
-    })),
-  });
-  await db.eaglePhotoPerson.createMany({
-    data: [
-      { id: personId, name: 'Alpha', marksAssetsPrivate: false },
-      { id: unnamedPersonId, name: null, marksAssetsPrivate: false },
-      { id: privatePersonId, name: 'Private', marksAssetsPrivate: true },
-    ].map((person) => ({
-      ...person,
-      ...scope,
-      prototype: [1, ...Array(127).fill(0)],
-      modelVersion: 'fixture',
-    })),
-  });
-  await db.eaglePhotoFace.createMany({
-    data: [
-      [personId, 1, 0],
-      [personId, 1, 0],
-      [personId, 0, 0],
-      [unnamedPersonId, 2, 0],
-      [unnamedPersonId, 3, 0],
-      [unnamedPersonId, 4, 1],
-    ].map(([personId, at, assetRevision]) => ({
-      ...scope,
-      id: randomUUID(),
-      personId,
+      libraryMode: 'MATERIAL',
       assetId: `${ownerId}-${at}`,
-      assetRevision,
-      modelVersion: 'fixture',
-      box: [0, 0, 10, 10],
-      embedding: [1, ...Array(127).fill(0)],
-      confidence: 0.9,
+      description: at === 2 ? 'needle' : 'other text',
+      sourceUrl: null,
     })),
   });
 });
@@ -127,7 +79,6 @@ after(async () => {
   if (savedReaderActions === undefined) delete process.env.EAGLE_READER_ACTIONS;
   else process.env.EAGLE_READER_ACTIONS = savedReaderActions;
   await db.eagleAsset.deleteMany({ where: { ownerId: { in: [ownerId, other] } } });
-  await db.eaglePhotoPerson.deleteMany({ where: { ownerId: { in: [ownerId, other] } } });
   await db.eagleLibraryReadState.deleteMany({ where: { ownerId: { in: [ownerId, other] } } });
   await db.user.deleteMany({ where: { id: { in: [ownerId, other] } } });
   await pool.end();
@@ -142,10 +93,10 @@ test('resident predicates match the real SQL adapter across nulls, NOT, relation
     { byteSize: { gt: 20n } },
     { rating: null },
     { NOT: { rating: { not: 2 } } },
-    { photoMetadata: { is: { cameraModel: 'Camera' } } },
-    { NOT: { photoMetadata: { is: { cameraModel: 'Camera' } } } },
-    { photoMetadata: { isNot: { cameraModel: 'Camera' } } },
-    { photoMetadata: { is: { cameraModel: { not: 'camera', mode: 'insensitive' } } } },
+    { annotation: { is: { description: 'needle' } } },
+    { NOT: { annotation: { is: { description: 'needle' } } } },
+    { annotation: { isNot: { description: 'needle' } } },
+    { annotation: { is: { description: { not: 'NEEDLE', mode: 'insensitive' } } } },
     ...['EMPTY', 'NOT_EMPTY'].map((operator) =>
       buildEagleFilterWhere(
         {
@@ -155,16 +106,16 @@ test('resident predicates match the real SQL adapter across nulls, NOT, relation
               id: 'g',
               match: 'ALL',
               result: 'MATCH',
-              rules: [{ id: 'r', field: 'CAMERA_MODEL', operator }],
+              rules: [{ id: 'r', field: 'DESCRIPTION', operator }],
             },
           ],
         },
-        'PHOTO',
+        'MATERIAL',
       ),
     ),
   ];
   for (const condition of conditions) {
-    const where = { AND: [{ ownerId, libraryMode: 'PHOTO', isPrivate: false }, condition] };
+    const where = { AND: [{ ownerId, libraryMode: 'MATERIAL', isPrivate: false }, condition] };
     const expected = await db.$queryRaw(
       Prisma.sql`SELECT asset.id FROM "EagleAsset" asset WHERE ${compileSearchPredicate(where)} ORDER BY asset."chronologicalAt" DESC,asset.id DESC`,
     );
@@ -204,9 +155,9 @@ test('committed updates are visible, rollback is invisible, and removed relation
   const after = await store.synchronize(scope);
   assert.ok(BigInt(after.revision) > BigInt(revision));
   assert.equal(after.count({ id: `${ownerId}-1`, rating: 5 }), 1);
-  await db.eaglePhotoMetadata.delete({ where: { assetId: `${ownerId}-2` } });
+  await db.eagleAssetAnnotation.deleteMany({ where: { assetId: `${ownerId}-2` } });
   assert.equal(
-    (await store.synchronize(scope)).count({ id: `${ownerId}-2`, photoMetadata: { is: null } }),
+    (await store.synchronize(scope)).count({ id: `${ownerId}-2`, annotation: { is: null } }),
     1,
   );
 });
@@ -228,7 +179,7 @@ test('source-aware commits refresh only the changed information and preserve old
       };
     },
   };
-  const observed = new LibraryReadStore(observedPool, photoStatisticsFactFieldsSql());
+  const observed = new LibraryReadStore(observedPool);
   const old = await observed.synchronize(scope);
   await db.eagleAssetAnnotation.create({
     data: { ...scope, assetId: `${ownerId}-1`, description: 'updated in memory' },
@@ -239,9 +190,8 @@ test('source-aware commits refresh only the changed information and preserve old
   assert.equal(old.count({ annotation: { is: { description: 'updated in memory' } } }), 0);
   assert.equal(statements.filter((sql) => sql.includes('FROM "EagleAssetAnnotation"')).length, 1);
   assert.equal(
-    statements.filter((sql) =>
-      /FROM "EagleAssetAiTag"|FROM "EaglePhotoFace"|FROM "EagleAssetColorAnalysis"/.test(sql),
-    ).length,
+    statements.filter((sql) => /FROM "EagleAssetAiTag"|FROM "EagleAssetColorAnalysis"/.test(sql))
+      .length,
     0,
   );
   assert.equal(statements.filter((sql) => sql.includes('FROM "EagleAsset" a WHERE')).length, 0);
@@ -297,7 +247,7 @@ test('real database foreground catch-up never waits for a slow background refres
       };
     },
   };
-  const reader = new LibraryReadStore(controlled, photoStatisticsFactFieldsSql());
+  const reader = new LibraryReadStore(controlled);
   await reader.synchronize(scope);
   await db.eagleAssetAnnotation.create({
     data: { ...scope, assetId: `${ownerId}-1`, description: 'foreground sees committed change' },
@@ -334,9 +284,7 @@ test('real database foreground catch-up never waits for a slow background refres
 
 test('a fresh reader reconstructs the same result after acknowledged logs are pruned', async () => {
   const current = await store.synchronize(scope);
-  const restarted = await new LibraryReadStore(pool, photoStatisticsFactFieldsSql()).synchronize(
-    scope,
-  );
+  const restarted = await new LibraryReadStore(pool).synchronize(scope);
   assert.equal(restarted.revision, current.revision);
   assert.deepEqual(
     restarted.page({}, 'chronologicalAt', 'desc', 100, 0),
@@ -346,7 +294,7 @@ test('a fresh reader reconstructs the same result after acknowledged logs are pr
 
 test('activation waits for a pre-existing uncommitted writer instead of losing its update', async () => {
   const id = `${other}-activation`;
-  const otherScope = { ownerId: other, libraryMode: 'PHOTO' };
+  const otherScope = { ownerId: other, libraryMode: 'MATERIAL' };
   await db.eagleAsset.create({
     data: {
       id,
@@ -378,12 +326,10 @@ test('activation waits for a pre-existing uncommitted writer instead of losing i
   );
   await ready;
   let completed = false;
-  const loading = new LibraryReadStore(pool, photoStatisticsFactFieldsSql())
-    .synchronize(otherScope)
-    .then((index) => {
-      completed = true;
-      return index;
-    });
+  const loading = new LibraryReadStore(pool).synchronize(otherScope).then((index) => {
+    completed = true;
+    return index;
+  });
   let blocked = false;
   try {
     for (let i = 0; i < 100 && !completed; i++) {
@@ -434,84 +380,16 @@ test('shared list reads use the reader and preserve authoritative page filtering
   }
 });
 
-test('statistics reuse resident daily facts and preserve the original chart SQL for every grain', async () => {
-  const oldUrl = process.env.EAGLE_READER_URL,
-    oldToken = process.env.EAGLE_READER_TOKEN;
-  const server = createLibraryReaderServer(store, 'statistics-reader', 2097152, {
-    statistics: (index, includePrivate, query) =>
-      readResidentPhotoStatistics(pool, index, includePrivate, query),
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const url = `http://127.0.0.1:${server.address().port}`;
-  const service = new PhotoStatisticsService(db);
-  try {
-    for (const grain of ['day', 'week', 'month', 'year'])
-      for (const groupBy of ['total', 'camera', 'lens'])
-        for (const includePrivate of [false, true]) {
-          delete process.env.EAGLE_READER_URL;
-          const query = { grain, groupBy };
-          const expected = await service.get(ownerId, includePrivate, query);
-          process.env.EAGLE_READER_URL = url;
-          process.env.EAGLE_READER_TOKEN = 'statistics-reader';
-          const hits = libraryReadMetrics.hits;
-          assert.deepEqual(await service.get(ownerId, includePrivate, query), expected);
-          assert.equal(libraryReadMetrics.hits, hits + 1);
-        }
-  } finally {
-    if (oldUrl === undefined) delete process.env.EAGLE_READER_URL;
-    else process.env.EAGLE_READER_URL = oldUrl;
-    if (oldToken === undefined) delete process.env.EAGLE_READER_TOKEN;
-    else process.env.EAGLE_READER_TOKEN = oldToken;
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
-
-test('people counts reuse resident memberships while original SQL retains names, privacy and ranking', async () => {
-  const oldUrl = process.env.EAGLE_READER_URL,
-    oldToken = process.env.EAGLE_READER_TOKEN;
-  const server = createLibraryReaderServer(store, 'people-reader', 2097152, {
-    peopleCounts: (index, includePrivate) => residentPersonCounts(index, includePrivate),
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const url = `http://127.0.0.1:${server.address().port}`;
-  try {
-    for (const includePrivate of [false, true])
-      for (const view of ['ALL', 'UNNAMED']) {
-        delete process.env.EAGLE_READER_URL;
-        const expected = await db.$transaction(
-          (tx) => readPeopleCountPage(tx, ownerId, includePrivate, undefined, view),
-          { isolationLevel: 'RepeatableRead' },
-        );
-        process.env.EAGLE_READER_URL = url;
-        process.env.EAGLE_READER_TOKEN = 'people-reader';
-        const hits = libraryReadMetrics.hits;
-        const actual = await db.$transaction(
-          (tx) => readPeopleCountPage(tx, ownerId, includePrivate, undefined, view),
-          { isolationLevel: 'RepeatableRead' },
-        );
-        assert.deepEqual(actual, expected);
-        assert.equal(libraryReadMetrics.hits, hits + 1);
-      }
-  } finally {
-    if (oldUrl === undefined) delete process.env.EAGLE_READER_URL;
-    else process.env.EAGLE_READER_URL = oldUrl;
-    if (oldToken === undefined) delete process.env.EAGLE_READER_TOKEN;
-    else process.env.EAGLE_READER_TOKEN = oldToken;
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
-
 test('sixty thousand resources publish one batch event and keep complete resident results', async () => {
   const prefix = `${ownerId}-scale-`;
   await db.$executeRaw(Prisma.sql`
     INSERT INTO "EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize",width,height,"originalObjectKey","updatedAt")
-    SELECT ${prefix}||lpad(n::text,7,'0'),${ownerId},'PHOTO',n::text||'.jpg',n::text,n::text,
+    SELECT ${prefix}||lpad(n::text,7,'0'),${ownerId},'MATERIAL',n::text||'.jpg',n::text,n::text,
       'image/jpeg','jpg',20000000,6000,4000,'synthetic/'||${prefix}||n::text,now() FROM generate_series(1,60000) n`);
-  const fresh = new LibraryReadStore(pool, photoStatisticsFactFieldsSql());
+  // Tell the planner what the bulk insert left behind. Autovacuum does this about a minute later,
+  // and until then its stale estimates decide how every read below is executed.
+  await db.$executeRawUnsafe('ANALYZE "EagleAsset"');
+  const fresh = new LibraryReadStore(pool);
   const started = performance.now();
   const index = await fresh.synchronize(scope);
   const buildMs = performance.now() - started;
@@ -572,7 +450,7 @@ test('sixty thousand resources publish one batch event and keep complete residen
     const start = performance.now();
     assert.equal(
       refreshed.page(
-        { photoMetadata: { is: { cameraModel: 'nonexistent' } } },
+        { annotation: { is: { description: 'nonexistent-scan-probe' } } },
         'chronologicalAt',
         'desc',
         41,
@@ -591,6 +469,150 @@ test('sixty thousand resources publish one batch event and keep complete residen
       scanP95Ms: samples[95],
       rssMiB: Math.round(process.memoryUsage().rss / 1048576),
     }),
+  );
+});
+
+test('semantic ranking stays bounded while statistics lag behind a bulk import', async (t) => {
+  // Until autovacuum catches up, the planner believes a freshly imported library is still small
+  // and nests every scan. Ranking used to reach the folder's filter through a second scan of the
+  // owner's assets nested inside the first one, so a page of the folder never arrived at all.
+  const bulkOwner = randomUUID();
+  const bulkScope = { ownerId: bulkOwner, libraryMode: 'MATERIAL' };
+  const bulkFolder = randomUUID();
+  const bulkSnapshot = randomUUID();
+  const bulkSpace = randomUUID();
+  const prefix = `${bulkOwner}-bulk-`;
+  await db.$executeRawUnsafe('ALTER TABLE "EagleAsset" SET (autovacuum_enabled = false)');
+  t.after(async () => {
+    await db.eagleSmartFolderSemanticMatch.deleteMany({ where: { ownerId: bulkOwner } });
+    await db.eagleSmartFolderSemanticSnapshot.deleteMany({ where: { ownerId: bulkOwner } });
+    await db.eagleSmartFolder.deleteMany({ where: { ownerId: bulkOwner } });
+    await db.eagleAssetEmbedding.deleteMany({ where: { ownerId: bulkOwner } });
+    await db.eagleEmbeddingSpace.deleteMany({ where: { id: bulkSpace } });
+    await db.eagleAsset.deleteMany({ where: { ownerId: bulkOwner } });
+    await db.user.deleteMany({ where: { id: bulkOwner } });
+    await db.$executeRawUnsafe('ANALYZE "EagleAsset"');
+    await db.$executeRawUnsafe('ALTER TABLE "EagleAsset" SET (autovacuum_enabled = true)');
+  });
+  await db.user.create({
+    data: { id: bulkOwner, email: `${bulkOwner}@example.invalid`, passwordHash: 'synthetic-only' },
+  });
+  await db.$executeRaw(Prisma.sql`
+    INSERT INTO "EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize",width,height,"originalObjectKey","updatedAt")
+    SELECT ${prefix}||n::text,${bulkOwner},'MATERIAL',n::text||'.jpg',n::text,n::text,
+      'image/jpeg','jpg',20000000,6000,4000,'synthetic/'||${prefix}||n::text,now() FROM generate_series(1,20000) n`);
+  await db.eagleEmbeddingSpace.create({
+    data: {
+      id: bulkSpace,
+      model: 'fixture',
+      revision: bulkSpace,
+      dimensions: 1024,
+      instructionVersion: 'fixture',
+      preprocessingVersion: 'fixture',
+      normalized: true,
+    },
+  });
+  await db.eagleSmartFolder.create({
+    data: {
+      id: bulkFolder,
+      ...bulkScope,
+      name: 'fixture',
+      normalizedName: 'fixture',
+      queryJson: { version: 2, conditions: [] },
+    },
+  });
+  await db.eagleSmartFolderSemanticSnapshot.create({
+    data: {
+      id: bulkSnapshot,
+      ...bulkScope,
+      folderId: bulkFolder,
+      intentKey: 'fixture',
+      text: 'fixture',
+      breadth: 'BALANCED',
+      threshold: 0,
+      spaceId: bulkSpace,
+      isActive: false,
+      status: 'READY',
+    },
+  });
+  await db.$executeRaw(
+    Prisma.sql`UPDATE "EagleSmartFolderSemanticSnapshot" SET "isActive"=true,"queryVector"=${JSON.stringify([1, ...Array(1023).fill(0)])}::vector WHERE id=${bulkSnapshot}`,
+  );
+  for (let n = 0; n < 30; n++) {
+    const id = `${bulkOwner}-${n}`;
+    await db.eagleAsset.create({
+      data: {
+        id,
+        ...bulkScope,
+        originalName: `${n}.jpg`,
+        displayName: `${n}`,
+        normalizedDisplayName: `${n}`,
+        mimeType: 'image/jpeg',
+        format: 'jpg',
+        byteSize: 1n,
+        originalObjectKey: `users/${bulkOwner}/assets/${id}/original.jpg`,
+        rating: 3,
+      },
+    });
+    const embedding = await db.eagleAssetEmbedding.create({
+      data: {
+        ...bulkScope,
+        assetId: id,
+        assetRevision: 0,
+        spaceId: bulkSpace,
+        status: 'READY',
+        isCurrent: true,
+      },
+    });
+    await db.eagleSmartFolderSemanticMatch.create({
+      data: {
+        ...bulkScope,
+        snapshotId: bulkSnapshot,
+        embeddingId: embedding.id,
+        similarity: Math.floor(n / 3) / 10,
+      },
+    });
+  }
+  const where = {
+    AND: [{ ...bulkScope }, smartFolderMatchWhere(bulkScope, bulkFolder), { rating: { gte: 3 } }],
+  };
+  // Keep autovacuum out and let the planner size the table as if nothing had been imported:
+  // exactly the window between a bulk import and its automatic analyze.
+  await db.$executeRawUnsafe(
+    `UPDATE pg_class SET reltuples = 1, relpages = 1 WHERE oid = '"EagleAsset"'::regclass`,
+  );
+  const [planned] = await db.$queryRaw(
+    Prisma.sql`SELECT reltuples::bigint AS estimated FROM pg_class WHERE oid='"EagleAsset"'::regclass`,
+  );
+  assert.equal(planned.estimated, 1n);
+  const started = performance.now();
+  const page = await db.$transaction(
+    async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL statement_timeout='30000ms'");
+      return rankSmartFolderMatches(
+        tx,
+        bulkScope,
+        [bulkFolder],
+        undefined,
+        4,
+        true,
+        false,
+        undefined,
+        where,
+      );
+    },
+    { maxWait: 10000, timeout: 40000 },
+  );
+  log(
+    JSON.stringify({
+      fixture: 'ranking while statistics lag behind a bulk import',
+      assets: 20030,
+      rankingMs: Math.round(performance.now() - started),
+    }),
+  );
+  assert.deepEqual(
+    page.map((row) => row.assetId),
+    [29, 28, 27, 26].map((n) => `${bulkOwner}-${n}`),
   );
 });
 
@@ -659,11 +681,7 @@ test('semantic resident page preserves real SQL scores, additional filters and v
     const index = await store.synchronize(scope);
     for (const includePrivate of [false, true]) {
       const where = {
-        AND: [
-          { ...scope },
-          smartFolderMatchWhere(scope, folderId),
-          { photoMetadata: { is: { cameraModel: 'Camera' } } },
-        ],
+        AND: [{ ...scope }, smartFolderMatchWhere(scope, folderId), { rating: { gte: 3 } }],
       };
       const options = {
         where,
@@ -728,10 +746,7 @@ test('semantic resident page preserves real SQL scores, additional filters and v
           };
         },
       };
-      const overlappingIndex = await new LibraryReadStore(
-        overlappingPool,
-        photoStatisticsFactFieldsSql(),
-      ).synchronize(scope);
+      const overlappingIndex = await new LibraryReadStore(overlappingPool).synchronize(scope);
       assert.deepEqual(
         readResidentSmartFolderPage(overlappingIndex, options).positions,
         beforePublication,
@@ -755,7 +770,7 @@ test('semantic resident page preserves real SQL scores, additional filters and v
           };
         },
       };
-      const observed = new LibraryReadStore(observedPool, photoStatisticsFactFieldsSql());
+      const observed = new LibraryReadStore(observedPool);
       const stable = await observed.synchronize(scope);
       hotStatements.length = 0;
       const samples = [];
@@ -881,40 +896,6 @@ test('semantic resident page preserves real SQL scores, additional filters and v
     await db.eagleSmartFolder.deleteMany({ where: { id: folderId } });
     await db.eagleAssetEmbedding.deleteMany({ where: { spaceId } });
     await db.eagleEmbeddingSpace.deleteMany({ where: { id: spaceId } });
-  }
-});
-
-test('photo facet HTTP results match original raw-value grouping and database collation', async () => {
-  const server = createLibraryReaderServer(store, 'facets-reader', 2097152, {
-    facets: (index, includePrivate) => readResidentPhotoFacets(pool, index, includePrivate),
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const oldUrl = process.env.EAGLE_READER_URL,
-    oldToken = process.env.EAGLE_READER_TOKEN;
-  try {
-    await db.eaglePhotoMetadata.update({
-      where: { assetId: `${ownerId}-7` },
-      data: { cameraModel: '  ' },
-    });
-    const service = new PhotoManagementService(db);
-    for (const includePrivate of [false, true]) {
-      delete process.env.EAGLE_READER_URL;
-      const expected = await service.facets(ownerId, includePrivate);
-      process.env.EAGLE_READER_URL = `http://127.0.0.1:${server.address().port}`;
-      process.env.EAGLE_READER_TOKEN = 'facets-reader';
-      const hits = libraryReadMetrics.hits;
-      assert.deepEqual(await service.facets(ownerId, includePrivate), expected);
-      assert.equal(libraryReadMetrics.hits, hits + 1);
-      assert.ok(expected.cameras.includes('  '));
-    }
-  } finally {
-    if (oldUrl === undefined) delete process.env.EAGLE_READER_URL;
-    else process.env.EAGLE_READER_URL = oldUrl;
-    if (oldToken === undefined) delete process.env.EAGLE_READER_TOKEN;
-    else process.env.EAGLE_READER_TOKEN = oldToken;
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
   }
 });
 

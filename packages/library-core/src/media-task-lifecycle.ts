@@ -45,15 +45,19 @@ export function mediaClaimTransition(job: MediaClaimState, now: Date) {
   };
 }
 
-interface MediaExecution {
+interface MediaExecution<M extends string = string> {
   id: string;
   ownerId: string;
-  libraryMode: 'MATERIAL' | 'PHOTO';
+  /** Row values come from the Postgres enum; only MATERIAL rows are written and claimed. */
+  libraryMode: M;
   assetId: string;
   assetRevision: number;
   leaseVersion: number;
 }
-export function mediaExecutionGuard(job: MediaExecution, expiredBefore?: Date) {
+export function mediaExecutionGuard<M extends string>(
+  job: MediaExecution<M>,
+  expiredBefore?: Date,
+) {
   return {
     id: job.id,
     ownerId: job.ownerId,
@@ -65,15 +69,15 @@ export function mediaExecutionGuard(job: MediaExecution, expiredBefore?: Date) {
     ...(expiredBefore ? { lockedAt: { lt: expiredBefore } } : {}),
   };
 }
-export function mediaCompletion(job: MediaExecution, now = new Date()) {
+export function mediaCompletion<M extends string>(job: MediaExecution<M>, now = new Date()) {
   return {
     where: mediaExecutionGuard(job),
     data: { status: 'COMPLETED' as const, completedAt: now, lockedAt: null, lastError: null },
   };
 }
 /** Adapters classify permanent media errors. The core owns budget, backoff and guarded state changes. */
-export function mediaFailure(
-  job: MediaExecution & { attempts: number; kind: string },
+export function mediaFailure<M extends string>(
+  job: MediaExecution<M> & { attempts: number; kind: string },
   input: { message: string; permanent: boolean; now?: Date; expiredBefore?: Date },
 ) {
   const now = input.now ?? new Date();

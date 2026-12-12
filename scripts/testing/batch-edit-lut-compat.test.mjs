@@ -38,7 +38,7 @@ const unusedLut = writePortableLut({
   domainMax: [1, 1, 1],
   data: new Float32Array(33 ** 3 * 3),
 });
-for (const mode of ['MATERIAL', 'PHOTO'])
+for (const mode of ['MATERIAL'])
   test(`${mode}: historical browser-upload recipe without render journal preserves its LUT during partial background paste`, async () => {
     const ownerId = randomUUID();
     owners.push(ownerId);
@@ -112,7 +112,7 @@ for (const mode of ['MATERIAL', 'PHOTO'])
           },
         },
       ),
-    )[mode === 'PHOTO' ? 1 : 0];
+    )[0];
     const principal = {
       sub: ownerId,
       role: 'USER',
@@ -172,14 +172,6 @@ for (const mode of ['MATERIAL', 'PHOTO'])
     );
     await assert.rejects(
       resolveEditRenderLut(db, { ...render, ownerId: randomUUID() }, 'lut:browser-upload'),
-      /EDIT_LUT_REFERENCE_MISSING/,
-    );
-    await assert.rejects(
-      resolveEditRenderLut(
-        db,
-        { ...render, libraryMode: mode === 'PHOTO' ? 'MATERIAL' : 'PHOTO' },
-        'lut:browser-upload',
-      ),
       /EDIT_LUT_REFERENCE_MISSING/,
     );
     await assert.rejects(

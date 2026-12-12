@@ -1,8 +1,10 @@
 # 上传协议（网页/桌面与安卓共用）
 
 状态：源码候选，本机调试 APK 已构建（未部署、未发布）
-核验日期：2026-11-24
-对应提交：本条改动所在提交
+核验日期：2026-12-12
+对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
+
+照片图库退役后，上传协议只有 `/api/eagle/uploads` 一组路由；安卓客户端未随本次服务端改造变化（影响见 [android-client](android-client.md)）。
 
 本文件是上传算法的唯一规格来源。网页/桌面批量导入、安卓手动上传、安卓自动备份按同一流程、同一并发规则执行；Eagle 迁移工具（`plugins/eagle-importer`）不在本协议范围内，保持原实现。
 
@@ -17,12 +19,12 @@
 ## 流程与状态机
 
 1. **本地指纹**：浏览器 ≤8MiB 用 WebCrypto 一次计算，更大的文件按 4MiB 分块流式；安卓按 256KB 流式。查重仅为优化，指纹失败时放行上传，服务端发布事务仍是权威去重。
-2. **批量查重**：`POST /api/{photos|eagle}/uploads/check-content-batch`，请求 `{items:[{contentSha256,size}]}`，返回 `{exists, privateMatches}`。未解锁私密的会话只查公开内容，不返回私密命中；解锁会话才覆盖私密并可能返回 `privateMatches=true`（提示“已存在（私密）”）。发布事务沿用发起上传时的私密授权快照做同一作用域的权威去重：未解锁会话不会与私密素材去重，会创建独立的公开副本，既不会泄露私密存在性，也不会让用户整包上传后被静默丢弃。客户端按最多 50 个或 80ms 合并（网页 `UploadDedupeChecker`、安卓 `ContentCheckBatcher`）；调用失败按“不存在”放行。
-3. **创建会话**：`POST /api/{photos|eagle}/uploads`，带 `originalName`、`mimeType`、`size`、`contentSha256`、`duplicatePolicy:"SKIP"`，返回 `{id, partSize}`。分片大小由服务端决定：≤16MiB 的文件单分片；更大的文件每片 16MiB；下限 5MiB。
-4. **一次性签名**：`POST /api/{photos|eagle}/uploads/:id/parts`，请求 `{partNumbers:[...]}`，返回 `{parts:[{partNumber,uploadUrl}]}`。一个文件一次请求；签名过期（HTTP 403）时只对失败分片调用 `POST .../parts/:partNumber` 补签一次。安卓遇到旧服务端（批量签名返回 404/405）时自动退回逐片签名，滚动升级期间上传不中断。
+2. **批量查重**：`POST /api/eagle/uploads/check-content-batch`，请求 `{items:[{contentSha256,size}]}`，返回 `{exists, privateMatches}`。未解锁私密的会话只查公开内容，不返回私密命中；解锁会话才覆盖私密并可能返回 `privateMatches=true`（提示“已存在（私密）”）。发布事务沿用发起上传时的私密授权快照做同一作用域的权威去重：未解锁会话不会与私密素材去重，会创建独立的公开副本，既不会泄露私密存在性，也不会让用户整包上传后被静默丢弃。客户端按最多 50 个或 80ms 合并（网页 `UploadDedupeChecker`、安卓 `ContentCheckBatcher`）；调用失败按“不存在”放行。
+3. **创建会话**：`POST /api/eagle/uploads`，带 `originalName`、`mimeType`、`size`、`contentSha256`、`duplicatePolicy:"SKIP"`，返回 `{id, partSize}`。分片大小由服务端决定：≤16MiB 的文件单分片；更大的文件每片 16MiB；下限 5MiB。
+4. **一次性签名**：`POST /api/eagle/uploads/:id/parts`，请求 `{partNumbers:[...]}`，返回 `{parts:[{partNumber,uploadUrl}]}`。一个文件一次请求；签名过期（HTTP 403）时只对失败分片调用 `POST /api/eagle/uploads/:id/parts/:partNumber` 补签一次。安卓遇到旧服务端（批量签名返回 404/405）时自动退回逐片签名，滚动升级期间上传不中断。
 5. **上传分片**：单文件最多 3 个分片在途；全进程最多 4 个文件在途。分片 PUT 直接发往签名地址，不经过 API 凭据。
-6. **完成**：`POST /api/{photos|eagle}/uploads/:id/complete`，请求 `{parts:[{partNumber,etag}]}`。服务端返回 202 时对象已合并、入库任务已入队；客户端**立即释放上传位**，开始下一个文件，不逐文件轮询。
-7. **入库确认**：`POST /api/{photos|eagle}/uploads/status-batch`，请求 `{uploadSessionIds:[...]}`，每 1.5 秒一次，按模式分块 ≤500。
+6. **完成**：`POST /api/eagle/uploads/:id/complete`，请求 `{parts:[{partNumber,etag}]}`。服务端返回 202 时对象已合并、入库任务已入队；客户端**立即释放上传位**，开始下一个文件，不逐文件轮询。
+7. **入库确认**：`POST /api/eagle/uploads/status-batch`，请求 `{uploadSessionIds:[...]}`，每 1.5 秒一次，分块 ≤500。
    - `COMPLETED` 且 `eagleAssetId` 非空 → 成功；重复内容按服务端回执标记“重复跳过”。
    - `ABORTED`，或 `FAILED` 且 `finalizationAttempts >= 10` 或 `objectCleanupPending` → 终态失败。
    - 传输错误下一轮自动重试；10 分钟仍未终态：网页标记为“服务器仍在确认入库”的失败项，安卓保留待入库会话并在下次运行对账。安卓自动备份在传输全部结束后最多再等 60 秒入库确认，然后结束本次运行；未确认的文件保留 `PENDING` 记录，由下次运行先对账再扫描。

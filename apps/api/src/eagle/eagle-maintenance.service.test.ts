@@ -30,7 +30,6 @@ test('maintenance prunes old completed jobs in a bounded batch and retains recen
     completedJobsDeleted: 123,
     uploadJobsDeleted: 123,
     importRunsDeleted: 4,
-    transfersExpired: 0,
   });
   assert.match(rawCalls[0]?.sql ?? '', /"status" = 'COMPLETED'/);
   assert.match(rawCalls[0]?.sql ?? '', /LIMIT/);

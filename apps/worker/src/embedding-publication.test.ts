@@ -15,7 +15,7 @@ const identity = {
 const job = {
   id: 'job-1',
   ownerId: 'owner-1',
-  libraryMode: 'PHOTO' as const,
+  libraryMode: 'MATERIAL' as const,
   assetId: 'asset-1',
   assetRevision: 2,
   leaseVersion: 3,

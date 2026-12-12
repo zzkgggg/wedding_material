@@ -9,7 +9,7 @@ vi.mock('../../lib/asset-operations-api', () => ({ createAssetOperationsApi: () 
 const summary = (kind: AssetOperationSummary['kind'] = 'TRASH'): AssetOperationSummary => ({
   id: 'op',
   kind,
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   total: 2,
   completed: 1,
   failed: 1,
@@ -25,14 +25,13 @@ it('flushes the desktop cache only when a command can change visibility', () => 
   expect(requiresPrivacyCacheClear('ASSET_TAGS', false)).toBe(false);
   expect(requiresPrivacyCacheClear('ASSET_TAGS', true)).toBe(true);
   expect(requiresPrivacyCacheClear('PRIVACY_SETTINGS', false)).toBe(true);
-  expect(requiresPrivacyCacheClear('PHOTO_PERSON_PRIVACY', false)).toBe(true);
 });
 
 function fixture(view = 'ACTIVE') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0, staleTime: Infinity } },
   });
-  const key = ['eagle', 'owner', 'PHOTO', 'assets', view, {}];
+  const key = ['eagle', 'owner', 'MATERIAL', 'assets', view, {}];
   const data = {
     pages: Array.from({ length: 12 }, (_, i) => ({
       assetIds: [`a-${i}`, `b-${i}`],
@@ -49,7 +48,7 @@ function fixture(view = 'ACTIVE') {
     initialData: data,
   });
   const unsubscribe = observer.subscribe(() => {});
-  const cache = getEagleWorkspaceCache(client, 'owner', 'PHOTO');
+  const cache = getEagleWorkspaceCache(client, 'owner', 'MATERIAL');
   const refresher = new AssetOperationRefresher(client, 'owner');
   return {
     client,
@@ -86,7 +85,7 @@ it('reconciles a whole-trash command against every loaded trash page without cle
     nextCursor: null,
   });
   try {
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(f.queryFn).toHaveBeenCalledTimes(12);
     const updated = f.client.getQueryData<typeof f.data>(f.key)!;
     expect(updated.pages).toHaveLength(12);
@@ -113,7 +112,7 @@ it('applies partial deletion receipts without a single list GET, retaining all t
     ],
   });
   try {
-    await f.refresher.reconcile('PHOTO', summary());
+    await f.refresher.reconcile('MATERIAL', summary());
     expect(f.queryFn).not.toHaveBeenCalled();
     expect(f.client.getQueryData(f.key)).toEqual(f.data);
     expect(f.cache.operations.visible('a-0', false)).toBe(false);
@@ -142,8 +141,8 @@ it('reads every transport page once and never repeats an already applied termina
       receipts: [{ assetIds: ['b-0'], status: 'FAILED', errorCode: 'ASSET_CHANGED' }],
     });
   try {
-    await f.refresher.reconcile('PHOTO', summary());
-    await f.refresher.reconcile('PHOTO', summary());
+    await f.refresher.reconcile('MATERIAL', summary());
+    await f.refresher.reconcile('MATERIAL', summary());
     expect(mocks.results).toHaveBeenCalledTimes(2);
     expect(mocks.results.mock.calls[1]?.[1]).toEqual({ cursor: 512, revision: 'stable' });
   } finally {
@@ -154,20 +153,20 @@ it('coalesces metadata updates and never refetches asset pages or a different ow
   const f = fixture();
   const count = vi.fn(async () => ({ count: 10 }));
   const observer = new QueryObserver(f.client, {
-    queryKey: ['eagle', 'owner', 'PHOTO', 'assets', 'library-count', false, 0],
+    queryKey: ['eagle', 'owner', 'MATERIAL', 'assets', 'library-count', false, 0],
     queryFn: count,
     initialData: { count: 11 },
     staleTime: Infinity,
   });
   const unsubscribe = observer.subscribe(() => {});
-  f.client.setQueryData(['eagle', 'other', 'PHOTO', 'manual-tags'], []);
+  f.client.setQueryData(['eagle', 'other', 'MATERIAL', 'manual-tags'], []);
   try {
-    for (let i = 0; i < 100; i++) f.refresher.schedule('PHOTO', false);
+    for (let i = 0; i < 100; i++) f.refresher.schedule('MATERIAL', false);
     await vi.waitFor(() => expect(count).toHaveBeenCalledTimes(1));
     expect(f.queryFn).not.toHaveBeenCalled();
-    expect(f.client.getQueryState(['eagle', 'other', 'PHOTO', 'manual-tags'])?.isInvalidated).toBe(
-      false,
-    );
+    expect(
+      f.client.getQueryState(['eagle', 'other', 'MATERIAL', 'manual-tags'])?.isInvalidated,
+    ).toBe(false);
   } finally {
     unsubscribe();
     f.close();
@@ -182,7 +181,7 @@ it('ignores a late private result after the workspace is cleared', async () => {
         release = resolve;
       }),
   );
-  const running = f.refresher.reconcile('PHOTO', summary());
+  const running = f.refresher.reconcile('MATERIAL', summary());
   f.cache.operations.clear();
   release({
     operation: summary(),
@@ -212,7 +211,7 @@ it('refreshes only the first active window after restoration and retains every e
     receipts: [{ assetIds: ['new'], status: 'COMPLETED', errorCode: null }],
   });
   try {
-    await f.refresher.reconcile('PHOTO', summary('RESTORE'));
+    await f.refresher.reconcile('MATERIAL', summary('RESTORE'));
     expect(f.queryFn).toHaveBeenCalledTimes(1);
     const current = f.client.getQueryData<typeof f.data>(f.key)!;
     expect(current.pages).toHaveLength(12);
@@ -223,44 +222,12 @@ it('refreshes only the first active window after restoration and retains every e
   }
 });
 
-it('keeps the fresh restored photo-stack cover instead of an older cached copy', async () => {
-  const f = fixture();
-  const oldStack = { id: 'stack', assetIds: ['a', 'b'], cover: { id: 'a' } };
-  const freshStack = { ...oldStack, cover: { id: 'b' } };
-  f.client.setQueryData(f.key, {
-    ...f.data,
-    pages: [{ ...f.data.pages[0], photoStacks: [oldStack] }, ...f.data.pages.slice(1)],
-  });
-  f.queryFn.mockResolvedValue({
-    assetIds: ['new'],
-    nextCursor: 'next',
-    photoStacks: [freshStack],
-  } as never);
-  mocks.results.mockResolvedValue({
-    operation: summary('RESTORE'),
-    revision: 'v1',
-    membership: [],
-    receipts: [],
-    nextCursor: null,
-  });
-  try {
-    await f.refresher.reconcile('PHOTO', summary('RESTORE'));
-    const data = f.client.getQueryData<{ pages: Array<{ photoStacks: (typeof oldStack)[] }> }>(
-      f.key,
-    )!;
-    expect(data.pages[0]?.photoStacks).toEqual([freshStack]);
-    expect(data.pages).toHaveLength(12);
-  } finally {
-    f.close();
-  }
-});
-
 it('publishes a completed sixty-thousand image scan without downloading asset membership receipts', async () => {
   const f = fixture();
   mocks.results.mockClear();
   f.cache.operations.begin('op', 'DUPLICATE_SCAN', []);
   const invalidate = vi.spyOn(f.client, 'invalidateQueries');
-  await f.refresher.reconcile('PHOTO', {
+  await f.refresher.reconcile('MATERIAL', {
     ...summary('DUPLICATE_SCAN'),
     total: 60001,
     completed: 60001,
@@ -271,34 +238,27 @@ it('publishes a completed sixty-thousand image scan without downloading asset me
   expect(mocks.results).not.toHaveBeenCalled();
   expect(f.queryFn).not.toHaveBeenCalled();
   expect(invalidate).toHaveBeenCalledWith(
-    expect.objectContaining({ queryKey: ['eagle', 'owner', 'PHOTO', 'duplicates'] }),
+    expect.objectContaining({ queryKey: ['eagle', 'owner', 'MATERIAL', 'duplicates'] }),
     expect.anything(),
   );
   f.close();
 });
 
 it.each([
-  ['TRASH', 'PHOTO', 'TRASH'],
-  ['DUPLICATE_CLEANUP', 'PHOTO', 'TRASH'],
-  ['RESTORE', 'PHOTO', 'ACTIVE'],
-  ['RESTORE', 'PHOTO', 'PRIVATE'],
-  ['SEND', 'MATERIAL', 'ACTIVE'],
-  ['SEND', 'MATERIAL', 'PRIVATE'],
+  ['TRASH', 'TRASH'],
+  ['DUPLICATE_CLEANUP', 'TRASH'],
+  ['RESTORE', 'ACTIVE'],
+  ['RESTORE', 'PRIVATE'],
 ] as const)(
-  'marks an inactive %s destination stale for %s/%s without fetching its pages',
-  async (kind, targetMode, view) => {
+  'marks an inactive %s destination stale for %s without fetching its pages',
+  async (kind, view) => {
     const f = fixture();
-    const target = createEagleQueryKeys('owner', targetMode).assetList(view, {
+    const target = createEagleQueryKeys('owner').assetList(view, {
       cached: 'inactive',
     });
-    const otherOwner = createEagleQueryKeys('other', targetMode).assetList(view, {});
-    const unrelatedMode = createEagleQueryKeys(
-      'owner',
-      targetMode === 'PHOTO' ? 'MATERIAL' : 'PHOTO',
-    ).assetList(view, {});
+    const otherOwner = createEagleQueryKeys('other').assetList(view, {});
     f.client.setQueryData(target, f.data);
     f.client.setQueryData(otherOwner, f.data);
-    f.client.setQueryData(unrelatedMode, f.data);
     const completed = {
       ...summary(kind),
       completed: 2,
@@ -314,11 +274,10 @@ it.each([
       nextCursor: null,
     });
     try {
-      await f.refresher.reconcile('PHOTO', completed);
+      await f.refresher.reconcile('MATERIAL', completed);
       expect(f.client.getQueryState(target)?.isInvalidated).toBe(true);
       expect(f.client.getQueryData(target)).toEqual(f.data);
       expect(f.client.getQueryState(otherOwner)?.isInvalidated).toBe(false);
-      if (kind !== 'SEND') expect(f.client.getQueryState(unrelatedMode)?.isInvalidated).toBe(false);
       if (kind === 'TRASH' || kind === 'DUPLICATE_CLEANUP')
         expect(f.queryFn).not.toHaveBeenCalled();
     } finally {
@@ -344,7 +303,7 @@ it('adds newly trashed members through only the active trash first window while 
     nextCursor: null,
   });
   try {
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(f.queryFn).toHaveBeenCalledTimes(1);
     const current = f.client.getQueryData<typeof f.data>(f.key)!;
     expect(current.pages).toHaveLength(12);
@@ -366,19 +325,19 @@ it('retains a failed destination for the next terminal reconciliation without re
   });
   f.queryFn.mockRejectedValue(new Error('offline'));
   try {
-    await f.refresher.reconcile('PHOTO', summary());
+    await f.refresher.reconcile('MATERIAL', summary());
     expect(f.queryFn).toHaveBeenCalledTimes(3);
     expect(f.client.getQueryState(f.key)?.isInvalidated).toBe(true);
     expect(f.client.getQueryData(f.key)).toEqual(f.data);
     f.queryFn.mockResolvedValue({ assetIds: ['new'], nextCursor: 'next' });
-    await f.refresher.reconcile('PHOTO', summary());
+    await f.refresher.reconcile('MATERIAL', summary());
     expect(f.queryFn).toHaveBeenCalledTimes(4);
     expect(mocks.results).toHaveBeenCalledTimes(1);
     const current = f.client.getQueryData<typeof f.data>(f.key)!;
     expect(current.pages).toHaveLength(12);
     expect(current.pageParams).toEqual(f.data.pageParams);
     expect(current.pages[0].assetIds).toEqual(['new', 'a-0', 'b-0']);
-    f.refresher.schedule('PHOTO', false);
+    f.refresher.schedule('MATERIAL', false);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(f.queryFn).toHaveBeenCalledTimes(4);
   } finally {
@@ -405,7 +364,7 @@ it('prevents an older in-flight infinite response from overwriting the destinati
   try {
     const oldFetch = f.client.refetchQueries({ queryKey: f.key, exact: true });
     await vi.waitFor(() => expect(f.queryFn).toHaveBeenCalledTimes(1));
-    await f.refresher.reconcile('PHOTO', summary());
+    await f.refresher.reconcile('MATERIAL', summary());
     release({ assetIds: [], nextCursor: '' });
     await oldFetch;
     const current = f.client.getQueryData<typeof f.data>(f.key)!;
@@ -436,9 +395,9 @@ it('retains a second destination intent arriving while the first window is in fl
     nextCursor: null,
   }));
   try {
-    const first = f.refresher.reconcile('PHOTO', summary());
+    const first = f.refresher.reconcile('MATERIAL', summary());
     await vi.waitFor(() => expect(f.queryFn).toHaveBeenCalledTimes(1));
-    const second = f.refresher.reconcile('PHOTO', { ...summary(), id: 'second-op' });
+    const second = f.refresher.reconcile('MATERIAL', { ...summary(), id: 'second-op' });
     await vi.waitFor(() => expect(mocks.results).toHaveBeenCalledTimes(2));
     release({ assetIds: ['new'], nextCursor: 'next' });
     await Promise.all([first, second]);
@@ -465,7 +424,7 @@ it('updates metadata cards across loaded pages once without replaying pages or c
   );
   const { createEagleApi } = await import('../../lib/eagle-api');
   vi.spyOn(await import('../../lib/eagle-api'), 'createEagleApi').mockReturnValue({
-    ...createEagleApi('PHOTO'),
+    ...createEagleApi('MATERIAL'),
     listEagleAssetFacts: facts,
   } as never);
   const completed = {
@@ -484,13 +443,13 @@ it('updates metadata cards across loaded pages once without replaying pages or c
     nextCursor: null,
   });
   try {
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(facts).toHaveBeenCalledOnce();
     expect(facts.mock.calls[0][0]).toContain('a-11');
     expect(f.cache.store.get('a-11')?.displayName).toBe('updated');
     expect(f.client.getQueryData(f.key)).toEqual(f.data);
     expect(f.queryFn).not.toHaveBeenCalled();
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(facts).toHaveBeenCalledOnce();
   } finally {
     vi.restoreAllMocks();
@@ -502,10 +461,10 @@ it('removes inaccessible metadata command cards and details without discarding u
   const f = fixture();
   const { createEagleApi } = await import('../../lib/eagle-api');
   vi.spyOn(await import('../../lib/eagle-api'), 'createEagleApi').mockReturnValue({
-    ...createEagleApi('PHOTO'),
+    ...createEagleApi('MATERIAL'),
     listEagleAssetFacts: vi.fn(async () => []),
   } as never);
-  const detailKey = createEagleQueryKeys('owner', 'PHOTO').assetDetail('a-0', 'ACTIVE');
+  const detailKey = createEagleQueryKeys('owner', 'MATERIAL').assetDetail('a-0', 'ACTIVE');
   f.client.setQueryData(detailKey, { id: 'a-0' });
   const completed = {
     ...summary('METADATA_COMMAND'),
@@ -522,7 +481,7 @@ it('removes inaccessible metadata command cards and details without discarding u
     nextCursor: null,
   });
   try {
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(f.client.getQueryData(detailKey)).toBeUndefined();
     const current = f.client.getQueryData<typeof f.data>(f.key)!;
     expect(current.pages).toHaveLength(12);
@@ -538,7 +497,7 @@ it('merges newly rendered copies from one destination window while retaining eve
   const f = fixture();
   const { createEagleApi } = await import('../../lib/eagle-api');
   vi.spyOn(await import('../../lib/eagle-api'), 'createEagleApi').mockReturnValue({
-    ...createEagleApi('PHOTO'),
+    ...createEagleApi('MATERIAL'),
     listEagleAssetFacts: vi.fn(async (ids: string[]) =>
       ids.map((id) => ({ id, updatedAt: '2026-11-02', rowVersion: 2, mediaRevision: 1 })),
     ),
@@ -559,7 +518,7 @@ it('merges newly rendered copies from one destination window while retaining eve
     nextCursor: null,
   });
   try {
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(f.queryFn).toHaveBeenCalledOnce();
     const data = f.client.getQueryData<typeof f.data>(f.key)!;
     expect(data.pages).toHaveLength(12);
@@ -575,7 +534,7 @@ it('refreshes the scoped task-center family counts after command execution', asy
   const f = fixture();
   const read = vi.fn(async () => ({ groups: [] }));
   const observer = new QueryObserver(f.client, {
-    queryKey: ['task-center', 'owner', 'PHOTO', false, 'ACTIVE'],
+    queryKey: ['task-center', 'owner', 'MATERIAL', false, 'ACTIVE'],
     queryFn: read,
     initialData: { groups: [] },
     staleTime: Infinity,
@@ -598,11 +557,11 @@ it('refreshes the scoped task-center family counts after command execution', asy
   });
   const { createEagleApi } = await import('../../lib/eagle-api');
   vi.spyOn(await import('../../lib/eagle-api'), 'createEagleApi').mockReturnValue({
-    ...createEagleApi('PHOTO'),
+    ...createEagleApi('MATERIAL'),
     listEagleAssetFacts: vi.fn(async () => []),
   } as never);
   try {
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(read).toHaveBeenCalledOnce();
   } finally {
     vi.restoreAllMocks();
@@ -611,58 +570,9 @@ it('refreshes the scoped task-center family counts after command execution', asy
   }
 });
 
-it('refreshes photo-stack topology on every loaded page while retaining IDs and cursor history', async () => {
-  const f = fixture();
-  const freshStack = { id: 'fresh-stack', assetIds: ['a-11', 'b-11'] };
-  f.queryFn.mockResolvedValue({
-    assetIds: ['moved'],
-    nextCursor: 'different',
-    photoStacks: [freshStack],
-  } as never);
-  const { createEagleApi } = await import('../../lib/eagle-api');
-  vi.spyOn(await import('../../lib/eagle-api'), 'createEagleApi').mockReturnValue({
-    ...createEagleApi('PHOTO'),
-    listEagleAssetFacts: vi.fn(async (ids: string[]) =>
-      ids.map((id) => ({ id, updatedAt: '2026-11-02', rowVersion: 2, mediaRevision: 1 })),
-    ),
-  } as never);
-  const completed = {
-    ...summary('METADATA_COMMAND'),
-    commandType: 'PHOTO_GROUP_UPDATE',
-    completed: 1,
-    failed: 0,
-    errors: [],
-    state: 'COMPLETED' as const,
-  };
-  mocks.results.mockResolvedValue({
-    operation: completed,
-    revision: 'v1',
-    membership: [],
-    receipts: [],
-    nextCursor: null,
-  });
-  try {
-    await f.refresher.reconcile('PHOTO', completed);
-    expect(f.queryFn).toHaveBeenCalledTimes(12);
-    expect(
-      f.queryFn.mock.calls.map(([context]) => (context as { pageParam: string }).pageParam),
-    ).toEqual(f.data.pageParams);
-    const data = f.client.getQueryData<typeof f.data>(f.key)!;
-    expect(data.pages).toHaveLength(12);
-    expect(data.pageParams).toEqual(f.data.pageParams);
-    expect(data.pages.map((page) => page.assetIds)).toEqual(
-      f.data.pages.map((page) => page.assetIds),
-    );
-    expect(data.pages[11]).toEqual({ ...f.data.pages[11], photoStacks: [freshStack] });
-  } finally {
-    vi.restoreAllMocks();
-    f.close();
-  }
-});
-
 it('evicts newly inaccessible details opened outside loaded list pages and clears an active observer before removing its cache', async () => {
   const f = fixture();
-  const key = createEagleQueryKeys('owner', 'PHOTO').assetDetail('outside', 'ACTIVE');
+  const key = createEagleQueryKeys('owner', 'MATERIAL').assetDetail('outside', 'ACTIVE');
   const observer = new QueryObserver(f.client, {
     queryKey: key,
     queryFn: async () => ({ id: 'outside' }),
@@ -677,7 +587,7 @@ it('evicts newly inaccessible details opened outside loaded list pages and clear
       .map((id) => ({ id, updatedAt: '2026-11-02', rowVersion: 2, mediaRevision: 1 })),
   );
   vi.spyOn(await import('../../lib/eagle-api'), 'createEagleApi').mockReturnValue({
-    ...createEagleApi('PHOTO'),
+    ...createEagleApi('MATERIAL'),
     listEagleAssetFacts: facts,
   } as never);
   const completed = {
@@ -696,72 +606,10 @@ it('evicts newly inaccessible details opened outside loaded list pages and clear
     nextCursor: null,
   });
   try {
-    await f.refresher.reconcile('PHOTO', completed);
+    await f.refresher.reconcile('MATERIAL', completed);
     expect(facts.mock.calls[0][0]).toContain('outside');
     expect(observer.getCurrentResult().data).toBeNull();
     expect(f.client.getQueryData(key)).toBeUndefined();
-  } finally {
-    vi.restoreAllMocks();
-    stop();
-    f.close();
-  }
-});
-
-it('clears scoped photo privacy projections before a denied refetch while preserving unrelated pages and instruction drafts', async () => {
-  const f = fixture();
-  const key = createEagleQueryKeys('owner', 'PHOTO').photoAgentTask(false, 'task');
-  const secret = {
-    assets: [{ id: 'private-photo', displayName: 'private name' }],
-    suggestions: [],
-  };
-  const { ApiError } = await import('../../lib/api-error');
-  const observer = new QueryObserver(f.client, {
-    queryKey: key,
-    queryFn: async () => {
-      throw new ApiError('not found', 404, null);
-    },
-    initialData: secret,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const stop = observer.subscribe(() => {});
-  const instructionKey = createEagleQueryKeys('owner', 'PHOTO').photoAgentInstructions;
-  const otherKey = createEagleQueryKeys('other', 'PHOTO').photoAgentTask(false, 'task');
-  const materialKey = createEagleQueryKeys('owner', 'MATERIAL').photoAgentTask(false, 'task');
-  f.client.setQueryData(instructionKey, { content: 'unsaved instructions' });
-  f.client.setQueryData(otherKey, secret);
-  f.client.setQueryData(materialKey, secret);
-  const { createEagleApi } = await import('../../lib/eagle-api');
-  vi.spyOn(await import('../../lib/eagle-api'), 'createEagleApi').mockReturnValue({
-    ...createEagleApi('PHOTO'),
-    listEagleAssetFacts: vi.fn(async (ids: string[]) =>
-      ids.map((id) => ({ id, updatedAt: '2026-11-02', rowVersion: 2, mediaRevision: 1 })),
-    ),
-  } as never);
-  const completed = {
-    ...summary('METADATA_COMMAND'),
-    commandType: 'ASSET_TAGS',
-    privacyChanged: true,
-    completed: 1,
-    failed: 0,
-    errors: [],
-    state: 'COMPLETED' as const,
-  };
-  mocks.results.mockResolvedValue({
-    operation: completed,
-    revision: 'v1',
-    membership: [],
-    receipts: [],
-    nextCursor: null,
-  });
-  try {
-    await f.refresher.reconcile('PHOTO', completed);
-    expect(observer.getCurrentResult().data).toBeNull();
-    expect(observer.getCurrentResult().error).toBeInstanceOf(ApiError);
-    expect(f.client.getQueryData(f.key)).toEqual(f.data);
-    expect(f.client.getQueryData(instructionKey)).toEqual({ content: 'unsaved instructions' });
-    expect(f.client.getQueryData(otherKey)).toEqual(secret);
-    expect(f.client.getQueryData(materialKey)).toEqual(secret);
   } finally {
     vi.restoreAllMocks();
     stop();

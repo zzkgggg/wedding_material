@@ -21,7 +21,7 @@ test('existing SQL batches in a 60k library publish one hint without per-resourc
       data: { id: owner, email: `${owner}@example.invalid`, passwordHash: 'synthetic' },
     });
     await db.$executeRaw`INSERT INTO "EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize","originalObjectKey","updatedAt")
-      SELECT ${owner}||'-'||n,${owner},'PHOTO','scale.jpg','scale','scale','image/jpeg','jpeg',1,'users/'||${owner}||'/scale/'||n,now() FROM generate_series(1,60000) n`;
+      SELECT ${owner}||'-'||n,${owner},'MATERIAL','scale.jpg','scale','scale','image/jpeg','jpeg',1,'users/'||${owner}||'/scale/'||n,now() FROM generate_series(1,60000) n`;
     await db.$executeRawUnsafe('ANALYZE "EagleAsset"');
     const samples = [];
     // The production executor already publishes bounded SQL batches. Do not

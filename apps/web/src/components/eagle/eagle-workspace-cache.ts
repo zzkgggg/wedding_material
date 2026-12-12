@@ -7,6 +7,7 @@ import { QueryObserver, type QueryClient } from '@tanstack/react-query';
 import { ThumbnailLoadService } from '../media/loading/thumbnailLoadService';
 import { EagleAssetEntityStore } from './eagle-asset-entity-store';
 import { createEagleQueryKeys, eagleQuerySection, isEagleAssetListShape } from './eagle-query-keys';
+import type { LibraryMode } from '../../lib/library-api-scope';
 
 export type EagleLibraryView =
   | 'ACTIVE'
@@ -17,8 +18,8 @@ export type EagleLibraryView =
   | 'VECTOR_TAGS'
   | 'VECTOR_UNCLASSIFIED'
   | 'PROCESSING'
+  | 'AGENT_REVIEW'
   | 'ACCOUNT';
-export type EaglePhotoView = 'timeline' | 'map' | 'people' | 'agent' | 'statistics';
 
 // Normalized page IDs and their entities must have the same lifetime. Keep only
 // workspaces that still have a list in React Query; its existing GC bounds idle use.
@@ -27,7 +28,7 @@ const caches = new WeakMap<QueryClient, Map<string, EagleWorkspaceCache>>();
 export function getEagleWorkspaceCache(
   client: QueryClient,
   ownerId: string,
-  mode: 'MATERIAL' | 'PHOTO',
+  mode: LibraryMode = 'MATERIAL',
 ) {
   let scopes = caches.get(client);
   if (!scopes) {
@@ -81,7 +82,6 @@ class EagleWorkspaceCache {
     activeSmartFolderId: string | null;
     smartFolderOrder: 'DATE' | 'RELEVANCE';
     libraryView: EagleLibraryView;
-    photoView: EaglePhotoView;
     filtersExpanded: boolean;
     selectedAssetIds: string[];
     selectedAssetId: string | null;
@@ -148,7 +148,7 @@ class EagleWorkspaceCache {
   constructor(
     private readonly client: QueryClient,
     ownerId: string,
-    mode: 'MATERIAL' | 'PHOTO',
+    mode: LibraryMode,
     private readonly onDispose: () => void,
   ) {
     this.#keys = createEagleQueryKeys(ownerId, mode);
@@ -233,19 +233,6 @@ function queryAssetReferences(key: readonly unknown[], data: unknown): Set<strin
     if (!page || typeof page !== 'object') continue;
     if ('assetIds' in page && Array.isArray(page.assetIds))
       for (const id of page.assetIds as unknown[]) if (typeof id === 'string') ids.add(id);
-    if ('photoStacks' in page && Array.isArray(page.photoStacks))
-      for (const stack of page.photoStacks as unknown[]) {
-        if (
-          stack &&
-          typeof stack === 'object' &&
-          'cover' in stack &&
-          stack.cover &&
-          typeof stack.cover === 'object' &&
-          'id' in stack.cover &&
-          typeof stack.cover.id === 'string'
-        )
-          ids.add(stack.cover.id);
-      }
   }
   return ids;
 }

@@ -6,19 +6,15 @@ import { createEagleQueryKeys } from './eagle-query-keys';
 import { useEagleLibraryCount } from './useEagleLibraryCount';
 
 const state = vi.hoisted(() => ({
-  mode: 'MATERIAL' as 'MATERIAL' | 'PHOTO',
   material: vi.fn(),
-  photo: vi.fn(),
 }));
 vi.mock('../../lib/library-workspace', () => ({
   useLibraryWorkspace: () => ({
-    api: { countEagleAssets: state.mode === 'PHOTO' ? state.photo : state.material },
+    api: { countEagleAssets: state.material },
   }),
 }));
 beforeEach(() => {
-  state.mode = 'MATERIAL';
   state.material.mockReset().mockResolvedValue({ count: 1000 });
-  state.photo.mockReset().mockResolvedValue({ count: 72000 });
 });
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -27,12 +23,12 @@ function setup() {
   );
   const hook = renderHook(
     ({ owner, privateVisible, revision }) =>
-      useEagleLibraryCount(createEagleQueryKeys(owner, state.mode), privateVisible, revision),
+      useEagleLibraryCount(createEagleQueryKeys(owner), privateVisible, revision),
     { wrapper, initialProps: { owner: 'owner', privateVisible: false, revision: 0 } },
   );
   return { ...hook, client };
 }
-it('does not replace a pending total with the previous mode total or a late response', async () => {
+it('does not replace a pending total with a late response for the same key', async () => {
   let resolve!: (value: { count: number }) => void;
   state.material.mockReturnValue(
     new Promise((done) => {
@@ -41,14 +37,12 @@ it('does not replace a pending total with the previous mode total or a late resp
   );
   const hook = setup();
   expect(hook.result.current.data).toBeUndefined();
-  state.mode = 'PHOTO';
   hook.rerender({ owner: 'owner', privateVisible: false, revision: 0 });
-  await waitFor(() => expect(hook.result.current.data).toBe(72000));
-  await act(async () => resolve({ count: 1000 }));
-  expect(hook.result.current.data).toBe(72000);
-  state.mode = 'MATERIAL';
-  hook.rerender({ owner: 'owner', privateVisible: false, revision: 0 });
+  state.material.mockResolvedValue({ count: 1000 });
+  hook.rerender({ owner: 'owner', privateVisible: false, revision: 1 });
   await waitFor(() => expect(hook.result.current.data).toBe(1000));
+  await act(async () => resolve({ count: 72000 }));
+  expect(hook.result.current.data).toBe(1000);
   hook.unmount();
 });
 it('refreshes the total on the same invalidation used after import, deletion and restore', async () => {

@@ -6,7 +6,6 @@ import {
   EAGLE_EMBEDDING_IDENTITY,
   EAGLE_EMBEDDING_MODEL,
   EAGLE_EMBEDDING_REVISION,
-  blendPrototype,
   meanPrototype,
   sphericalKMeans,
 } from './index';
@@ -32,10 +31,7 @@ test('embedding identity and both Python services share one model contract', () 
   }
 });
 
-test('face prototype blending and averaging stay normalized', () => {
-  const blended = blendPrototype([1, 0], [0, 1], 0.2);
-  assert.ok(Math.abs(blended[0]! - 0.8 / Math.hypot(0.8, 0.2)) < 1e-12);
-  assert.ok(Math.abs(blended[1]! - 0.2 / Math.hypot(0.8, 0.2)) < 1e-12);
+test('prototype averaging stays normalized', () => {
   const mean = meanPrototype(
     [
       [1, 0],
@@ -46,7 +42,6 @@ test('face prototype blending and averaging stay normalized', () => {
   assert.ok(Math.abs(mean[0]! - Math.SQRT1_2) < 1e-12);
   assert.ok(Math.abs(mean[1]! - Math.SQRT1_2) < 1e-12);
   assert.deepEqual(meanPrototype([]), []);
-  assert.deepEqual(blendPrototype([], [1, 0], 0.2), [1, 0]);
 });
 
 test('mini-batch spherical k-means separates stable visual modes deterministically', () => {

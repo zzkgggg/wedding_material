@@ -10,6 +10,7 @@ import { Client } from 'pg';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { assertSafeRuntimeTarget } from '../../packages/config/dist/index.js';
 import { EagleService } from '../../apps/api/dist/eagle/eagle.service.js';
+import { OPERATION_EMPTY_TRASH_BATCH_SIZE } from '../../apps/api/dist/eagle/eagle-operation-settings.js';
 
 assertSafeRuntimeTarget({
   databaseUrl: process.env.DATABASE_URL,
@@ -59,7 +60,8 @@ test('media job transition batches amortize triggers and preserve scoped evidenc
     await db.user.create({
       data: { id: ownerId, email: `${ownerId}@example.invalid`, passwordHash: 'synthetic-only' },
     });
-    for (const mode of ['MATERIAL', 'PHOTO']) {
+    {
+      const mode = 'MATERIAL';
       await db.eagleAsset.createMany({
         data: Array.from({ length: 32 }, (_, index) => ({
           id: randomUUID(),
@@ -311,7 +313,8 @@ test('media job transition batches amortize triggers and preserve scoped evidenc
 });
 
 test('empty trash requeues current and legacy purge identities once while preserving processing and scope guards', async () => {
-  for (const mode of ['MATERIAL', 'PHOTO']) {
+  {
+    const mode = 'MATERIAL';
     const ownerId = randomUUID(),
       otherOwner = randomUUID();
     await db.user.createMany({
@@ -386,7 +389,6 @@ test('empty trash requeues current and legacy purge identities once while preser
         currentProcessing,
         legacyProcessing,
         await job(await asset({ ownerId: otherOwner })),
-        await job(await asset({ libraryMode: mode === 'MATERIAL' ? 'PHOTO' : 'MATERIAL' })),
         await job(await asset({ isPrivate: true })),
         await job(await asset({ deletedAt: null })),
         await job(await asset({ deletedAt: new Date(cutoff.getTime() + 1) })),
@@ -464,10 +466,9 @@ test('empty trash requeues current and legacy purge identities once while preser
   }
 });
 
-for (const [mode, size] of [
-  ['MATERIAL', 2048],
-  ['PHOTO', 60000],
-]) {
+// One library remains after the photo retirement, so the single MATERIAL run
+// keeps the 60000-item scale the retired PHOTO branch used to cover.
+for (const [mode, size] of [['MATERIAL', 60000]]) {
   test(`${mode}: empty trash drains the cutoff in bounded atomic steps with constant bindings`, async () => {
     const ownerId = randomUUID();
     await db.user.create({
@@ -515,12 +516,14 @@ for (const [mode, size] of [
         const result = await service.emptyTrashBatch(ownerId, false, cutoff);
         steps++;
         assert.ok(
-          result.affectedAssetCount <= 512,
+          result.affectedAssetCount <= OPERATION_EMPTY_TRASH_BATCH_SIZE,
           'the domain step cannot grow with the selection',
         );
         affected += result.affectedAssetCount;
         if (!result.affectedAssetCount) break;
-        assert.ok(steps <= Math.ceil(size / 512));
+        // The batch default is the configured 128 (NAS statement-budget fix at
+        // HEAD 5a67e72f), not the 512 these steps assumed before it landed.
+        assert.ok(steps <= Math.ceil(size / OPERATION_EMPTY_TRASH_BATCH_SIZE));
       }
       await flushQueries();
       const captured = events;
@@ -551,7 +554,9 @@ for (const [mode, size] of [
         }),
       );
       assert.equal(affected, size);
-      assert.equal(steps, Math.ceil(size / 512) + 1);
+      // Steps follow the configured batch size (128 by default), plus the final
+      // empty step that proves the cutoff is drained.
+      assert.equal(steps, Math.ceil(size / OPERATION_EMPTY_TRASH_BATCH_SIZE) + 1);
       assert.ok(maxBindings <= 32, `no selection-sized bind list; observed ${maxBindings}`);
       assert.equal(
         business.length,

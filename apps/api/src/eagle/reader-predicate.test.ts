@@ -8,7 +8,7 @@ import { COLOR_PALETTE_VERSION } from '@sekereagle/library-core';
 const asset = {
   id: 'asset',
   ownerId: 'owner',
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   isPrivate: false,
   deletedAt: null,
   normalizedDisplayName: 'sea_100%',
@@ -20,9 +20,7 @@ const asset = {
   aspectRatio: 4 / 3,
   libraryAddedAt: '2026-11-01T00:00:00.000Z',
   annotation: null,
-  photoMetadata: { cameraModel: null, lensModel: 'lens' },
   manualTagLinks: [{ tagId: 'sea' }],
-  photoFaces: [{ personId: 'person', isCurrent: true }],
 };
 test('memory predicates keep scope, scalar comparisons and exact bigint values', () => {
   assert.equal(compileMemorySearchPredicate({ ownerId: 'other' })(asset), false);
@@ -35,11 +33,22 @@ test('memory predicates keep scope, scalar comparisons and exact bigint values',
   );
 });
 test('SQL three-valued nulls remain unknown under NOT and OR', () => {
-  const nullCamera: AssetSearchWhere = { photoMetadata: { is: { cameraModel: 'camera' } } };
-  assert.equal(compileMemorySearchPredicate({ NOT: nullCamera })(asset), false);
+  const described: AssetSearchWhere = { annotation: { is: { description: 'text' } } };
+  // A missing to-one row is a plain mismatch under NOT; a row with a NULL scalar stays UNKNOWN.
+  assert.equal(compileMemorySearchPredicate({ NOT: described })(asset), true);
   assert.equal(
-    compileMemorySearchPredicate({ NOT: nullCamera })({ ...asset, photoMetadata: null }),
-    true,
+    compileMemorySearchPredicate({ NOT: described })({
+      ...asset,
+      annotation: { description: null },
+    }),
+    false,
+  );
+  assert.equal(
+    compileMemorySearchPredicate({ NOT: described })({
+      ...asset,
+      annotation: { description: 'text' },
+    }),
+    false,
   );
   assert.equal(compileMemorySearchPredicate({ NOT: { rating: { gt: 2 } } })(asset), false);
   assert.equal(
@@ -47,7 +56,7 @@ test('SQL three-valued nulls remain unknown under NOT and OR', () => {
     true,
   );
 });
-test('canonical empty camera rules include absent, NULL and empty but not a value', () => {
+test('canonical empty description rules include absent, NULL and empty but not a value', () => {
   const where = buildEagleFilterWhere(
     {
       version: 2,
@@ -56,26 +65,20 @@ test('canonical empty camera rules include absent, NULL and empty but not a valu
           id: 'group',
           match: 'ALL',
           result: 'MATCH',
-          rules: [{ id: 'empty', field: 'CAMERA_MODEL', operator: 'EMPTY' }],
+          rules: [{ id: 'empty', field: 'DESCRIPTION', operator: 'EMPTY' }],
         },
       ],
     },
-    'PHOTO',
+    'MATERIAL',
   );
   const match = compileMemorySearchPredicate(where);
-  for (const photoMetadata of [null, { cameraModel: null }, { cameraModel: '' }])
-    assert.equal(match({ ...asset, photoMetadata }), true);
-  assert.equal(match({ ...asset, photoMetadata: { cameraModel: 'camera' } }), false);
+  for (const annotation of [null, { description: null }, { description: '' }])
+    assert.equal(match({ ...asset, annotation }), true);
+  assert.equal(match({ ...asset, annotation: { description: 'text' } }), false);
 });
-test('tag, person and annotation relations reuse canonical predicates', () => {
+test('tag and annotation relations reuse canonical predicates', () => {
   assert.equal(
     compileMemorySearchPredicate({ manualTagLinks: { some: { tagId: { in: ['sea'] } } } })(asset),
-    true,
-  );
-  assert.equal(
-    compileMemorySearchPredicate({ photoFaces: { some: { personId: 'person', isCurrent: true } } })(
-      asset,
-    ),
     true,
   );
   assert.equal(compileMemorySearchPredicate({ annotation: { is: null } })(asset), true);
@@ -134,20 +137,22 @@ test('scalar operator matrix preserves SQL empty sets, ranges, dates and unknown
 });
 
 test('relation operators distinguish missing, null, none and every', () => {
+  const described = { ...asset, annotation: { description: null, sourceUrl: null } };
   for (const where of [
-    { photoMetadata: { cameraModel: null } },
-    { photoMetadata: { isNot: null } },
+    { annotation: { description: null } },
+    { annotation: { isNot: null } },
     { manualTagLinks: { every: { tagId: 'sea' } } },
     { manualTagLinks: { none: { tagId: 'other' } } },
-    { annotation: null },
   ])
-    assert.equal(compileMemorySearchPredicate(where)(asset), true);
+    assert.equal(compileMemorySearchPredicate(where)(described), true);
+  assert.equal(compileMemorySearchPredicate({ annotation: null })(described), false);
+  assert.equal(compileMemorySearchPredicate({ annotation: null })(asset), true);
   assert.equal(
-    compileMemorySearchPredicate({ photoMetadata: { isNot: { cameraModel: 'camera' } } })(asset),
+    compileMemorySearchPredicate({ annotation: { isNot: { description: 'text' } } })(described),
     false,
   );
   assert.equal(
-    compileMemorySearchPredicate({ manualTagLinks: { every: { tagId: 'other' } } })(asset),
+    compileMemorySearchPredicate({ manualTagLinks: { every: { tagId: 'other' } } })(described),
     false,
   );
 });
@@ -177,7 +182,7 @@ test('malformed predicate input is rejected rather than treated as a successful 
     { format: { in: 'jpg' } },
     { format: { equals: {} } },
     { format: { startsWith: 3 } },
-    { photoMetadata: { is: {}, unknown: 1 } },
+    { annotation: { is: {}, unknown: 1 } },
     { colorMatch: 1 },
   ]) {
     assert.throws(() => compileMemorySearchPredicate(where as AssetSearchWhere), /Unsupported/);
@@ -204,9 +209,9 @@ test('case-insensitive string negation keeps its mode on the primitive operand',
 
 test('partial relation projections reject queries for history before scanning', () => {
   for (const where of [
-    { photoFaces: { some: { personId: 'person' } } },
-    { photoFaces: { every: { personId: 'person', isCurrent: true } } },
+    { annotation: { unknown: 1 } },
     { colorAnalyses: { some: { isCurrent: false } } },
+    { colorAnalyses: { every: { isCurrent: true } } },
   ])
     assert.throws(() => compileMemorySearchPredicate(where as AssetSearchWhere), /Unsupported/);
 });

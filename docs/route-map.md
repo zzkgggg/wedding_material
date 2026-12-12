@@ -1,43 +1,65 @@
-# 路由与双模式映射（Route map）
+# 路由映射（Route map）
 
-> 状态：现行 | 核验日期：2026-11-16 | 对应提交：93b5d583
+> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
 
 ## 一句话
 
-`/eagle` 是 **MATERIAL** 视图，`/photos` 是 **PHOTO** 视图；两边不是两套实现，PHOTO 通过
-空继承复用 `Eagle*Controller` 的同一套路由和写路径。
+产品只有一个图库：所有业务路由都在 `/api/eagle`（素材库）及认证／健康等支撑前缀下。
+`/photos`、`/api/photos` 前缀与空继承控制器已随照片图库删除；门禁规则
+`retired-photo-library` 与 `inherited-controllers` 拒绝它们回来（见
+[library-sharing-gate](library-sharing-gate.md)）。
 
-## 空继承控制器
+以下路由按 `apps/api/src` 的 `@Controller` 与方法装饰器核对（2026-12-12）。API 使用全局前缀
+`api`（`apps/api/src/main.ts`）。
 
-`apps/api/src/photos/photo-library.module.ts` 里只有类声明和 `@Controller` 前缀：
+## 认证与账号
 
-| 父类（路由定义处）          | MATERIAL 前缀             | PHOTO 子类（空）            | PHOTO 前缀                |
-| --------------------------- | ------------------------- | --------------------------- | ------------------------- |
-| `EagleController`           | `/eagle`                  | `PhotosController`          | `/photos`                 |
-| `EagleUploadController`     | `/eagle/uploads`          | `PhotoUploadsController`    | `/photos/uploads`         |
-| `EagleVectorController`     | `/eagle/vector`           | `PhotoVectorsController`    | `/photos/vector`          |
-| `EagleProcessingController` | `/admin/eagle-processing` | `PhotoProcessingController` | `/admin/photo-processing` |
-| `EagleTaskCenterController` | `/eagle/tasks`            | `PhotoTaskCenterController` | `/photos/tasks`           |
+| 前缀                           | 路由                                                                                                                         | 职责                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `auth.controller.ts`（无前缀） | `POST auth/login`、`auth/refresh`、`auth/logout`；`GET auth/me`；`GET/PUT auth/privacy-visibility`；`PATCH auth/me/password` | 会话、PAT 主体、唯一私密可见性偏好、改密         |
+| 同上（管理员）                 | `POST admin/users`；`PATCH admin/users/:userId/password`、`admin/users/:userId/disabled`                                     | 管理员建号与停用                                 |
+| 同上（PAT）                    | `GET tokens`、`POST tokens`、`DELETE tokens/current`、`DELETE tokens/:tokenId`                                               | PAT 管理；scope 为 `agent:read`／`agent:suggest` |
+| `desktop-bootstrap.controller` | `GET desktop/bootstrap`                                                                                                      | 桌面连接引导与部署身份                           |
 
-`PhotosController` 等类本身没有方法；路由来自父类。Nest 会用子类的 `@Controller('photos')`
-前缀注册继承来的方法。这样写是为了让两个模式共用同一份权限、租约、事务和发布实现，避免
-出现“照片版上传／删除／选择系统”。
+## 素材图库（`eagle`）
 
-## 摄影专属控制器
+| 前缀                                      | 主要路由（节选）                                                                                                                                                                                                                      | 职责                                                                                                                      |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `eagle.controller.ts`                     | `GET assets`、`POST assets/selection`、`POST assets/filter-count`、`GET assets/timeline`、`GET assets/:assetId`、`PATCH assets/:assetId`、`PATCH assets/batch`、`POST assets/facts`、`GET asset-updates`、`POST asset-updates`        | 列表、选择、筛选计数、时间线聚合、详情与批量修改                                                                          |
+| 同上（回收站）                            | `GET trash`、`GET trash/:assetId`、`POST trash/restore`、`DELETE trash`、`POST trash/empty`、`POST assets/trash`、`POST assets/batch/trash                                                                                            | purge                                                                                                                     | restore`                                                                                                                                                                                                                                                                                 | 删除、恢复、清空与永久删除 |
+| 同上（媒体与派生）                        | `GET assets/:assetId/original`、`GET assets/:assetId/content`、`GET assets/:assetId/renditions/:renditionId(/content)`、`GET assets/:assetId/pyramid`、`GET assets/:assetId/pyramids/:pyramidId/tiles/:level/:x/:y`                   | 原文件、预览、分享版内容与金字塔切片                                                                                      |
+| 同上（分享图）                            | `POST/GET/DELETE assets/:assetId/share-renders(/...)`                                                                                                                                                                                 | 分享渲染任务；由独立 share-renderer 执行                                                                                  |
+| 同上（编辑）                              | `POST assets/batch/edit-render-context`、`POST assets/batch/edit-renders`、`POST assets/:assetId/edit-renders`、`GET assets/:assetId/edit-renders/:jobId`、`GET/PUT assets/:assetId/edit-recipe`、`GET/PUT watermark-presets(/...)`   | 图片编辑成片与水印预设                                                                                                    |
+| 同上（标签／智能文件夹）                  | `GET/POST tags                                                                                                                                                                                                                        | manual-tags`、`POST tags/merge`、`PATCH/DELETE tags/:tagId`、`GET/POST tag-groups                                         | manual-tag-groups`、`PATCH/DELETE tag-groups/:groupId`、`PUT assets/:assetId/tags`、`PUT assets/:assetId/manual-tags`、`POST assets/batch/manual-tags`、`GET/POST smart-folders`、`PATCH smart-folders/:folderId`、`POST smart-folders/:folderId/move`、`DELETE smart-folders/:folderId` | 人工标签、分组、智能文件夹 |
+| 同上（隐私）                              | `GET/PUT privacy-settings`                                                                                                                                                                                                            | 私密标签设置                                                                                                              |
+| 同上（查重）                              | `GET duplicates`、`GET duplicates/:signature/members`、`POST duplicates/scan                                                                                                                                                          | cleanup                                                                                                                   | ignore`                                                                                                                                                                                                                                                                                  | 查重扫描与清理             |
+| 同上（操作）                              | `POST operations`、`GET operations`、`GET operations/:operationId/results`、`POST operations/:operationId/undo                                                                                                                        | retry                                                                                                                     | cancel`、`POST assets/:assetId/processing-retry`                                                                                                                                                                                                                                         | 用户批量操作与回执         |
+| 同上（能力）                              | `GET media-capabilities`                                                                                                                                                                                                              | 部署能力协商（含 RAW/HEIF 预算）                                                                                          |
+| `eagle-upload.controller.ts`              | `POST eagle/uploads`、`POST eagle/uploads/check-content(-batch)`、`POST eagle/uploads/status-batch`、`GET eagle/uploads/:id`、`GET/POST eagle/uploads/:id/parts(/...)`、`POST eagle/uploads/:id/complete`、`DELETE eagle/uploads/:id` | 分片上传（群晖导入与各端共用）                                                                                            |
+| `eagle-browser-capture.controller.ts`     | `POST eagle/browser-captures`、`GET/:clientCaptureId`、`POST .../parts/:partNumber`、`GET .../parts`、`POST .../complete`、`DELETE :clientCaptureId`                                                                                  | 浏览器采集                                                                                                                |
+| `eagle-vector.controller.ts`              | `GET eagle/vector/summary                                                                                                                                                                                                             | progress                                                                                                                  | review-summary                                                                                                                                                                                                                                                                           | host                       | tags         | suggestions                     | unclassified`、`PATCH tags/:tagId`、`POST tags/:tagId/rebuild`、`GET tags/:tagId/assets`、`POST embeddings/retry-failed | scan-missing`、`POST suggestions/scan-unclassified`、`POST suggestions/:suggestionId/review`、`POST suggestions/review-batch` | 向量搜索与标签建议审核 |
+| `eagle-import.controller.ts`              | `GET/POST eagle/imports`、`GET eagle/imports/libraries`、`GET :runId`、`POST :runId/manifest/chunks                                                                                                                                   | preflight                                                                                                                 | cancel`、`GET :runId/items`、`POST :runId/items/:itemId/retry                                                                                                                                                                                                                            | reset-upload               | upload       | finish`、`GET :runId/reconcile` | Eagle 图库迁移导入                                                                                                      |
+| `eagle/agent/library-agent.controller.ts` | 见 [library-agent](library-agent.md)：`GET kinds                                                                                                                                                                                      | instructions`、`PUT instructions`、`GET assets`、`GET assets/:id/preview`、`GET/POST requests`、`POST requests/:id/review | cancel`、`GET requests/by-number/:number`、`GET requests/:id(/history)`、`POST requests/:id/items/:itemId/review                                                                                                                                                                         | undo`                      | 整理审批框架 |
 
-这些不是空继承，属于 PHOTO 扩展，仍复用共享资源和发布守卫：
+## 任务与处理
 
-| 控制器                             | 前缀                             | 职责                         |
-| ---------------------------------- | -------------------------------- | ---------------------------- |
-| `PhotoManagementController`        | `/photos/photography`            | 时间线、人物、分组、地图入口 |
-| `PhotoStatisticsController`        | `/photos/photography/statistics` | 摄影统计                     |
-| `PhotoAgentController`             | `/photos/agent`                  | 照片整理建议与受控工具       |
-| `PhotoPrivacyVisibilityController` | `/photos/privacy-visibility`     | PHOTO 私密可见性状态         |
+| 前缀                              | 路由                                                                                                                                                       | 职责                                                                                                          |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `eagle-task-center.controller.ts` | `GET eagle/tasks`、`GET eagle/tasks/history`、`GET eagle/tasks/events`、`PATCH eagle/tasks/policy`、`POST eagle/tasks/retry`、`PATCH eagle/tasks/settings` | 任务中心；`POST eagle/tasks/start` 已随照片图库删除，任务族 `FACES`、`PHOTO_MAP` 不存在，`APPROVALS` 是审批族 |
+| `eagle-processing.controller.ts`  | `GET admin/eagle-processing/reader-metrics                                                                                                                 | summary                                                                                                       | jobs | settings`、`POST jobs/:jobId/retry`、`POST retry-failed`、`POST reconcile`、`PATCH settings` | 处理设置与媒体任务管理（管理员） |
+
+## 支撑
+
+| 前缀                           | 路由                             | 职责                                     |
+| ------------------------------ | -------------------------------- | ---------------------------------------- |
+| `workspace-changes.controller` | `GET library/changes`            | 界面变化发现；只返回 `MATERIAL` 一个范围 |
+| `health.controller.ts`         | `GET health`、`GET health/ready` | 存活与就绪                               |
+| `backup.controller.ts`         | `GET backup/status`              | 备份状态（管理员只读投影）               |
+| `csp-report.controller.ts`     | `POST security/csp-report`       | CSP 上报                                 |
 
 ## 改路由时注意
 
-- 共享路由只改父类；不要在 PHOTO 子类里覆盖写路径，静态门禁会拒绝第二套写入。
-- 新增共享端点时同时检查 MATERIAL 与 PHOTO 的可见性、owner、私密和版本守卫。
-- 新增照片专属端点时明确它是只读扩展还是写入口；写入口必须复用 operations 队列。
-- `npm run architecture:check` 与 `npm run test:architecture` 覆盖共享 provider 身份、
-  空继承和依赖方向；不要用前端过滤或复制控制器绕过。
+- 路由只声明一次；不要用控制器继承复制前缀，`inherited-controllers` 会拒绝。
+- 新增端点时检查可见性、owner、私密和版本守卫；写入口必须复用 operations 队列。
+- gateway `deploy/gateway/nginx.conf` 不含 `/api/photos`；媒体内容路径走 `/api/eagle/assets/...`。
+- `npm run architecture:check` 与 `npm run test:architecture` 覆盖退役路由字符串、能力登记和依赖方向。

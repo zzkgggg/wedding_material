@@ -84,11 +84,6 @@ export function EagleDuplicatePreview({
                 {asset.format?.toUpperCase()} · {asset.width ?? '—'} × {asset.height ?? '—'} ·{' '}
                 {((asset.byteSize ?? 0) / 1048576).toFixed(2)} MB
               </span>
-              {asset.photoMetadata?.capturedAt && (
-                <span>
-                  {t('拍摄')} {new Date(asset.photoMetadata.capturedAt).toLocaleString()}
-                </span>
-              )}
               {!!asset.rating && <span>{'★'.repeat(asset.rating)}</span>}
               <button
                 type="button"

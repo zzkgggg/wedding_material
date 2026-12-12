@@ -1,5 +1,4 @@
 import { renderInWorkspace as render } from '../../test/render-in-workspace';
-import { LibraryWorkspaceProvider } from '../../lib/library-workspace';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +11,6 @@ import {
 
 beforeEach(() => {
   window.localStorage.removeItem('seker-eagle.quick-filter-fields.v1');
-  window.localStorage.removeItem('seker-eagle.quick-filter-fields.v1.PHOTO');
 });
 
 const manualTags = [
@@ -152,51 +150,27 @@ describe('buildEagleQuickFilterQuery', () => {
   });
 });
 
-it('photography uses the shared quick-filter state and clears with all filters', () => {
+it('keeps text, date and count summaries in one shared quick-filter state and clears with all filters', () => {
   const state = createEmptyEagleQuickFilterState();
-  state.text.CAMERA_MODEL = 'Test Camera';
-  state.choices = { GPS: 'WITHOUT', PERSON: 'person-1' };
+  state.text.NAME = '封面';
+  state.dates.MODIFIED_AT = { from: '2026-01-01', to: '' };
   const query = buildEagleQuickFilterQuery(state);
   expect(
     query.conditions.flatMap((condition) => condition.rules).map((rule) => rule.field),
-  ).toEqual(expect.arrayContaining(['CAMERA_MODEL', 'GPS', 'PERSON']));
+  ).toEqual(expect.arrayContaining(['NAME', 'MODIFIED_AT']));
   renderBar(state);
   fireEvent.click(screen.getByRole('button', { name: /清除全部快捷筛选/ }));
   expect(screen.queryByRole('button', { name: /清除全部快捷筛选/ })).not.toBeInTheDocument();
 });
 
-it('material filter manager never offers photography fields', () => {
+it('the filter manager never offers photography-only fields', () => {
   renderBar();
   fireEvent.click(screen.getByRole('button', { name: '添加筛选器' }));
   const manager = screen.getByRole('dialog', { name: '管理快捷筛选器' });
   expect(within(manager).queryByText('相机')).not.toBeInTheDocument();
   expect(within(manager).queryByText('镜头')).not.toBeInTheDocument();
   expect(within(manager).queryByText('GPS')).not.toBeInTheDocument();
-});
-
-it('photo fields are managed and cleared in the existing filter toolbar', () => {
-  function PhotoBar() {
-    const [value, onChange] = useState(createEmptyEagleQuickFilterState());
-    return (
-      <LibraryWorkspaceProvider ownerId="owner" libraryMode="PHOTO">
-        <EagleQuickFilterBar value={value} manualTags={[]} onChange={onChange} />
-      </LibraryWorkspaceProvider>
-    );
-  }
-  render(<PhotoBar />);
-  fireEvent.click(screen.getByRole('button', { name: '添加筛选器' }));
-  fireEvent.click(screen.getByRole('button', { name: '取消固定 相机' }));
-  fireEvent.click(screen.getByRole('button', { name: '固定 相机' }));
-  fireEvent.click(screen.getByRole('button', { name: '关闭筛选器管理' }));
-  fireEvent.click(screen.getByRole('button', { name: '相机筛选' }));
-  fireEvent.change(screen.getByLabelText('相机包含'), {
-    target: { value: 'Test Camera' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: '关闭相机筛选' }));
-  expect(screen.getByRole('button', { name: /相机筛选，Test Camera/ })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /清除全部快捷筛选/ }));
-  expect(screen.getByRole('button', { name: '相机筛选' })).toBeInTheDocument();
-  expect(screen.getAllByRole('toolbar', { name: '快捷筛选' })).toHaveLength(1);
+  expect(within(manager).queryByText('拍摄日期')).not.toBeInTheDocument();
 });
 
 it('renders filter panels outside the scrolling toolbar, keeps inside pointers open and restores focus on Escape', () => {
@@ -212,128 +186,74 @@ it('renders filter panels outside the scrolling toolbar, keeps inside pointers o
   expect(trigger).toHaveFocus();
 });
 
-function scopedBar(mode: 'MATERIAL' | 'PHOTO') {
-  return (
-    <LibraryWorkspaceProvider ownerId="owner" libraryMode={mode}>
-      <EagleQuickFilterBar
-        value={createEmptyEagleQuickFilterState()}
-        manualTags={[]}
-
-        onChange={vi.fn()}
-      />
-    </LibraryWorkspaceProvider>
-  );
-}
 function shownFields() {
   return within(screen.getByRole('toolbar', { name: '快捷筛选' }))
     .getAllByRole('button')
     .map((button) => button.getAttribute('aria-label'))
     .filter((label) => label?.endsWith('筛选'));
 }
-it('uses photo defaults in order and restores independent customizations when switching and remounting', () => {
-  const view = render(scopedBar('PHOTO'));
-  expect(shownFields()).toEqual(['相机筛选', '镜头筛选', '标签筛选', '格式筛选']);
-  fireEvent.click(screen.getByRole('button', { name: '添加筛选器' }));
-  fireEvent.click(screen.getByRole('button', { name: '取消固定 镜头' }));
-  fireEvent.click(screen.getByRole('button', { name: '固定 评分' }));
-  view.rerender(scopedBar('MATERIAL'));
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+it('uses the material defaults in order and persists customizations across remounts', () => {
+  const view = render(
+    <EagleQuickFilterBar
+      value={createEmptyEagleQuickFilterState()}
+      manualTags={[]}
+      onChange={vi.fn()}
+    />,
+  );
   expect(shownFields()).toEqual(['颜色筛选', '标签筛选', '形状筛选', '评分筛选', '格式筛选']);
   fireEvent.click(screen.getByRole('button', { name: '添加筛选器' }));
   fireEvent.click(screen.getByRole('button', { name: '取消固定 颜色' }));
-  view.rerender(scopedBar('PHOTO'));
-  expect(shownFields()).toEqual(['相机筛选', '标签筛选', '格式筛选', '评分筛选']);
+  fireEvent.click(screen.getByRole('button', { name: '关闭筛选器管理' }));
+  expect(shownFields()).toEqual(['标签筛选', '形状筛选', '评分筛选', '格式筛选']);
   view.unmount();
-  const reloaded = render(scopedBar('PHOTO'));
-  expect(shownFields()).toEqual(['相机筛选', '标签筛选', '格式筛选', '评分筛选']);
-  reloaded.rerender(scopedBar('MATERIAL'));
+  render(
+    <EagleQuickFilterBar
+      value={createEmptyEagleQuickFilterState()}
+      manualTags={[]}
+      onChange={vi.fn()}
+    />,
+  );
   expect(shownFields()).toEqual(['标签筛选', '形状筛选', '评分筛选', '格式筛选']);
 });
-it('keeps saved layouts including an intentionally empty photo toolbar and falls back per mode on corrupt storage', () => {
+it('keeps saved layouts including an intentionally empty toolbar and falls back on corrupt storage', () => {
   window.localStorage.setItem(
     'seker-eagle.quick-filter-fields.v1',
     JSON.stringify(['FORMAT', 'MANUAL_TAGS']),
   );
-  window.localStorage.setItem('seker-eagle.quick-filter-fields.v1.PHOTO', '[]');
-  const view = render(scopedBar('MATERIAL'));
-  expect(shownFields()).toEqual(['格式筛选', '标签筛选']);
-  view.rerender(scopedBar('PHOTO'));
-  expect(shownFields()).toEqual([]);
-  view.unmount();
-  window.localStorage.setItem('seker-eagle.quick-filter-fields.v1.PHOTO', 'broken json');
-  render(scopedBar('PHOTO'));
-  expect(shownFields()).toEqual(['相机筛选', '镜头筛选', '标签筛选', '格式筛选']);
-});
-
-it('camera missing-parameter selection generates an EMPTY rule and can be cleared', () => {
-  const state = {
-    ...createEmptyEagleQuickFilterState(),
-    text: { CAMERA_MODEL: 'old camera' },
-    presence: { CAMERA_MODEL: 'EMPTY' as const },
-  };
-  const query = buildEagleQuickFilterQuery(state);
-  expect(query.conditions[0].rules[0]).toEqual(
-    expect.objectContaining({ field: 'CAMERA_MODEL', operator: 'EMPTY', value: undefined }),
+  const view = render(
+    <EagleQuickFilterBar
+      value={createEmptyEagleQuickFilterState()}
+      manualTags={[]}
+      onChange={vi.fn()}
+    />,
   );
+  expect(shownFields()).toEqual(['格式筛选', '标签筛选']);
+  view.unmount();
+  window.localStorage.setItem('seker-eagle.quick-filter-fields.v1', 'broken json');
+  render(
+    <EagleQuickFilterBar
+      value={createEmptyEagleQuickFilterState()}
+      manualTags={[]}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(shownFields()).toEqual(['颜色筛选', '标签筛选', '形状筛选', '评分筛选', '格式筛选']);
 });
 
-it('offers missing camera parameters in the photo quick filter and clears the selection', () => {
-  function PhotoBar() {
-    const [value, onChange] = useState(createEmptyEagleQuickFilterState());
-    return (
-      <LibraryWorkspaceProvider ownerId="owner" libraryMode="PHOTO">
-        <EagleQuickFilterBar value={value} manualTags={[]} onChange={onChange} />
-      </LibraryWorkspaceProvider>
-    );
-  }
-  render(<PhotoBar />);
-  fireEvent.click(screen.getByRole('button', { name: '相机筛选' }));
-  fireEvent.change(screen.getByRole('combobox', { name: '相机条件' }), {
-    target: { value: 'EMPTY' },
-  });
-  expect(screen.queryByLabelText('相机包含')).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole('combobox', { name: '相机条件' }), {
-    target: { value: 'NOT_EMPTY' },
-  });
-  expect(screen.getByRole('combobox', { name: '相机条件' })).toHaveDisplayValue('有参数');
-  expect(screen.queryByLabelText('相机包含')).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole('combobox', { name: '相机条件' }), {
-    target: { value: 'CONTAINS' },
-  });
-  expect(screen.getByLabelText('相机包含')).toBeVisible();
-  fireEvent.change(screen.getByRole('combobox', { name: '相机条件' }), {
-    target: { value: 'EMPTY' },
-  });
-
-  fireEvent.click(screen.getByRole('button', { name: '关闭相机筛选' }));
-  expect(screen.getByRole('button', { name: /相机筛选，无参数/ })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: /清除全部快捷筛选/ }));
-  expect(screen.getByRole('button', { name: '相机筛选' })).toBeVisible();
-});
-
-it('lets photo users add capture date, enter an old date range, and clear it', () => {
-  function PhotoBar() {
+it('lets users add the modified date, enter a range, and clear it', () => {
+  function DateBar() {
     const [value, onChange] = useState(createEmptyEagleQuickFilterState);
-    return (
-      <LibraryWorkspaceProvider ownerId="date-test" libraryMode="PHOTO">
-        <EagleQuickFilterBar value={value} onChange={onChange} manualTags={[]} />
-      </LibraryWorkspaceProvider>
-    );
+    return <EagleQuickFilterBar value={value} onChange={onChange} manualTags={[]} />;
   }
-  render(<PhotoBar />);
+  render(<DateBar />);
   fireEvent.click(screen.getByRole('button', { name: '添加筛选器' }));
-  fireEvent.click(screen.getByRole('button', { name: '固定 拍摄日期' }));
+  fireEvent.click(screen.getByRole('button', { name: '固定 修改日期' }));
   fireEvent.click(screen.getByRole('button', { name: '关闭筛选器管理' }));
-  fireEvent.click(screen.getByRole('button', { name: /拍摄日期筛选/ }));
-  expect(screen.getByText('按拍摄时间筛选，拍摄日期未知的照片不匹配。')).toBeVisible();
-  fireEvent.change(screen.getByLabelText('拍摄日期开始'), { target: { value: '2016-01-01' } });
-  fireEvent.change(screen.getByLabelText('拍摄日期结束'), { target: { value: '2026-06-02' } });
-  expect(screen.getByRole('button', { name: '拍摄日期筛选，2016-01-01–2026-06-02' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /修改日期筛选/ }));
+  expect(screen.getByText('按在 SekerGallery 中的更新时间筛选。')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('修改日期开始'), { target: { value: '2016-01-01' } });
+  fireEvent.change(screen.getByLabelText('修改日期结束'), { target: { value: '2026-06-02' } });
+  expect(screen.getByRole('button', { name: '修改日期筛选，2016-01-01–2026-06-02' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '清除此项' }));
-  expect(screen.getByRole('button', { name: '拍摄日期筛选' })).toBeVisible();
-});
-it('does not offer capture-date rules in material mode', () => {
-  renderBar();
-  fireEvent.click(screen.getByRole('button', { name: '添加筛选器' }));
-  expect(screen.queryByText('拍摄日期')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '修改日期筛选' })).toBeVisible();
 });

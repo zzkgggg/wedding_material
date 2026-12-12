@@ -112,7 +112,6 @@ test('submission freezes the targets and records one history row per item', asyn
   const f = await fixture();
   const a = await f.add();
   const b = await f.add();
-  const photo = await f.add('PHOTO');
 
   const first = await submit(f, [a.id, b.id]);
   assert.equal(first.number, 1);
@@ -143,8 +142,7 @@ test('submission freezes the targets and records one history row per item', asyn
   assert.equal((await f.service.detailByNumber(f.ownerId, 1, true)).id, first.id);
   await assert.rejects(f.service.detailByNumber(f.ownerId, 99, true), isNotFound);
 
-  // The framework never targets another library mode, a foreign asset or the same asset twice.
-  await assert.rejects(submit(f, [photo.id]), /一个或多个素材不存在/);
+  // The framework never targets a foreign asset or the same asset twice.
   await assert.rejects(submit(f, [randomUUID()]), isNotFound);
   await assert.rejects(submit(f, [a.id, a.id]), (error) => error instanceof BadRequestException);
 });

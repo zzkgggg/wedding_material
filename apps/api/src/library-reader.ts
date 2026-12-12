@@ -1,19 +1,13 @@
-import { photoStatisticsFactFieldsSql } from './photos/photo-statistics-query';
 import { assertSafeRuntimeTarget } from '@sekereagle/config';
 import { Client } from 'pg';
+import type { LibraryMode } from '@prisma/client';
 import { createLibraryReaderServer } from './eagle/reader-server';
 import { createLibraryReadPool, LibraryReadStore } from './eagle/reader-store';
-import {
-  readResidentPhotoStatistics,
-  residentStatisticsDaily,
-} from './photos/photo-statistics-memory';
 import type { LibraryMemoryIndex } from './eagle/reader-index';
 import {
   readResidentSmartFolderPage,
   withResidentSemanticGraph,
 } from './eagle/reader-semantic-store';
-import { readResidentPhotoFacets, residentPhotoFacets } from './photos/photo-facets-memory';
-import { residentPersonCounts } from './photos/photo-people-memory';
 import { assertCompiledWorkspaceExports } from './runtime-artifacts';
 
 /** Explicit standalone entry. Importing shared HTTP providers never starts it. */
@@ -29,16 +23,12 @@ export async function startLibraryReader(env = process.env) {
   const url = new URL(env.DATABASE_URL);
   if (!url.searchParams.has('connection_limit')) url.searchParams.set('connection_limit', '2');
   const db = createLibraryReadPool(url.toString());
-  const store = new LibraryReadStore(db, photoStatisticsFactFieldsSql());
+  const store = new LibraryReadStore(db);
   const server = createLibraryReaderServer(
     store,
     env.EAGLE_READER_TOKEN,
     Number(env.EAGLE_READER_REQUEST_MAX_BYTES ?? 2097152),
     {
-      statistics: (index, includePrivate, query) =>
-        readResidentPhotoStatistics(db, index, includePrivate, query),
-      peopleCounts: residentPersonCounts,
-      facets: (index, privateVisible) => readResidentPhotoFacets(db, index, privateVisible),
       semanticQuery: (index, ids, read, signal) =>
         withResidentSemanticGraph(
           index,
@@ -91,7 +81,7 @@ export async function startLibraryReader(env = process.env) {
     // Warm known scopes once, then inspect only the tiny enabled state table. No
     // periodic asset discovery, image access, inference or business queue execution.
     const scopes = (
-      await db.query<{ ownerId: string; libraryMode: 'PHOTO' | 'MATERIAL' }>(
+      await db.query<{ ownerId: string; libraryMode: LibraryMode }>(
         'SELECT "ownerId","libraryMode" FROM "EagleLibraryReadState"',
       )
     ).rows;
@@ -108,7 +98,7 @@ export async function startLibraryReader(env = process.env) {
         }
       }
       for (const scope of (
-        await db.query<{ ownerId: string; libraryMode: 'PHOTO' | 'MATERIAL' }>(
+        await db.query<{ ownerId: string; libraryMode: LibraryMode }>(
           'SELECT "ownerId","libraryMode" FROM "EagleLibraryReadState" WHERE enabled',
         )
       ).rows) {
@@ -150,12 +140,6 @@ export async function startLibraryReader(env = process.env) {
 function prime(index: LibraryMemoryIndex) {
   for (const date of ['libraryAddedAt', 'chronologicalAt'] as const)
     index.page({}, date, 'desc', 0, 0);
-  if (index.libraryMode === 'PHOTO')
-    for (const includePrivate of [false, true]) {
-      residentStatisticsDaily(index, includePrivate);
-      residentPersonCounts(index, includePrivate);
-      residentPhotoFacets(index, includePrivate);
-    }
 }
 if (require.main === module)
   startLibraryReader().catch(() => {

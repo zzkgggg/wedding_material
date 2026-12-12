@@ -57,7 +57,6 @@ describe('task explanations', () => {
       'GENERATE_PREVIEW',
       'PROBE_MEDIA',
       'GENERATE_EMBEDDING',
-      'ANALYZE_PHOTO_FACES',
       'EXTRACT_COLOR_PALETTE',
       'GENERATE_IMAGE_PYRAMID',
       'PURGE_ASSET',

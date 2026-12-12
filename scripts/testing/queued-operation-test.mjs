@@ -13,9 +13,7 @@ export async function executeAcceptedOperation(prisma, ownerId, receipt, expecte
       },
     },
   );
-  const executor = createAssetOperationExecutors(prisma, storage)[
-    receipt.libraryMode === 'MATERIAL' ? 0 : 1
-  ];
+  const executor = createAssetOperationExecutors(prisma, storage)[0];
   let summary;
   for (let turn = 0; turn < 1000; turn++) {
     await executor.tick(false);

@@ -10,7 +10,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const session = {
     id,
     uploaderId: owner,
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     originalName: 'camera.raf',
     mimeType: 'image/x-fuji-raf',
     size: 12n,
@@ -38,7 +38,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     { headObject: async () => ({ ContentLength: 12 }) } as never,
     {} as never,
     inspection as never,
-    'PHOTO',
+    'MATERIAL',
   );
   Object.assign(service, {
     publishInspectedOriginal: async (...args: unknown[]) => {
@@ -63,7 +63,7 @@ test('trusted local completion uses shared publication without media decoding', 
     id,
     uploaderId: owner,
     status: { in: ['INITIATED', 'ASSEMBLED', 'FINALIZING', 'FAILED', 'COMPLETED'] },
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
   });
 });
 test('local completion rejects a changed original checksum', async () => {
@@ -88,7 +88,7 @@ test('cross-owner or cross-mode session is not disclosed', async () => {
     {} as never,
     {} as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(service.completeLocalCopy('other', id, sha, []), /不存在/);
 });

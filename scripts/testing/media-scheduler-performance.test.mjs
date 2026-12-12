@@ -75,10 +75,10 @@ async function fixture(size = 1) {
     data: { id: owner, email: `${owner}@example.invalid`, passwordHash: 'synthetic-only' },
   });
   await db.eagleProcessingSetting.create({
-    data: { ownerId: owner, libraryMode: 'PHOTO', mode: 'ALWAYS' },
+    data: { ownerId: owner, libraryMode: 'MATERIAL', mode: 'ALWAYS' },
   });
   await db.$executeRaw`INSERT INTO "EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize","originalObjectKey","mediaRevision","libraryAddedAt","chronologicalAt","updatedAt")
-    SELECT ${prefix}||'-'||n,${owner},'PHOTO','synthetic.jpg','Synthetic','synthetic','image/jpeg','jpeg',1,'users/'||${owner}||'/assets/'||${prefix}||'-'||n||'/original.jpg',1,'2199-01-01'::timestamp+n*interval '1 second','2199-01-01'::timestamp,now() FROM generate_series(1,${size}) n`;
+    SELECT ${prefix}||'-'||n,${owner},'MATERIAL','synthetic.jpg','Synthetic','synthetic','image/jpeg','jpeg',1,'users/'||${owner}||'/assets/'||${prefix}||'-'||n||'/original.jpg',1,'2199-01-01'::timestamp+n*interval '1 second','2199-01-01'::timestamp,now() FROM generate_series(1,${size}) n`;
   // Fresh bulk fixtures need table statistics before per-row FK trigger plans are cached.
   if (size > 1000) await db.$executeRaw`ANALYZE "EagleAsset"`;
   await db.$executeRaw`INSERT INTO "EagleMediaJob" (id,"ownerId","libraryMode","assetId","assetRevision",kind,lane,"processorVersion","updatedAt") SELECT 'job-'||id,"ownerId","libraryMode",id,1,'GENERATE_EMBEDDING','BACKGROUND','synthetic-perf-v1',now() FROM "EagleAsset" WHERE "ownerId"=${owner}`;
@@ -194,7 +194,13 @@ test('historical backlog discovery reads recent upload facts once even under a n
   const f = await fixture(4000);
   await db.eagleAsset.updateMany({
     where: { ownerId: f.owner },
-    data: { libraryAddedAt: new Date('2001-01-01'), chronologicalAt: new Date('2199-01-01') },
+    // Historical discovery orders by import recency now that the photo-era
+    // capture-time ordering is gone: the fixture must sit just outside the
+    // 24h freshness horizon so its rows top every older leftover's history.
+    data: {
+      libraryAddedAt: new Date(Date.now() - 25 * 3600_000),
+      chronologicalAt: new Date('2199-01-01'),
+    },
   });
   await db.$executeRaw`INSERT INTO "UploadSession" (id,"uploaderId","libraryMode","originalName","mimeType",size,"objectKey","multipartUploadId",status,"completedAt","updatedAt")
     SELECT 'upload-'||id,"ownerId","libraryMode",'synthetic.jpg','image/jpeg',1,"originalObjectKey",'synthetic','COMPLETED','2001-01-01'::timestamp,now() FROM "EagleAsset" WHERE "ownerId"=${f.owner}`;
@@ -352,17 +358,17 @@ test('50k backlog discovery is amortized while every leased hint is revalidated 
   const after = await selector(input, 'RECENT');
   assert.ok(!after.some((row) => row.assetId === before[0].assetId));
   await db.eagleProcessingSetting.update({
-    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'PHOTO' } },
+    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'MATERIAL' } },
     data: { mode: 'MANUAL' },
   });
   const paused = await selector(input, 'RECENT');
   assert.ok(!paused.some((row) => row.ownerId === f.owner), 'cached IDs must not bypass pause');
   await db.eagleProcessingSetting.update({
-    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'PHOTO' } },
+    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'MATERIAL' } },
     data: { mode: 'ALWAYS' },
   });
   await db.eagleTaskPolicy.create({
-    data: { ownerId: f.owner, libraryMode: 'PHOTO', family: 'EMBEDDING', paused: true },
+    data: { ownerId: f.owner, libraryMode: 'MATERIAL', family: 'EMBEDDING', paused: true },
   });
   selector.invalidate();
   assert.ok(!(await selector(input, 'RECENT')).some((row) => row.ownerId === f.owner));
@@ -456,11 +462,11 @@ test('database notifications distinguish progress, newly eligible dependencies, 
     await waitFor('media-ready:EMBEDDING');
     await waitFor('media-ready:NAS');
     await db.eagleTaskPolicy.create({
-      data: { ownerId: f.owner, libraryMode: 'PHOTO', family: 'EMBEDDING', paused: true },
+      data: { ownerId: f.owner, libraryMode: 'MATERIAL', family: 'EMBEDDING', paused: true },
     });
     await waitFor('EagleTaskPolicy');
     await db.eagleProcessingSetting.update({
-      where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'PHOTO' } },
+      where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'MATERIAL' } },
       data: { mode: 'ALWAYS' },
     });
     await waitFor('EagleProcessingSetting');
@@ -531,7 +537,7 @@ test('real camera video playback belongs to VIDEO, respects deployment availabil
       },
     },
   });
-  const service = new EagleTaskCenterService(db, 'PHOTO');
+  const service = new EagleTaskCenterService(db, 'MATERIAL');
   const overview = await service.overview(f.owner);
   assert.equal(overview.groups.find((group) => group.id === 'VIDEO').failed, 1);
   assert.equal(overview.groups.find((group) => group.id === 'VIDEO').availability, 'DISABLED');
@@ -539,7 +545,7 @@ test('real camera video playback belongs to VIDEO, respects deployment availabil
   assert.deepEqual(await service.retry(f.owner, 'VIDEO'), { retried: 1 });
 });
 
-test('restricting upload freshness preserves recent/history ordering, replacements and owner/mode boundaries', async () => {
+test('restricting upload freshness preserves recent/history ordering, replacements and owner boundaries', async () => {
   const f = await fixture(6);
   const assets = await db.eagleAsset.findMany({
     where: { ownerId: f.owner },
@@ -558,7 +564,7 @@ test('restricting upload freshness preserves recent/history ordering, replacemen
     await db.uploadSession.create({
       data: {
         uploaderId: f.owner,
-        libraryMode: n === 5 ? 'MATERIAL' : 'PHOTO',
+        libraryMode: 'MATERIAL',
         originalName: 'synthetic.jpg',
         mimeType: 'image/jpeg',
         size: 1,
@@ -605,10 +611,12 @@ test('restricting upload freshness preserves recent/history ordering, replacemen
       .filter((x) => x.ownerId === f.owner)
       .map((x) => x.assetId)
       .sort();
+    // Upload n=5 now legitimately freshens its asset: asset and upload share the
+    // single MATERIAL mode. The former cross-mode probe (PHOTO upload) is gone.
     const indices = options.freshOnly
-      ? [0, 2]
+      ? [0, 2, 5]
       : options.historyOnly
-        ? [1, 3, 4, 5]
+        ? [1, 3, 4]
         : [0, 1, 2, 3, 4, 5];
     assert.deepEqual(own, indices.map((n) => assets[n].id).sort());
   }
@@ -698,12 +706,16 @@ test('wake discovery retains dependency, lease, media-version, trash, kind and p
     assert.deepEqual(await read([]), []);
     assert.deepEqual(await read(['GENERATE_PREVIEW']), []);
     await db.eagleTaskPolicy.create({
-      data: { ownerId: f.owner, libraryMode: 'PHOTO', family: 'EMBEDDING', paused: true },
+      data: { ownerId: f.owner, libraryMode: 'MATERIAL', family: 'EMBEDDING', paused: true },
     });
     assert.deepEqual(await read(), []);
     await db.eagleTaskPolicy.update({
       where: {
-        ownerId_libraryMode_family: { ownerId: f.owner, libraryMode: 'PHOTO', family: 'EMBEDDING' },
+        ownerId_libraryMode_family: {
+          ownerId: f.owner,
+          libraryMode: 'MATERIAL',
+          family: 'EMBEDDING',
+        },
       },
       data: { paused: false },
     });

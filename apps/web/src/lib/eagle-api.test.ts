@@ -216,30 +216,28 @@ it('session revocation cancels an object PUT and prevents completion or cleanup 
   }
 });
 
-it.each(['MATERIAL', 'PHOTO'] as const)(
-  'reads only missing preserved-filter identifiers through one mode-scoped batch request: %s',
-  async (mode) => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(Response.json({ preservedFilterIds: ['lut:legacy'] }));
-    try {
-      const result = await createEagleApi(mode).getBatchEaglePhotoEditContext([
-        'target-a',
-        'target-b',
-      ]);
-      expect(result).toEqual({ preservedFilterIds: ['lut:legacy'] });
-      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-        `/api/${mode === 'PHOTO' ? 'photos' : 'eagle'}/assets/batch/edit-render-context`,
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ assetIds: ['target-a', 'target-b'] }),
-        }),
-      );
-    } finally {
-      vi.restoreAllMocks();
-    }
-  },
-);
+it('reads only missing preserved-filter identifiers through one batch request', async () => {
+  const mode = 'MATERIAL' as const;
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json({ preservedFilterIds: ['lut:legacy'] }));
+  try {
+    const result = await createEagleApi(mode).getBatchEaglePhotoEditContext([
+      'target-a',
+      'target-b',
+    ]);
+    expect(result).toEqual({ preservedFilterIds: ['lut:legacy'] });
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      `/api/eagle/assets/batch/edit-render-context`,
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ assetIds: ['target-a', 'target-b'] }),
+      }),
+    );
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
 
 describe('upload throughput', () => {
   afterEach(() => {
@@ -437,10 +435,13 @@ describe('upload throughput', () => {
       },
     ];
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ items }));
-    const result = await createEagleApi('PHOTO').getEagleUploadStatuses(['session-a', 'session-b']);
+    const result = await createEagleApi('MATERIAL').getEagleUploadStatuses([
+      'session-a',
+      'session-b',
+    ]);
     expect(result).toEqual(items);
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
-      '/api/photos/uploads/status-batch',
+      '/api/eagle/uploads/status-batch',
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ uploadSessionIds: ['session-a', 'session-b'] }),

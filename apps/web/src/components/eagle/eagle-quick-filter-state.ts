@@ -10,9 +10,8 @@ import {
 export type EagleQuickFilterField = Exclude<EagleFilterField, 'SEMANTIC'>;
 export type EagleQuickTagMatch = 'ANY' | 'ALL';
 export type EagleQuickRangeField = 'WIDTH' | 'HEIGHT' | 'FILE_SIZE' | 'DURATION';
-export type EagleQuickDateField = 'ADDED_AT' | 'MODIFIED_AT' | 'CAPTURED_AT';
-export type EagleQuickTextField =
-  'NAME' | 'DESCRIPTION' | 'SOURCE_URL' | 'CITY' | 'CAMERA_MODEL' | 'LENS_MODEL';
+export type EagleQuickDateField = 'ADDED_AT' | 'MODIFIED_AT';
+export type EagleQuickTextField = 'NAME' | 'DESCRIPTION' | 'SOURCE_URL';
 export interface EagleQuickNumberRange {
   min: string;
   max: string;
@@ -23,8 +22,6 @@ export interface EagleQuickDateRange {
   to: string;
 }
 export interface EagleQuickFilterState {
-  choices?: Partial<Record<'GPS' | 'PERSON', string>>;
-  presence?: Partial<Record<EagleQuickTextField, 'EMPTY' | 'NOT_EMPTY'>>;
   color?: string;
   manualTagIds: string[];
   manualTagMatch: EagleQuickTagMatch;
@@ -43,11 +40,6 @@ export const DEFAULT_EAGLE_QUICK_FILTER_FIELDS: readonly EagleQuickFilterField[]
   'FORMAT',
 ];
 export const EAGLE_QUICK_FILTER_FIELD_LABELS: Record<EagleQuickFilterField, string> = {
-  CITY: t('城市（已确认补充）'),
-  CAMERA_MODEL: t('相机'),
-  LENS_MODEL: t('镜头'),
-  GPS: 'GPS',
-  PERSON: t('人物'),
   COLOR: t('颜色'),
   MANUAL_TAGS: t('标签'),
   SHAPE: t('形状'),
@@ -62,15 +54,9 @@ export const EAGLE_QUICK_FILTER_FIELD_LABELS: Record<EagleQuickFilterField, stri
   SOURCE_URL: t('链接'),
   ADDED_AT: t('添加日期'),
   MODIFIED_AT: t('修改日期'),
-  CAPTURED_AT: t('拍摄日期'),
 };
 export const EAGLE_QUICK_FILTER_FIELDS: readonly EagleQuickFilterField[] = [
   ...DEFAULT_EAGLE_QUICK_FILTER_FIELDS,
-  'CITY',
-  'CAMERA_MODEL',
-  'LENS_MODEL',
-  'GPS',
-  'PERSON',
   'WIDTH',
   'HEIGHT',
   'FILE_SIZE',
@@ -80,7 +66,6 @@ export const EAGLE_QUICK_FILTER_FIELDS: readonly EagleQuickFilterField[] = [
   'SOURCE_URL',
   'ADDED_AT',
   'MODIFIED_AT',
-  'CAPTURED_AT',
 ];
 export function createEmptyEagleQuickFilterState(): EagleQuickFilterState {
   return {
@@ -101,9 +86,6 @@ export function isEagleQuickFilterActive(
   field: EagleQuickFilterField,
 ): boolean {
   switch (field) {
-    case 'GPS':
-    case 'PERSON':
-      return Boolean(state.choices?.[field]);
     case 'COLOR':
       return Boolean(state.color);
     case 'MANUAL_TAGS':
@@ -121,19 +103,15 @@ export function isEagleQuickFilterActive(
       const range = state.ranges[field];
       return Boolean(range?.min.trim() || range?.max.trim());
     }
-    case 'CAPTURED_AT':
     case 'ADDED_AT':
     case 'MODIFIED_AT': {
       const range = state.dates[field];
       return Boolean(range?.from || range?.to);
     }
-    case 'CITY':
-    case 'CAMERA_MODEL':
-    case 'LENS_MODEL':
     case 'NAME':
     case 'DESCRIPTION':
     case 'SOURCE_URL':
-      return Boolean(state.presence?.[field] || state.text[field]?.trim());
+      return Boolean(state.text[field]?.trim());
   }
 }
 export function summarizeEagleQuickFilter(
@@ -141,17 +119,6 @@ export function summarizeEagleQuickFilter(
   field: EagleQuickFilterField,
 ): string | undefined {
   switch (field) {
-    case 'GPS':
-    case 'PERSON':
-      return field === 'GPS'
-        ? state.choices?.GPS === 'WITH'
-          ? t('有 GPS')
-          : state.choices?.GPS === 'WITHOUT'
-            ? t('无 GPS')
-            : undefined
-        : state.choices?.PERSON
-          ? t('已选择')
-          : undefined;
     case 'COLOR':
       return state.color?.toUpperCase();
     case 'MANUAL_TAGS':
@@ -176,28 +143,16 @@ export function summarizeEagleQuickFilter(
       if (range.max) return `≤ ${range.max}${suffix}`;
       return undefined;
     }
-    case 'CAPTURED_AT':
     case 'ADDED_AT':
     case 'MODIFIED_AT': {
       const range = state.dates[field];
       if (!range) return undefined;
       return range.from && range.to ? `${range.from}–${range.to}` : range.from || range.to;
     }
-    case 'CITY':
-    case 'CAMERA_MODEL':
-    case 'LENS_MODEL':
     case 'NAME':
     case 'DESCRIPTION':
     case 'SOURCE_URL':
-      return state.presence?.[field] === 'EMPTY'
-        ? field === 'CAMERA_MODEL' || field === 'LENS_MODEL'
-          ? t('无参数')
-          : t('为空')
-        : state.presence?.[field] === 'NOT_EMPTY'
-          ? field === 'CAMERA_MODEL' || field === 'LENS_MODEL'
-            ? t('有参数')
-            : t('不为空')
-          : state.text[field]?.trim() || undefined;
+      return state.text[field]?.trim() || undefined;
   }
 }
 export function clearEagleQuickFilter(
@@ -205,9 +160,6 @@ export function clearEagleQuickFilter(
   field: EagleQuickFilterField,
 ): EagleQuickFilterState {
   switch (field) {
-    case 'GPS':
-    case 'PERSON':
-      return { ...state, choices: { ...state.choices, [field]: undefined } };
     case 'COLOR':
       return { ...state, color: undefined };
     case 'MANUAL_TAGS':
@@ -226,22 +178,18 @@ export function clearEagleQuickFilter(
       delete ranges[field];
       return { ...state, ranges };
     }
-    case 'CAPTURED_AT':
     case 'ADDED_AT':
     case 'MODIFIED_AT': {
       const dates = { ...state.dates };
       delete dates[field];
       return { ...state, dates };
     }
-    case 'CITY':
-    case 'CAMERA_MODEL':
-    case 'LENS_MODEL':
     case 'NAME':
     case 'DESCRIPTION':
     case 'SOURCE_URL': {
       const text = { ...state.text };
       delete text[field];
-      return { ...state, text, presence: { ...state.presence, [field]: undefined } };
+      return { ...state, text };
     }
   }
 }
@@ -285,29 +233,16 @@ export function buildEagleQuickFilterQuery(
     else if (min !== undefined) addRule(field, 'GTE', min, range.unit);
     else if (max !== undefined) addRule(field, 'LTE', max, range.unit);
   }
-  for (const field of ['ADDED_AT', 'MODIFIED_AT', 'CAPTURED_AT'] as const) {
+  for (const field of ['ADDED_AT', 'MODIFIED_AT'] as const) {
     const range = state.dates[field];
     if (!range) continue;
     if (range.from && range.to) addRule(field, 'BETWEEN', [range.from, range.to]);
     else if (range.from) addRule(field, 'AFTER', range.from);
     else if (range.to) addRule(field, 'BEFORE', range.to);
   }
-  for (const field of [
-    'NAME',
-    'DESCRIPTION',
-    'SOURCE_URL',
-    'CITY',
-    'CAMERA_MODEL',
-    'LENS_MODEL',
-  ] as const) {
+  for (const field of ['NAME', 'DESCRIPTION', 'SOURCE_URL'] as const) {
     const value = state.text[field]?.trim();
-    const presence = state.presence?.[field];
-    if (presence) addRule(field, presence, undefined);
-    else if (value) addRule(field, 'CONTAINS', value);
-  }
-  for (const field of ['GPS', 'PERSON'] as const) {
-    const value = state.choices?.[field];
-    if (value) addRule(field, 'EQUALS', value);
+    if (value) addRule(field, 'CONTAINS', value);
   }
   return { version: 2, timeZone, conditions };
 }

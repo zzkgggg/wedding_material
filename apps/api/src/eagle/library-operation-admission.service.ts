@@ -364,15 +364,6 @@ export class LibraryOperationAdmissionService {
               })),
             );
           }
-          const rowsById = new Map(rows.map((row) => [row.id, row]));
-          if (
-            input.kind === 'SEND' &&
-            ids.some((id) => {
-              const row = rowsById.get(id);
-              return !row || !row.mimeType.startsWith('image/') || row.lifecycleStatus !== 'READY';
-            })
-          )
-            throw new ConflictException('请等待图片处理完成后发送。');
           const isPrivate =
             skippedPrivate ||
             rows.some((row) => row.isPrivate) ||

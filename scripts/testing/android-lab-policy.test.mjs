@@ -58,12 +58,12 @@ test('durable containers have owned volumes, restart policy and loopback binding
     await rm(dir, { recursive: true, force: true });
   }
 });
-test('fixed real-photo recipes cover both libraries and useful positive filter combinations', async () => {
+test('fixed real-photo recipes cover the library with useful positive filter combinations', async () => {
   const { fixturePlan } = await policy();
   const plan = fixturePlan(27);
   assert.deepEqual(plan, fixturePlan(27));
   assert.equal(new Set(plan.map((row) => row.key)).size, plan.length);
-  for (const mode of ['PHOTO', 'MATERIAL']) {
+  for (const mode of ['MATERIAL']) {
     const rows = plan.filter((row) => row.mode === mode);
     assert.ok(rows.length >= 72);
     assert.deepEqual([...new Set(rows.map((row) => row.rating))].sort(), [0, 1, 2, 3, 4, 5]);

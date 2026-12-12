@@ -4,7 +4,7 @@ import { smartFolderMatchWhere } from '@sekereagle/library-persistence';
 import { LibraryMemoryIndex } from './reader-index';
 import { residentSmartFolderPage, type SemanticReadGraph } from './reader-semantic';
 
-const scope = { ownerId: 'owner', libraryMode: 'PHOTO' as const };
+const scope = { ownerId: 'owner', libraryMode: 'MATERIAL' as const };
 const snapshot = { id: 'snapshot', ...scope, folderId: 'folder', isActive: true };
 const membership = smartFolderMatchWhere(scope, 'folder');
 const row = (id: string, rating = 0) => ({

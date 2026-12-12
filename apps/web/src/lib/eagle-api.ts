@@ -24,8 +24,6 @@ import { ConcurrentWorkError, mapWithConcurrency } from './async-pool';
 export type EagleRendition = components['schemas']['EagleRenditionResponseDto'];
 export type EagleManualTagRef = components['schemas']['EagleManualTagResponseDto'];
 export type EagleColorAnalysis = components['schemas']['EagleColorAnalysisResponseDto'];
-export type PhotoMetadata = components['schemas']['EaglePhotoMetadataResponseDto'];
-export type PhotoLocation = components['schemas']['EaglePhotoLocationResponseDto'];
 export type EagleAssetListItem = components['schemas']['EagleAssetListResponseDto'];
 export type EagleAsset = components['schemas']['EagleAssetResponseDto'];
 
@@ -48,8 +46,6 @@ type EagleAssetUpdateContract = components['schemas']['EagleAssetUpdateResponseD
 export interface EagleAssetUpdate extends EagleAssetUpdateContract {
   livePhotoComponent?: boolean;
   chronologicalAt?: string;
-  photoMetadata?: PhotoMetadata | null;
-  photoLocation?: PhotoLocation | null;
 }
 
 export interface EagleMediaCapabilities {
@@ -120,13 +116,6 @@ export interface EagleSmartFolder {
   rowVersion: number;
 }
 
-export interface EagleLibraryTransferResult {
-  targetMode: LibraryMode;
-  movedCount: number;
-  componentCount: number;
-  assets: Array<{ sourceId: string; assetId: string }>;
-}
-
 export interface EagleAssetLocation {
   assetId: string;
   cursor: string | null;
@@ -158,10 +147,6 @@ export type EagleAssetSort = 'CAPTURED_AT' | 'ADDED_AT';
 
 export interface EagleAssetFilters {
   sort?: EagleAssetSort;
-  personId?: string;
-  cameraModel?: string;
-  lensModel?: string;
-  gps?: 'WITH' | 'WITHOUT';
   limit?: number;
   cursor?: string;
   smartFolderId?: string;
@@ -195,7 +180,6 @@ export interface EagleAssetChanges {
   sourceUrl?: string | null;
 }
 
-export type EaglePhotoStack = components['schemas']['EaglePhotoStackResponseDto'];
 export type EagleAssetPage = components['schemas']['EagleAssetPageResponseDto'];
 
 export type EagleSmartFolderFilters = Omit<
@@ -231,10 +215,6 @@ export function createEagleApi(libraryMode: LibraryMode = 'MATERIAL') {
     const query = new URLSearchParams({ limit: String(filters.limit ?? 100) });
     for (const key of [
       'sort',
-      'personId',
-      'cameraModel',
-      'lensModel',
-      'gps',
       'cursor',
       'smartFolderId',
       'smartFolderOrder',
@@ -303,17 +283,6 @@ export function createEagleApi(libraryMode: LibraryMode = 'MATERIAL') {
   ): Promise<EagleAssetPage> {
     const result = await api<EagleAssetPage>(`/eagle/trash?${assetQuery(filters)}`, { signal });
     return { ...result, items: result.items.map(normalizeAsset) };
-  }
-
-  async function sendEagleAssets(input: { assetIds: string[]; operationId: string }) {
-    return api<AssetOperationSummary>(
-      '/eagle/assets/batch/send',
-      {
-        method: 'POST',
-        body: JSON.stringify(input),
-      },
-      EAGLE_OPERATION_REQUEST_TIMEOUT_MS,
-    );
   }
 
   async function getEagleAssetLocation(id: string, sort?: EagleAssetSort, signal?: AbortSignal) {
@@ -1001,7 +970,6 @@ export function createEagleApi(libraryMode: LibraryMode = 'MATERIAL') {
     listEagleTrash,
     getEagleAsset,
     getEagleAssetLocation,
-    sendEagleAssets,
     getEagleTrashAsset,
     listEagleAssetUpdates,
     listEagleAssetFacts,
@@ -1055,7 +1023,6 @@ export const {
   listEagleTrash,
   getEagleAsset,
   getEagleAssetLocation,
-  sendEagleAssets,
   getEagleTrashAsset,
   listEagleAssetUpdates,
   listEagleAssetFacts,

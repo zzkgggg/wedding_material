@@ -36,12 +36,6 @@ export function taskFamilyLabels(family: TaskFamily): [string, string, string, s
       t('预览图 + 2B 模型'),
       t('计算节点 · 较重'),
     ],
-    FACES: [
-      t('人物识别'),
-      t('检测人脸并计算特征，用于人物分组。'),
-      t('预览图 + YuNet / SFace 模型'),
-      t('处理节点 · 较重'),
-    ],
     COLOR: [
       t('代表色提取'),
       t('从缩略图提取颜色，用于颜色筛选。'),
@@ -65,12 +59,6 @@ export function taskFamilyLabels(family: TaskFamily): [string, string, string, s
       t('用已有图片向量构建标签推荐索引。'),
       t('图片向量 + 标签'),
       t('图库服务器 · 数据计算'),
-    ],
-    PHOTO_MAP: [
-      t('照片位置索引'),
-      t('汇总拍摄位置，更新地图分组和封面。'),
-      t('照片位置数据'),
-      t('图库服务器 · 分批计算'),
     ],
     CLEANUP: [
       t('删除文件清理'),
@@ -122,7 +110,6 @@ const steps: Record<string, () => string> = {
   GENERATE_PREVIEW: () => t('生成预览图'),
   PROBE_MEDIA: () => t('读取媒体信息'),
   GENERATE_EMBEDDING: () => t('生成图片向量'),
-  ANALYZE_PHOTO_FACES: () => t('分析人物'),
   EXTRACT_COLOR_PALETTE: () => t('提取图片代表色'),
   GENERATE_IMAGE_PYRAMID: () => t('生成大图缩放切片'),
   PURGE_ASSET: () => t('清理回收站资源'),
@@ -142,7 +129,6 @@ export function taskExecutionLabel(group: TaskGroup, schedule: BackgroundSchedul
   if (execution === 'WINDOW') return `${schedule.nightStart}–${schedule.nightEnd}`;
   const triggers: Partial<Record<TaskFamily, string>> = {
     BROWSE: t('上传后排队'),
-    PHOTO_MAP: t('位置变化后分批更新'),
     CLEANUP: t('确认删除后排队'),
     APPROVALS: t('你审批后执行'),
     UPLOADS: t('上传完成后执行'),

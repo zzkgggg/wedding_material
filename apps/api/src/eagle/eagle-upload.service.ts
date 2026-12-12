@@ -10,12 +10,7 @@ import { invalidateMediaRevision } from './invalidate-media-revision';
 import { Prisma } from '@prisma/client';
 import { chooseUploadPartSize, isCameraVideoMime } from '@sekereagle/library-core';
 import type { LibraryMode } from '@prisma/client';
-import {
-  LIBRARY_MODE,
-  LIBRARY_REVISION_OBSERVER,
-  type LibraryRevisionObserver,
-  inLibrary,
-} from './library-mode';
+import { LIBRARY_MODE, inLibrary } from './library-mode';
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import {
@@ -23,7 +18,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  Optional,
   ServiceUnavailableException,
   Inject,
 } from '@nestjs/common';
@@ -75,9 +69,6 @@ export class EagleUploadService {
     private readonly mediaCapabilities: EagleMediaCapabilityService,
     private readonly inspection: EagleUploadInspectionService,
     @Inject(LIBRARY_MODE) private readonly libraryMode: LibraryMode,
-    @Optional()
-    @Inject(LIBRARY_REVISION_OBSERVER)
-    private readonly revisionObserver?: LibraryRevisionObserver,
   ) {}
 
   partSizeFor(size: number): number {
@@ -631,10 +622,6 @@ export class EagleUploadService {
             throw new ConflictException('上传会话状态已改变。');
           }
           if (copySourceId) {
-            await this.revisionObserver?.beforeEditedCopy?.(transaction, {
-              ownerId: session.uploaderId,
-              libraryMode: this.libraryMode,
-            });
             copySource = await loadEditedCopySource(
               transaction,
               session.uploaderId,
@@ -711,11 +698,6 @@ export class EagleUploadService {
               transaction,
               { ownerId: session.uploaderId, libraryMode: this.libraryMode, assetId: current.id },
               assetRevision,
-            );
-            await this.revisionObserver?.onOriginalReplaced(
-              transaction,
-              { ownerId: session.uploaderId, libraryMode: this.libraryMode },
-              current.id,
             );
             await syncAssetPrivacy(
               transaction,
@@ -813,13 +795,6 @@ export class EagleUploadService {
                   assetId,
                   copySource,
                   editedTag,
-                );
-              }
-              if (copySource && copySourceId) {
-                await this.revisionObserver?.onEditedCopyCreated?.(
-                  transaction,
-                  { ownerId: session.uploaderId, libraryMode: this.libraryMode },
-                  { sourceAssetId: copySourceId, assetId, mediaRevision: assetRevision },
                 );
               }
               if (browserCapture) {

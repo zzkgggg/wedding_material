@@ -112,7 +112,7 @@ export function fixturePlan(sourceCount) {
     { name: '杭州', latitude: 30.2741, longitude: 120.1551 },
     { name: '北京', latitude: 39.9042, longitude: 116.4074 },
   ];
-  return ['PHOTO', 'MATERIAL'].flatMap((mode) =>
+  return ['MATERIAL'].flatMap((mode) =>
     themes.flatMap((theme, index) =>
       Array.from({ length: 12 }, (_, variant) => ({
         key: `${mode}:${index}:${variant}`,

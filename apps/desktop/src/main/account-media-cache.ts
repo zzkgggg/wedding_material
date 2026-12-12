@@ -20,9 +20,7 @@ interface AccountCacheBackend {
 }
 
 export function accountCacheNamespaces(identity: AuthenticatedIdentity): string[] {
-  return (['MATERIAL', 'PHOTO'] as const).map((mode) =>
-    buildNamespaceId(identity.ownerId, identity.deploymentId, mode),
-  );
+  return [buildNamespaceId(identity.ownerId, identity.deploymentId, 'MATERIAL')];
 }
 
 export async function readAccountCacheStats(

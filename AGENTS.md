@@ -23,8 +23,8 @@
 
 ## 产品边界
 
-- 开始产品设计或代码修改前，先读 `docs/architecture.md` 的 North star；素材／照片双模式的确定边界与执行计划分别见该文档和 `docs/photo-management-plan.md`。
-- 素材与照片采用导入托管、业务完全隔离的双模式；不得引入双重归属或群晖外部目录图库；仅用户显式「发送到」可跨模式移动，必须创建独立目标资源并在成功后直接移除源项且不进入回收站，亦不得仅用前端过滤实现隔离。
+- 开始产品设计或代码修改前，先读 `docs/architecture.md` 的 North star；照片图库已退役，其范围与数据清理见该文档和 `docs/operations-runbook.md` 的「退役照片图库数据」，原双模式计划归档在 `docs/history/plans/`。
+- 产品只有一个图库：导入托管的素材库。`libraryMode` 列与 `LibraryMode` 枚举保留（枚举里的 `PHOTO` 值只为读取既有行和清理工具），代码不再按模式分支；不得重新引入第二个模式、双重归属、群晖外部目录图库或跨模式「发送到」，亦不得仅用前端过滤实现隔离。
 - 本仓库是独立的 SekerGallery，不依赖 SekerChat 运行时、数据库、MinIO、Cookie 或 secrets。
 - SekerChat 是完全受保护的外部系统。不得从本仓库连接、迁移、修改或删除 SekerChat 数据。
 - 所有用户资源必须由认证主体推导 ownerId；DTO 不接受 ownerId。
@@ -44,8 +44,8 @@
 - 修改认证、上传、对象存储或 API 时必须补安全测试。
 - 每个里程碑至少运行 lint、typecheck、unit test 和 build。
 - API 镜像发布前必须对最终镜像执行 `npm run test:api-image -- <镜像标签>`，验证独立依赖、隔离迁移及实际服务就绪；本地源码启动或镜像构建成功不能替代成品镜像启动验收。
-- 素材／照片通用能力变更必须通过 `npm run architecture:check` 与共用契约测试；不得通过新增照片版通用组件、覆盖通用 Controller 或替换共用 provider 绕过门禁。新增专属能力或调整装配边界时，先更新北极星与 `docs/library-sharing-gate.md` 的理由，再同步门禁及反例测试。
-- 命名：新增共享能力使用 `Library*`，照片专属使用 `Photo*`；`Eagle*` 仅保留历史命名和 Eagle App 导入，不再新增。新增或调整能力、进程、任务种类时，同步更新 `docs/process-map.md`、`library-capabilities.ts` 或任务注册表，并补反例测试。单文件超过 800 行作为评审提醒，不作为硬门禁。
+- 图库通用能力变更必须通过 `npm run architecture:check` 与共用契约测试；不得通过重新引入照片模式（`'PHOTO'`、`/api/photos`、`photo:*` 令牌权限、继承通用 Controller、替换共用 provider）绕过门禁。新增专属能力或调整装配边界时，先更新北极星与 `docs/library-sharing-gate.md` 的理由，再同步门禁及反例测试。
+- 命名：新增图库能力使用 `Library*`；`Eagle*` 仅保留历史命名和 Eagle App 导入，不再新增；`Photo*`／`photo-` 只用于与图片本身有关的既有模块（图片编辑器、渲染核心、连拍与实况等），不代表照片图库。新增或调整能力、进程、任务种类时，同步更新 `docs/process-map.md`、`library-capabilities.ts` 或任务注册表，并补反例测试。单文件超过 800 行作为评审提醒，不作为硬门禁。
 - 文档：现行文档头写“状态/核验日期/对应提交”；带日期的发布、评审、计划只放 `docs/history/`；`current-runtime.md` 只保留现用状态，不追加发布快照。
 - 修改批量操作、后台任务、进度刷新或新增上限时，按 `docs/product-frame.md` 说明取舍，按 `docs/performance-budget.md` 给出端到端成本。
 - 新增后台批量元数据操作，先复用 `EagleAssetOperationService` 的批次领取与 `publishMetadataBatch` 发布流程；业务能力只提供同一事务内的规则，不另写权限、租约、事务与终态回执编排。发送 journal、扫描解码等外部工作仍按架构中的专属发布边界执行。必须同时验证整批入队与执行成本，检查事务、SQL、S3及唤醒查询的数据访问量；真实数据库性能回归随 `test:library-integration` 进入 CI，不以单项、小库或仅单测通过替代。现行契约与样本见 `docs/history/records/background-processing-performance-2026-11-01.md`。

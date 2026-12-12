@@ -4,7 +4,6 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { BrowserOrPatOriginGuard } from '../auth/browser-or-pat-origin.guard';
-import { PhotoUploadsController } from '../photos/photo-library.module';
 import { UploadStatusBatchDto } from './eagle-upload.dto';
 import { EagleUploadService } from './eagle-upload.service';
 import { EagleUploadController } from './eagle-upload.controller';
@@ -12,50 +11,48 @@ import { EagleUploadController } from './eagle-upload.controller';
 const sessionId = '11111111-1111-4111-8111-111111111111';
 const otherSessionId = '22222222-2222-4222-8222-222222222222';
 
-test('batch status is scoped to the authenticated owner, library mode and requested ids', async () => {
-  for (const mode of ['MATERIAL', 'PHOTO'] as const) {
-    let query: unknown;
-    const service = new EagleUploadService(
-      {
-        uploadSession: {
-          findMany: async (input: unknown) => {
-            query = input;
-            return [
-              {
-                id: sessionId,
-                status: 'ASSEMBLED',
-                eagleAssetId: null,
-                objectCleanupPending: false,
-                finalizationAttempts: 0,
-                lastError: null,
-              },
-            ];
-          },
+test('batch status is scoped to the authenticated owner, the MATERIAL library and requested ids', async () => {
+  let query: unknown;
+  const service = new EagleUploadService(
+    {
+      uploadSession: {
+        findMany: async (input: unknown) => {
+          query = input;
+          return [
+            {
+              id: sessionId,
+              status: 'ASSEMBLED',
+              eagleAssetId: null,
+              objectCleanupPending: false,
+              finalizationAttempts: 0,
+              lastError: null,
+            },
+          ];
         },
-      } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      mode,
-    );
-    const result = await service.getSessions('authenticated-owner', [sessionId, sessionId]);
-    assert.deepEqual(query, {
-      where: {
-        id: { in: [sessionId] },
-        uploaderId: 'authenticated-owner',
-        libraryMode: mode,
       },
-      select: {
-        id: true,
-        status: true,
-        eagleAssetId: true,
-        objectCleanupPending: true,
-        finalizationAttempts: true,
-        lastError: true,
-      },
-    });
-    assert.equal(result.items.length, 1);
-  }
+    } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    'MATERIAL',
+  );
+  const result = await service.getSessions('authenticated-owner', [sessionId, sessionId]);
+  assert.deepEqual(query, {
+    where: {
+      id: { in: [sessionId] },
+      uploaderId: 'authenticated-owner',
+      libraryMode: 'MATERIAL',
+    },
+    select: {
+      id: true,
+      status: true,
+      eagleAssetId: true,
+      objectCleanupPending: true,
+      finalizationAttempts: true,
+      lastError: true,
+    },
+  });
+  assert.equal(result.items.length, 1);
 });
 
 test('foreign or unknown sessions are absent without disclosing existence', async () => {
@@ -113,9 +110,7 @@ test('status DTO rejects empty, malformed and injected payloads', async () => {
   );
 });
 
-test('batch status keeps same-origin protection in both library modes', () => {
-  for (const controller of [EagleUploadController, PhotoUploadsController]) {
-    const handler = Reflect.get(controller.prototype, 'getStatusBatch') as object;
-    assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOrPatOriginGuard]);
-  }
+test('batch status keeps same-origin protection on the uploads controller', () => {
+  const handler = Reflect.get(EagleUploadController.prototype, 'getStatusBatch') as object;
+  assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOrPatOriginGuard]);
 });

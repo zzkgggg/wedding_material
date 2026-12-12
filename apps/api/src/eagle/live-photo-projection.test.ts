@@ -35,13 +35,13 @@ test('pair projection requires unique roles, scoped visibility and current media
       findMany: async () => rows,
     },
   } as never;
-  const scope = { ownerId: 'owner', libraryMode: 'PHOTO' as const },
+  const scope = { ownerId: 'owner', libraryMode: 'MATERIAL' as const },
     sources = [rows[0]!];
   const result = await resolveLivePhotoMotions(db, scope, sources, false);
   assert.deepEqual(result.get('still'), { assetId: 'movie', renditionId: 'playback', revision: 3 });
   const where = (queries[0] as { where: Record<string, unknown> }).where;
   assert.equal(where.ownerId, 'owner');
-  assert.equal(where.libraryMode, 'PHOTO');
+  assert.equal(where.libraryMode, 'MATERIAL');
   assert.equal(where.deletedAt, null);
   assert.equal(where.isPrivate, false);
   assert.equal(

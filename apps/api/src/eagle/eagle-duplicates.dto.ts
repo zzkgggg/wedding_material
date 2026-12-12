@@ -23,10 +23,6 @@ export class DuplicateFilterDto {
   @ApiProperty({ required: false, enum: ['true', 'false'] })
   @IsOptional()
   @IsIn(['true', 'false'])
-  sameCapturedAt?: string;
-  @ApiProperty({ required: false, enum: ['true', 'false'] })
-  @IsOptional()
-  @IsIn(['true', 'false'])
   sameDimensions?: string;
   @ApiProperty({ required: false, enum: ['true', 'false'] })
   @IsOptional()

@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { LibraryMode } from '@prisma/client';
 import { EagleRenditionResponseDto } from './eagle-asset-update.dto';
 
 export class EagleManualTagResponseDto {
@@ -7,36 +8,6 @@ export class EagleManualTagResponseDto {
   @ApiProperty({ type: String, nullable: true }) color!: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) systemKey?: string | null;
   @ApiPropertyOptional({ type: Boolean }) marksAssetsPrivate?: boolean;
-}
-
-export class EaglePhotoMetadataResponseDto {
-  @ApiPropertyOptional({ type: Boolean }) captureMetadataInherited?: boolean;
-  @ApiProperty({ type: String, format: 'date-time', nullable: true }) capturedAt!: Date | null;
-  @ApiProperty({ type: String, nullable: true }) capturedLocal!: string | null;
-  @ApiProperty({ type: Boolean }) captureTimeZoneKnown!: boolean;
-  @ApiProperty({ type: String, nullable: true }) cameraMake!: string | null;
-  @ApiProperty({ type: String, nullable: true }) cameraModel!: string | null;
-  @ApiProperty({ type: String, nullable: true }) lensModel!: string | null;
-  @ApiProperty({ type: Number, nullable: true }) focalLength!: number | null;
-  @ApiProperty({ type: Number, nullable: true }) aperture!: number | null;
-  @ApiProperty({ type: Number, nullable: true }) exposureSeconds!: number | null;
-  @ApiProperty({ type: Number, nullable: true }) iso!: number | null;
-  @ApiProperty({ type: Number, nullable: true }) latitude!: number | null;
-  @ApiProperty({ type: Number, nullable: true }) longitude!: number | null;
-  @ApiProperty({ type: Number, nullable: true }) altitude!: number | null;
-  @ApiProperty({ type: Number, nullable: true }) sharpnessScore!: number | null;
-  @ApiProperty({ type: String, nullable: true }) perceptualHash!: string | null;
-}
-
-export class EaglePhotoLocationResponseDto {
-  @ApiProperty({ type: Number }) assetRevision!: number;
-  @ApiProperty({ type: String }) cityId!: string;
-  @ApiProperty({ type: String }) name!: string;
-  @ApiProperty({ type: String }) country!: string;
-  @ApiProperty({ type: String }) region!: string;
-  @ApiProperty({ type: Number }) latitude!: number;
-  @ApiProperty({ type: Number }) longitude!: number;
-  @ApiProperty({ enum: ['INFERRED', 'MANUAL'] }) source!: string;
 }
 
 export class EagleLivePhotoMotionResponseDto {
@@ -49,11 +20,7 @@ export class EagleAssetListResponseDto {
   @ApiPropertyOptional({ type: EagleLivePhotoMotionResponseDto })
   livePhotoMotion?: EagleLivePhotoMotionResponseDto;
   @ApiPropertyOptional({ type: String, format: 'date-time' }) chronologicalAt?: Date;
-  @ApiPropertyOptional({ type: EaglePhotoMetadataResponseDto, nullable: true })
-  photoMetadata?: EaglePhotoMetadataResponseDto | null;
-  @ApiPropertyOptional({ type: EaglePhotoLocationResponseDto, nullable: true })
-  photoLocation?: EaglePhotoLocationResponseDto | null;
-  @ApiPropertyOptional({ enum: ['MATERIAL', 'PHOTO'] }) libraryMode?: 'MATERIAL' | 'PHOTO';
+  @ApiPropertyOptional({ enum: ['MATERIAL'] }) libraryMode?: LibraryMode;
   @ApiProperty({ type: String }) id!: string;
   @ApiProperty({ type: String }) originalName!: string;
   @ApiProperty({ type: String }) displayName!: string;
@@ -80,7 +47,7 @@ export class EagleAssetListResponseDto {
 }
 
 export class EaglePrivacyReasonResponseDto {
-  @ApiProperty({ enum: ['TAG', 'PERSON'] }) kind!: 'TAG' | 'PERSON';
+  @ApiProperty({ enum: ['TAG'] }) kind!: 'TAG';
   @ApiProperty({ type: String }) id!: string;
   @ApiProperty({ type: String, nullable: true }) name!: string | null;
 }
@@ -119,17 +86,6 @@ export class EagleAssetResponseDto extends EagleAssetListResponseDto {
   colorAnalysis!: EagleColorAnalysisResponseDto | null;
 }
 
-export class EaglePhotoStackResponseDto {
-  @ApiPropertyOptional({ type: String, format: 'date-time' }) timelineAt?: string;
-  @ApiPropertyOptional({ type: [String] }) processingAssetIds?: string[];
-  @ApiProperty({ type: String }) id!: string;
-  @ApiProperty({ type: String }) bestAssetId!: string;
-  @ApiProperty({ type: Boolean }) bestSelectedByUser!: boolean;
-  @ApiProperty({ type: [String] }) assetIds!: string[];
-  @ApiProperty({ type: Boolean }) hasEditedMember!: boolean;
-  @ApiProperty({ type: EagleAssetListResponseDto }) cover!: EagleAssetListResponseDto;
-}
-
 export class EagleColorCoverageResponseDto {
   @ApiProperty({ type: Number }) eligible!: number;
   @ApiProperty({ type: Number }) completed!: number;
@@ -144,8 +100,6 @@ export class EagleImageSearchResponseDto {
 
 export class EagleAssetPageResponseDto {
   @ApiPropertyOptional({ type: String, nullable: true }) previousCursor?: string | null;
-  @ApiPropertyOptional({ type: [EaglePhotoStackResponseDto] })
-  photoStacks?: EaglePhotoStackResponseDto[];
   @ApiProperty({ type: [EagleAssetListResponseDto] }) items!: EagleAssetListResponseDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor!: string | null;
   @ApiProperty({ type: EagleColorCoverageResponseDto, nullable: true })

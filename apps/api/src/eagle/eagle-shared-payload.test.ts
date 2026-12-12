@@ -45,8 +45,7 @@ test('sixty thousand identical command partitions store their immutable common p
   const service = new EagleAssetOperationService(
     { $transaction: async (work: (db: typeof tx) => Promise<unknown>) => work(tx) } as never,
     undefined as never,
-    undefined as never,
-    'PHOTO',
+    'MATERIAL',
     undefined,
     registry,
   );
@@ -73,8 +72,7 @@ test('shared payload references resolve only from the owning operation before do
   const service = new EagleAssetOperationService(
     {} as never,
     undefined as never,
-    undefined as never,
-    'PHOTO',
+    'MATERIAL',
     undefined,
     registry,
   );

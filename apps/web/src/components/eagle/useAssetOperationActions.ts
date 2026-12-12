@@ -1,4 +1,5 @@
 import { createEagleQueryKeys } from './eagle-query-keys';
+import type { LibraryMode } from '../../lib/library-api-scope';
 import { ApiError } from '../../lib/api-error';
 import { createDuplicatesApi } from '../../lib/eagle-duplicates-api';
 import { useRef } from 'react';
@@ -19,7 +20,8 @@ export function useAssetOperationActions() {
       operation: Pick<AssetOperationSummary, 'id' | 'kind' | 'libraryMode'>;
       action: 'retry' | 'cancel' | 'undo';
     }) => {
-      const api = createAssetOperationsApi(operation.libraryMode);
+      const mode: LibraryMode = 'MATERIAL';
+      const api = createAssetOperationsApi(mode);
       if (action === 'retry') return api.retry(operation.id);
       if (action === 'cancel') return api.cancel(operation.id);
       const id = undoIds.current.get(operation.id) ?? crypto.randomUUID();
@@ -27,16 +29,13 @@ export function useAssetOperationActions() {
       try {
         return await api.undo(operation.id, id);
       } catch (error) {
-        const tracked = getEagleWorkspaceCache(
-          client,
-          ownerId,
-          operation.libraryMode,
-        ).operations.entries.find((row) => row.id === operation.id);
+        const tracked = getEagleWorkspaceCache(client, ownerId, mode).operations.entries.find(
+          (row) => row.id === operation.id,
+        );
         if (!(error instanceof ApiError) || error.status !== 404 || !tracked?.pending) throw error;
         // A timed-out admission may still commit. Confirm the same idempotent
         // intent before compensating it; never infer cancellation from a 404 race.
-        if (tracked.duplicateInput)
-          await createDuplicatesApi(operation.libraryMode).cleanup(tracked.duplicateInput);
+        if (tracked.duplicateInput) await createDuplicatesApi(mode).cleanup(tracked.duplicateInput);
         else
           await api.enqueue({
             operationId: tracked.id,
@@ -47,14 +46,14 @@ export function useAssetOperationActions() {
       }
     },
     onSuccess: (result, { operation, action }) => {
-      const changes = getEagleWorkspaceCache(client, ownerId, operation.libraryMode).operations;
+      const changes = getEagleWorkspaceCache(client, ownerId, 'MATERIAL').operations;
       if (action === 'undo') {
         changes.setUndo(operation.id, result.id);
         changes.begin(result.id, 'RESTORE', []);
       } else if (action === 'retry') changes.resume(operation.id);
       changes.observe(result);
       void client.invalidateQueries({
-        queryKey: createEagleQueryKeys(ownerId, operation.libraryMode).operations,
+        queryKey: createEagleQueryKeys(ownerId, 'MATERIAL').operations,
       });
     },
   });

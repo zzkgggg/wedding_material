@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({ descriptor: vi.fn().mockResolvedValue(null) })
 vi.mock('../../lib/library-workspace', () => ({
   useLibraryWorkspace: () => ({
     ownerId: 'test',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     api: { getEaglePyramidDescriptor: mocks.descriptor },
   }),
 }));

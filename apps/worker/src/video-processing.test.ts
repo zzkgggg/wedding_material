@@ -105,7 +105,7 @@ test('video poster, deferred playback and normal full processing preserve scoped
         {
           id: 'job',
           ownerId: 'owner',
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           assetId: 'asset',
           kind,
           assetRevision: 3,
@@ -114,7 +114,7 @@ test('video poster, deferred playback and normal full processing preserve scoped
         {
           id: 'asset',
           ownerId: 'owner',
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           mimeType: 'video/mp4',
           originalObjectKey: 'users/owner/original',
           uploadSessions: [],
@@ -126,7 +126,7 @@ test('video poster, deferred playback and normal full processing preserve scoped
           transcodingEnabled: enabled,
           lockPrivacy: async (_transaction, owner, mode) => {
             assert.equal(owner, 'owner');
-            assert.equal(mode, 'PHOTO');
+            assert.equal(mode, 'MATERIAL');
           },
           syncPrivacy: async () => 0,
           assertExpectedHash: () => {
@@ -141,7 +141,7 @@ test('video poster, deferred playback and normal full processing preserve scoped
       );
       assert.ok(
         publications.every(
-          (x) => x.ownerId === 'owner' && x.libraryMode === 'PHOTO' && x.revision === 3,
+          (x) => x.ownerId === 'owner' && x.libraryMode === 'MATERIAL' && x.revision === 3,
         ),
       );
       if (!enabled) assert.doesNotMatch(await readFile(calls, 'utf8'), /PLAYBACK/);

@@ -25,7 +25,7 @@ function fixture(
   const job = {
     id: 'job',
     ownerId: 'owner',
-    libraryMode: 'PHOTO' as const,
+    libraryMode: 'MATERIAL' as const,
     assetId: 'asset',
     assetRevision: 1,
     leaseVersion: 2,
@@ -70,7 +70,7 @@ test('a current pyramid atomically adopts new bytes and retires only the previou
   assert.deepEqual(scope.where, {
     id: 'asset',
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     mediaRevision: 1,
     deletedAt: null,
   });

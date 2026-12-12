@@ -93,20 +93,20 @@ it('keeps the still preview when a motion rendition comes first and scopes paire
     await import('./eagle-media-sources');
   const still = {
     ...asset,
-    libraryMode: 'PHOTO' as const,
+    libraryMode: 'MATERIAL' as const,
     renditions: [
       { id: 'motion', kind: 'PREVIEW', revision: 3, mimeType: 'video/mp4' },
       ...asset.renditions,
     ],
   } as EagleAssetListItem;
   expect(getEaglePreviewContentUrl(still)).toContain('preview-1');
-  expect(getEagleLivePhotoContentUrl(still)).toBe('/api/photos/assets/asset-1/renditions/motion');
+  expect(getEagleLivePhotoContentUrl(still)).toBe('/api/eagle/assets/asset-1/renditions/motion');
   const paired = {
     ...asset,
-    libraryMode: 'PHOTO' as const,
+    libraryMode: 'MATERIAL' as const,
     livePhotoMotion: { assetId: 'movie', renditionId: 'play', revision: 1 },
   };
-  expect(getEagleLivePhotoContentUrl(paired)).toBe('/api/photos/assets/movie/renditions/play');
+  expect(getEagleLivePhotoContentUrl(paired)).toBe('/api/eagle/assets/movie/renditions/play');
   const movie = { ...asset, id: 'movie', mimeType: 'video/quicktime' };
   expect(collapseLivePhotoComponents([paired, movie])).toEqual([paired]);
   expect(collapseLivePhotoComponents([movie])).toEqual([movie]);
@@ -116,7 +116,7 @@ it('keeps the still preview when a motion rendition comes first and scopes paire
 it('edits camera RAW from a current dedicated derivative, never from the sensor original', () => {
   const raw = {
     ...asset,
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     lifecycleStatus: 'READY',
     mimeType: 'image/x-adobe-dng',
     renditions: [
@@ -131,9 +131,9 @@ it('edits camera RAW from a current dedicated derivative, never from the sensor 
       },
     ],
   } as EagleAssetListItem;
-  expect(getEagleEditContentUrl(raw)).toBe('/api/photos/assets/asset-1/renditions/edit-current');
+  expect(getEagleEditContentUrl(raw)).toBe('/api/eagle/assets/asset-1/renditions/edit-current');
   expect(getEaglePreviewContentUrl(raw)).toBe(
-    '/api/photos/assets/asset-1/renditions/preview-current',
+    '/api/eagle/assets/asset-1/renditions/preview-current',
   );
   expect(getEagleEditContentUrl({ ...raw, renditions: [] })).toBeNull();
   expect(getEagleEditContentUrl({ ...raw, renditions: raw.renditions.slice(0, 1) })).toBeNull();
@@ -146,7 +146,7 @@ it('edits camera RAW from a current dedicated derivative, never from the sensor 
 it('edits HEIC/HEIF from the current preview because browsers cannot decode the original', () => {
   const heif = {
     ...asset,
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     lifecycleStatus: 'READY',
     width: 4032,
     height: 3024,
@@ -163,11 +163,9 @@ it('edits HEIC/HEIF from the current preview because browsers cannot decode the 
       },
     ],
   } as EagleAssetListItem;
-  expect(getEagleEditContentUrl(heif)).toBe(
-    '/api/photos/assets/asset-1/renditions/preview-current',
-  );
+  expect(getEagleEditContentUrl(heif)).toBe('/api/eagle/assets/asset-1/renditions/preview-current');
   expect(getEagleEditContentUrl({ ...heif, mimeType: 'image/heif' })).toBe(
-    '/api/photos/assets/asset-1/renditions/preview-current',
+    '/api/eagle/assets/asset-1/renditions/preview-current',
   );
   expect(getEagleEditContentUrl({ ...heif, renditions: [] })).toBeNull();
   expect(getEagleEditContentUrl({ ...heif, lifecycleStatus: 'FAILED' })).toBeNull();

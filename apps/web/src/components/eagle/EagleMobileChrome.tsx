@@ -1,26 +1,15 @@
 import type { ReactNode } from 'react';
-import {
-  IconPhoto,
-  IconTags,
-  IconMapPin,
-  IconUsers,
-  IconMenu2,
-  IconSearch,
-  IconX,
-} from '@tabler/icons-react';
-import type { LibraryMode } from '../../lib/library-api-scope';
+import { IconPhoto, IconTags, IconMenu2, IconSearch, IconX } from '@tabler/icons-react';
 import { t } from '../../i18n';
 import styles from './EagleMobileChrome.module.css';
-export type MobileDestination = 'timeline' | 'map' | 'people' | 'tags' | 'tasks' | 'more';
+export type MobileDestination = 'timeline' | 'tags' | 'tasks' | 'more';
 /** Phone presentation only: destinations still select the shared workspace views. */
 export function EagleMobileChrome({
-  switcher,
   searchOpen,
   onSearch,
   tools,
   children,
 }: {
-  switcher: ReactNode;
   searchOpen: boolean;
   onSearch: () => void;
   tools: ReactNode;
@@ -32,7 +21,6 @@ export function EagleMobileChrome({
       {children}
       <div className={styles.dock}>
         <div className={styles.bottom}>
-          <div className={styles.switcher}>{switcher}</div>
           <button
             className={styles.search}
             type="button"
@@ -50,22 +38,15 @@ export function EagleMobileChrome({
 
 /** The same scoped destinations live inside the actions dropdown. */
 export function EagleMobileNavigation({
-  mode,
   active,
   onNavigate,
 }: {
-  mode: LibraryMode;
   active: MobileDestination;
   onNavigate: (destination: MobileDestination) => void;
 }) {
   const destinations: { key: MobileDestination; label: string; icon: typeof IconPhoto }[] = [
-    { key: 'timeline', label: mode === 'PHOTO' ? t('照片') : t('素材'), icon: IconPhoto },
-    ...(mode === 'PHOTO'
-      ? [
-          { key: 'map' as const, label: t('地图'), icon: IconMapPin },
-          { key: 'people' as const, label: t('人物'), icon: IconUsers },
-        ]
-      : [{ key: 'tags' as const, label: t('标签'), icon: IconTags }]),
+    { key: 'timeline', label: t('素材'), icon: IconPhoto },
+    { key: 'tags', label: t('标签'), icon: IconTags },
     { key: 'tasks', label: t('任务中心'), icon: IconMenu2 },
     { key: 'more', label: t('更多'), icon: IconMenu2 },
   ];

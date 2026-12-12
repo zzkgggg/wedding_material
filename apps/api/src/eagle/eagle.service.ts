@@ -5,8 +5,6 @@ import { isDatabaseBusy } from '@sekereagle/library-persistence';
 import { OPERATION_EMPTY_TRASH_BATCH_SIZE } from './eagle-operation-settings';
 import { purgeBatchSql } from './eagle-trash-purge';
 import {
-  publicPhotoMetadataSelect,
-  publicPhotoLocationSelect,
   assetListInclude,
   assetInclude,
   serializeAssetList,
@@ -14,19 +12,13 @@ import {
   type AssetListRecord,
 } from './eagle-asset-projection';
 import { compileSearchPredicate, type AssetSearchWhere } from './eagle-search-predicate';
-import {
-  findSearchAssets,
-  countSearchAssets,
-  colorCandidateWhere,
-  hasColorSearch,
-} from './eagle-asset-search';
+import { findSearchAssets, countSearchAssets } from './eagle-asset-search';
 import { readColorAssetPage } from './eagle-color-page';
 import { sampleImageSearch } from './eagle-search-preview';
 import { createEditRender, readEditRender, CreateEditRenderDto } from './eagle-edit-render';
 import { readSmartFolderPage } from './eagle-smart-folder-page';
 import { canMatchWithoutSemantic } from './eagle-smart-folder-members';
 import { encodeImageSearchCursor, decodeImageSearchCursor } from './eagle-search-cursor';
-import { rankSmartFolderMatches } from './eagle-smart-folder-ranking';
 import { smartFolderMatchWhere } from '@sekereagle/library-persistence';
 import {
   readEagleEditRecipe,
@@ -35,7 +27,6 @@ import {
 } from './eagle-edit-recipe';
 import { listWatermarkPresets, saveWatermarkPreset } from './eagle-watermark-presets';
 import { locateEagleAsset } from './eagle-asset-location';
-import { selectPhotoStackCover } from './photo-stack-cover';
 import type { LibraryMode } from '@prisma/client';
 import { LIBRARY_MODE, inLibrary } from './library-mode';
 import {
@@ -219,10 +210,6 @@ export class EagleService {
       !query.smartFolderId &&
       !query.smartFolderOrder &&
       !query.color &&
-      !query.personId &&
-      !query.cameraModel &&
-      !query.lensModel &&
-      !query.gps &&
       query.before === undefined &&
       query.offset === undefined
     );
@@ -336,27 +323,6 @@ export class EagleService {
       query.color ??
       readFilterColor(ruleQuery) ??
       activeFolderQueries.map(readStoredFilterColor).find((value) => value !== undefined);
-    // Older clients use named parameters; compile them through the same rule engine.
-    const photographyRules = [
-      ['PERSON', query.personId],
-      ['CAMERA_MODEL', query.cameraModel],
-      ['LENS_MODEL', query.lensModel],
-      ['GPS', query.gps],
-    ]
-      .filter(([, value]) => value)
-      .map(([field, value]) => ({ id: field, field, operator: 'EQUALS', value }));
-    if (photographyRules.length)
-      baseConditions.push(
-        buildEagleFilterWhere(
-          readEagleFilterQuery({
-            version: 2,
-            conditions: [
-              { id: 'photography', match: 'ALL', result: 'MATCH', rules: photographyRules },
-            ],
-          }),
-          this.libraryMode,
-        ),
-      );
     if (query.offset !== undefined && (query.cursor || query.search))
       throw new BadRequestException('位置定位不能与搜索或游标同时使用。');
     if (query.before) {
@@ -497,20 +463,9 @@ export class EagleService {
     const hasMore = rows.length > query.limit;
     const page = rows.slice(0, query.limit);
     if (newer) page.reverse();
-    const [items, photoStacks] = await Promise.all([
-      this.withLivePhotoMotions(ownerId, page, includePrivate),
-      this.libraryMode === 'PHOTO' && !trash
-        ? this.readPhotoStacks(
-            ownerId,
-            page.map(({ id }) => id),
-            queryWhere,
-            includePrivate,
-          )
-        : Promise.resolve(null),
-    ]);
+    const items = await this.withLivePhotoMotions(ownerId, page, includePrivate);
     return {
       items,
-      ...(photoStacks ? { photoStacks } : {}),
       previousCursor: colorPage
         ? colorPage.previousCursor
         : page.length && (newer ? hasMore : canPageNewer)
@@ -541,131 +496,6 @@ export class EagleService {
             }
           : null,
     };
-  }
-
-  /** Page-local stack projection; cover and membership obey the exact same query as the grid. */
-  private async readPhotoStacks(
-    ownerId: string,
-    assetIds: string[],
-    queryWhere: AssetSearchWhere,
-    includePrivate = false,
-    matchIds?: (ids: string[]) => Promise<string[]>,
-  ) {
-    if (!assetIds.length) return [];
-    const groups = await this.prisma.eaglePhotoGroup.findMany({
-      where: {
-        ownerId,
-        libraryMode: 'PHOTO',
-        dismissed: false,
-        members: { some: { assetId: { in: assetIds } } },
-      },
-      select: {
-        id: true,
-        bestAssetId: true,
-        bestSelectedByUser: true,
-        members: {
-          where: {
-            ownerId,
-            libraryMode: 'PHOTO',
-            asset: inLibrary('PHOTO', colorCandidateWhere(queryWhere)),
-          },
-          orderBy: [{ asset: { createdAt: 'asc' } }, { assetId: 'asc' }],
-          select: {
-            assetId: true,
-            asset: {
-              select: {
-                lifecycleStatus: true,
-                createdAt: true,
-                chronologicalAt: true,
-                mimeType: true,
-                photoMetadata: { select: { captureMetadataInherited: true } },
-              },
-            },
-          },
-        },
-      },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    if (!groups.length) return [];
-    const eligibleColorIds = hasColorSearch(queryWhere)
-      ? new Set(
-          (
-            await findSearchAssets(this.prisma, {
-              where: {
-                AND: [
-                  queryWhere,
-                  {
-                    id: {
-                      in: groups.flatMap(({ members }) => members.map(({ assetId }) => assetId)),
-                    },
-                  },
-                ],
-              },
-              select: { id: true },
-            })
-          ).map(({ id }) => id),
-        )
-      : null;
-    const matched = matchIds
-      ? new Set(
-          await matchIds([
-            ...new Set(
-              groups
-                .flatMap(({ members }) => members.map(({ assetId }) => assetId))
-                .filter((id) => !eligibleColorIds || eligibleColorIds.has(id)),
-            ),
-          ]),
-        )
-      : eligibleColorIds;
-    const matchingGroups = matched
-      ? groups.map((group) => ({
-          ...group,
-          members: group.members.filter(({ assetId }) => matched.has(assetId)),
-        }))
-      : groups;
-    const stacks = matchingGroups
-      .filter(({ members }) => members.length > 1)
-      .map((group) => {
-        const cover = selectPhotoStackCover(
-          group.members,
-          group.bestAssetId,
-          group.bestSelectedByUser,
-        );
-        return {
-          id: group.id,
-          bestSelectedByUser: group.bestSelectedByUser,
-          timelineAt: new Date(
-            Math.max(...group.members.map(({ asset }) => asset.chronologicalAt.getTime())),
-          ).toISOString(),
-          assetIds: group.members.map(({ assetId }) => assetId),
-          hasEditedMember: group.members.some(
-            ({ asset }) => asset.photoMetadata?.captureMetadataInherited === true,
-          ),
-          processingAssetIds: group.members
-            .filter(({ asset }) => asset.lifecycleStatus === 'PROCESSING')
-            .map(({ assetId }) => assetId),
-          bestAssetId: cover?.assetId ?? group.members[0]!.assetId,
-        };
-      });
-    if (!stacks.length) return [];
-    const covers = await findSearchAssets(this.prisma, {
-      where: {
-        AND: [
-          queryWhere,
-          {
-            ownerId,
-            libraryMode: 'PHOTO',
-            id: { in: stacks.map(({ bestAssetId }) => bestAssetId) },
-          },
-        ],
-      },
-      include: assetListInclude,
-    });
-    const coverRows = await this.withLivePhotoMotions(ownerId, covers, includePrivate);
-    return stacks.flatMap((stack) => {
-      const cover = coverRows.find(({ id }) => id === stack.bestAssetId);
-      return cover ? [{ ...stack, cover }] : [];
-    });
   }
 
   private async listRankedSearchAssets(
@@ -760,36 +590,13 @@ export class EagleService {
             }),
           ])
         : [0, 0];
-    const [items, photoStacks] = await Promise.all([
-      this.withLivePhotoMotions(
-        ownerId,
-        page.map(({ row }) => row),
-        includePrivate,
-      ),
-      this.libraryMode === 'PHOTO' && !trash
-        ? this.readPhotoStacks(
-            ownerId,
-            page.map(({ row }) => row.id),
-            where,
-            includePrivate,
-            (ids) =>
-              this.imageSearch!.rankPage(
-                ownerId,
-                search,
-                context,
-                undefined,
-                ids.length,
-                includePrivate,
-                trash,
-                ids,
-                query.sort,
-              ).then((rows) => rows.map((row) => row.assetId)),
-          )
-        : Promise.resolve(null),
-    ]);
+    const items = await this.withLivePhotoMotions(
+      ownerId,
+      page.map(({ row }) => row),
+      includePrivate,
+    );
     return {
       items,
-      ...(photoStacks ? { photoStacks } : {}),
       nextCursor:
         ranked.length > query.limit && page.length
           ? encodeImageSearchCursor(searchKey, page.at(-1)!.position, {
@@ -843,31 +650,9 @@ export class EagleService {
           ...options,
         }),
     );
-    const [items, photoStacks] = await Promise.all([
-      this.withLivePhotoMotions(ownerId, page.rows, includePrivate),
-      this.libraryMode === 'PHOTO' && !trash
-        ? this.readPhotoStacks(
-            ownerId,
-            page.rows.map((row) => row.id),
-            where,
-            includePrivate,
-            (ids) =>
-              rankSmartFolderMatches(
-                this.prisma,
-                scope,
-                folderIds,
-                undefined,
-                ids.length,
-                includePrivate,
-                trash,
-                ids,
-              ).then((rows) => rows.map((row) => row.assetId)),
-          )
-        : Promise.resolve(null),
-    ]);
+    const items = await this.withLivePhotoMotions(ownerId, page.rows, includePrivate);
     return {
       items,
-      ...(photoStacks ? { photoStacks } : {}),
       nextCursor: page.nextCursor,
       colorCoverage: null,
     };
@@ -1120,8 +905,6 @@ export class EagleService {
           id: true,
           chronologicalAt: true,
           livePhotoRole: true,
-          photoMetadata: { select: publicPhotoMetadataSelect },
-          photoLocation: { select: publicPhotoLocationSelect },
           mediaRevision: true,
           lifecycleStatus: true,
           mediaErrorCode: true,
@@ -1149,8 +932,6 @@ export class EagleService {
       .then((rows) =>
         rows.map(({ livePhotoRole, ...row }) => ({
           ...row,
-          photoLocation:
-            row.photoLocation?.assetRevision === row.mediaRevision ? row.photoLocation : null,
           ...(livePhotoRole ? { livePhotoComponent: true } : {}),
           renditions: row.renditions.map((rendition) => ({
             ...rendition,

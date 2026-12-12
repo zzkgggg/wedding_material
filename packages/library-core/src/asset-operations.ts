@@ -1,5 +1,4 @@
 export const ASSET_OPERATION_KINDS = [
-  'SEND',
   'TRASH',
   'RESTORE',
   'EMPTY_TRASH',
@@ -11,7 +10,6 @@ export const ASSET_OPERATION_KINDS = [
 export type AssetOperationKind = (typeof ASSET_OPERATION_KINDS)[number];
 /** Direct commands are opt-in: adding a kind never expands the public DTO. */
 export const DIRECT_ASSET_OPERATION_KINDS = [
-  'SEND',
   'TRASH',
   'RESTORE',
   'EMPTY_TRASH',
@@ -28,14 +26,12 @@ type OperationProtocolFor<K extends AssetOperationKind> = {
     ? 'METADATA'
     : K extends 'BACKGROUND_COMMAND'
       ? 'COMMAND'
-      : K extends 'SEND'
-        ? 'TRANSFER'
-        : K extends 'DUPLICATE_SCAN'
-          ? 'SCAN'
-          : 'CUTOFF';
+      : K extends 'DUPLICATE_SCAN'
+        ? 'SCAN'
+        : 'CUTOFF';
   snapshot: K extends 'METADATA_COMMAND' | 'BACKGROUND_COMMAND'
     ? 'COMMAND'
-    : K extends 'SEND' | 'TRASH'
+    : K extends 'TRASH'
       ? 'RESOURCE_VERSIONS'
       : K extends 'RESTORE'
         ? 'RESOURCE_VERSIONS_OR_UNDO'
@@ -44,15 +40,13 @@ type OperationProtocolFor<K extends AssetOperationKind> = {
           : K extends 'DUPLICATE_SCAN'
             ? 'SCAN_STAGE'
             : 'CREATED_AT_CUTOFF';
-  membership: K extends 'SEND'
-    ? 'SOURCE_REMOVED'
-    : K extends 'TRASH' | 'DUPLICATE_CLEANUP'
-      ? 'TRASH'
-      : K extends 'RESTORE'
-        ? 'ACTIVE'
-        : K extends 'EMPTY_TRASH'
-          ? 'PURGED_AT_CUTOFF'
-          : 'UNCHANGED';
+  membership: K extends 'TRASH' | 'DUPLICATE_CLEANUP'
+    ? 'TRASH'
+    : K extends 'RESTORE'
+      ? 'ACTIVE'
+      : K extends 'EMPTY_TRASH'
+        ? 'PURGED_AT_CUTOFF'
+        : 'UNCHANGED';
   compensation: K extends 'TRASH' | 'DUPLICATE_CLEANUP' ? 'RESTORE' : null;
 };
 /** Execution, receipts and compensation are explicit for every persisted kind. */
@@ -69,13 +63,6 @@ export const ASSET_OPERATION_PROTOCOLS = {
     execution: 'COMMAND',
     snapshot: 'COMMAND',
     membership: 'UNCHANGED',
-    compensation: null,
-  },
-  SEND: {
-    admission: 'DIRECT',
-    execution: 'TRANSFER',
-    snapshot: 'RESOURCE_VERSIONS',
-    membership: 'SOURCE_REMOVED',
     compensation: null,
   },
   TRASH: {
@@ -139,7 +126,7 @@ export interface AssetOperationSummary {
   state: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'STOPPED';
   errors: Array<{ code: string; count: number }>;
 }
-type LibraryModeForOperation = 'MATERIAL' | 'PHOTO';
+type LibraryModeForOperation = 'MATERIAL';
 export function assetOperationState(
   counts: Pick<AssetOperationSummary, 'queued' | 'running' | 'failed' | 'cancelled'>,
 ): AssetOperationSummary['state'] {

@@ -7,7 +7,7 @@ function fixture(due: number[]) {
   const pending = due.map((time, index) => ({
     id: String(index),
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     objectKeys: [`users/owner/${index}`],
     prefixes: [],
     attempts: 1,

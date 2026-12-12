@@ -213,15 +213,7 @@ test('asset listing only loads relations required by gallery cards', async () =>
 
   await service.listAssets('owner-1', { limit: 40 });
 
-  assert.deepEqual(Object.keys(include ?? {}).sort(), [
-    'manualTagLinks',
-    'photoLocation',
-    'photoMetadata',
-    'renditions',
-  ]);
-  const photo = include?.photoMetadata as { select: Record<string, boolean> };
-  assert.equal(photo.select.captureMetadataInherited, true);
-  assert.equal(photo.select.processorVersion, undefined);
+  assert.deepEqual(Object.keys(include ?? {}).sort(), ['manualTagLinks', 'renditions']);
 });
 
 test('image search preserves the ranked order without resolving AI tags', async () => {
@@ -465,9 +457,9 @@ test('changing only a smart folder color preserves its stored query definition',
   assert.equal(updateData?.color, '#112233');
 });
 
-test('both libraries support independent explicit date ordering with matching keyset boundaries', async () => {
+test('explicit date ordering keeps matching keyset boundaries in the material library', async () => {
   const { encodeEagleAssetCursor } = await import('./eagle-cursor');
-  for (const mode of ['PHOTO', 'MATERIAL'] as const) {
+  for (const mode of ['MATERIAL'] as const) {
     for (const sort of ['CAPTURED_AT', 'ADDED_AT'] as const) {
       const queries: any[] = [];
       const service = new EagleService(
@@ -521,7 +513,7 @@ test('trash date navigation uses deletion time rather than the library sort fiel
       },
     } as never,
     undefined,
-    'PHOTO',
+    'MATERIAL',
   );
   const before = '2026-10-01T00:00:00.000Z';
   await service.listAssets('owner', { limit: 60, sort: 'CAPTURED_AT', before }, { trash: true });
@@ -532,7 +524,7 @@ test('trash date navigation uses deletion time rather than the library sort fiel
 
 test('trash lists newest deletions first regardless of library sort and binds its own cursors', async () => {
   const { encodeEagleAssetCursor } = await import('./eagle-cursor');
-  for (const mode of ['PHOTO', 'MATERIAL'] as const) {
+  for (const mode of ['MATERIAL'] as const) {
     const queries: any[] = [];
     const service = new EagleService(
       {
@@ -576,7 +568,7 @@ test('trash lists newest deletions first regardless of library sort and binds it
 });
 
 test('timeline seek uses the selected field and cannot reuse a cursor or semantic search', async () => {
-  for (const mode of ['PHOTO', 'MATERIAL'] as const) {
+  for (const mode of ['MATERIAL'] as const) {
     for (const sort of ['CAPTURED_AT', 'ADDED_AT'] as const) {
       let where: any;
       const service = new EagleService(

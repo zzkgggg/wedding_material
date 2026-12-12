@@ -1,5 +1,13 @@
 # SekerGallery desktop client
 
+> Status: current | verified: 2026-12-12 | commit: `refactor/material-only-library` (photo-library removal, not yet pushed)
+
+The product now has one material library. The retired photo library's modes, `/photos` routes and
+photo-only features are gone on the server and web; desktop keeps its per-mode cache keys as a
+compatibility fact (`libraryMode` still exists in the API surface), and old dated sections below
+describe their original checkpoints. The Android client was not changed in this task; see
+[android-client](android-client.md) for its known impact.
+
 ## 2026-11-02 paired production release: client 0.1.9
 
 The web/API/independent executors are now deployed, and Windows x64 portable plus macOS arm64/x64 DMGs are available at `/downloads/desktop/`. The client combines the scoped PHOTO drag bridge, complete version display, WASM compatibility, native Windows frame and both-mode cache/list reuse. Existing installed apps are not automatically replaced; quit Windows and replace the executable while preserving `SekerEagleData`.

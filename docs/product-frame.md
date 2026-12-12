@@ -1,6 +1,6 @@
 # 产品定位与取舍（SekerGallery）
 
-> 状态：现行 | 核验日期：2026-11-16 | 对应提交：93b5d583
+> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
 
 > 这份文档是 `AGENTS.md`「产品定位与取舍」的展开。目标：当需求没写全时，所有 agent 默认选择「多用户自托管、效率优先」的实现，而不是大型公开多租户 SaaS 的防御式默认值。
 
@@ -16,7 +16,7 @@
 - 每个用户约 6 万张照片/素材、单张最高 6100 万像素（现用库以 `docs/current-runtime.md` 的实时核验为准，不把快照当实时值）。
 - 单张输入边界按 `packages/library-core/src/media-formats.ts`：图片 500MB / 1.2 亿像素，视频 5GB / 4 小时；常见高像素照片按数千万像素估算。
 - 编辑器不另设低于导入边界的像素上限；接受的图片直接进入编辑，实际资源不足时返回真实错误，由用户决定优化方式。
-- API 单实例（同一进程含 MATERIAL / PHOTO 两个 module）、NAS 上的 PostgreSQL + MinIO、Mac 业务 worker 与媒体节点。
+- API 单实例（唯一素材库模块）、NAS 上的 PostgreSQL + MinIO 与媒体 worker。照片图库已退役，不再有第二模式。
 - 所有成本估算按这个规模，**不按大型公开 SaaS 的「成千上万并发用户」算**。
 
 ## 3. 非目标
@@ -31,7 +31,7 @@
 
 ## 4. 冲突时的优先级
 
-1. **不丢数据**：删除、发送、迁移的不可逆性，备份，outbox。
+1. **不丢数据**：删除、迁移的不可逆性，备份，outbox。
 2. **不越权 / 不泄露**：认证、ownerId 推导、跨 owner 404、私密授权。
 3. **结果正确**：事务、幂等、租约、版本守卫。
 4. **吞吐与延迟**：用户等待时间、前台流畅度。
@@ -67,15 +67,19 @@
 
 ## 7. 反例（2026-10-31 发送复核）
 
-| 反例                                                           | 位置                                                                                    |
+2026-10-31 的「发送到素材」复核暴露了一批把内部实现细节变成用户手动拆批／静默失败的反例。
+发送功能本身已随照片图库退役，但这些反例约束的是所有现行能力（批量操作、审批、进度刷新），
+不得重犯：
+
+| 反例                                                           | 位置（历史基线）                                                                        |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | 单次发送 1000 张上限，超量却报「请选择不重复的资源」           | `eagle-asset-operations.dto.ts`、`eagle-asset-operations.service.ts`（`af2c7384` 基线） |
 | 同库 20 个未完成操作上限                                       | `eagle-asset-operations.service.ts`                                                     |
 | SEND 通道一次只领 1 张（后续分支才改 4 路）                    | `eagle-asset-operations.service.ts`                                                     |
-| 每个金字塔 tile 先 HEAD 源、COPY、再 HEAD 目标                 | `eagle-transfer-pyramid.ts`                                                             |
+| 每个金字塔 tile 先 HEAD 源、COPY、再 HEAD 目标                 | `eagle-transfer-pyramid.ts`（文件已随发送功能删除，教训仍适用）                         |
 | 每发布一张就把列表 pages 截成第 1 页                           | `asset-operation-refresh.ts`                                                            |
 | 发送队列跑在 API 进程，和网页请求共享事件循环/连接池/S3 客户端 | `eagle.module.ts`、`photo-library.module.ts`                                            |
-| 审批通过每 5 条一个请求                                        | `PhotoAgentReview.tsx`                                                                  |
+| 审批通过每 5 条一个请求                                        | `PhotoAgentReview.tsx`（已退役，现行整理审批按整批入队）                                |
 | 智能文件夹 31 条件 / 30 规则后「添加」静默无效                 | `EagleRuleBuilder.tsx`                                                                  |
 
 完整证据与成本推算见 [发送到素材复核](history/reviews/send-to-material-review-2026-10-31.md)。
@@ -101,7 +105,7 @@
 ## 10. 相关文档
 
 - [架构北极星](architecture.md)
-- [素材/照片共享门禁](library-sharing-gate.md)
+- [图库共享门禁](library-sharing-gate.md)
 - [性能预算](performance-budget.md)
-- [发送到素材复核（2026-10-31）](history/reviews/send-to-material-review-2026-10-31.md)
+- [发送到素材复核（2026-10-31，历史）](history/reviews/send-to-material-review-2026-10-31.md)
 - [现用运行状态](current-runtime.md)

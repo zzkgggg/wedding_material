@@ -31,8 +31,6 @@ const mediaFacts = (asset: EagleAssetListItem) => ({
   mediaErrorCode: asset.mediaErrorCode,
   mediaRevision: asset.mediaRevision,
   renditions: asset.renditions,
-  photoMetadata: asset.photoMetadata,
-  photoLocation: asset.photoLocation,
   chronologicalAt: asset.chronologicalAt,
   livePhotoMotion: asset.livePhotoMotion,
 });

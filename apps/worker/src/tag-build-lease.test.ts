@@ -6,6 +6,20 @@ import {
   holdTagBuildLease,
 } from './tag-build-lease';
 
+test('scheduled tag selection leaves the builds of a retired library untouched', async () => {
+  let query = '';
+  assert.equal(
+    await claimNextScheduledTagBuild({
+      $queryRaw: async (sql: { text: string }) => {
+        query = sql.text;
+        return [];
+      },
+    } as never),
+    null,
+  );
+  assert.match(query, /WHERE[\s\S]*AND b\."libraryMode"=ANY\([$?]\d+::"LibraryMode"\[\]\)/);
+});
+
 test('scheduled tag selection does not claim outside the eligible candidate set', async () => {
   assert.equal(await claimNextScheduledTagBuild({ $queryRaw: async () => [] } as never), null);
   let candidates: unknown;
@@ -29,7 +43,7 @@ const now = new Date('2026-10-19T00:00:00Z');
 const candidate = {
   id: 'build-1',
   ownerId: 'owner-1',
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   status: 'PROCESSING',
   leaseVersion: 3,
   lockedAt: new Date(now.getTime() - 11 * 60_000),

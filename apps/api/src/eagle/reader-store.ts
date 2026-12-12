@@ -34,19 +34,18 @@ export async function readMemoryAssets(
   tx: Pick<PoolClient, 'query'>,
   scope: LibraryIdentity,
   ids?: string[],
-  metadataFactFields?: Prisma.Sql,
   update?: { tables: ReadonlySet<string>; rows: MemoryAsset[] },
 ): Promise<MemoryAsset[]> {
   if (ids?.length === 0) return [];
-  const scopedFor = (
-    alias: string,
-    key: string,
-  ) => Prisma.sql`${Prisma.raw(alias)}."ownerId"=${scope.ownerId}
+  // `= ANY(array)` is compared through a hash of the bound array. An `IN (SELECT …)` over the
+  // same identifiers made the planner re-read the whole array once per scanned row, which is
+  // quadratic: catching up on 60,000 changed assets took minutes instead of well under a second.
+  const scopedFor = (alias: string, key: string) =>
+    Prisma.sql`${Prisma.raw(alias)}."ownerId"=${scope.ownerId}
     AND ${Prisma.raw(alias)}."libraryMode"=${scope.libraryMode}::"LibraryMode"
-    ${ids ? Prisma.sql`AND ${Prisma.raw(alias)}.${Prisma.raw('"' + key + '"')} IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))` : Prisma.empty}`;
+    ${ids ? Prisma.sql`AND ${Prisma.raw(alias)}.${Prisma.raw('"' + key + '"')} = ANY(${ids}::text[])` : Prisma.empty}`;
   const scoped = scopedFor('a', 'id');
   const relationScope = Prisma.sql`${scoped} AND ${scopedFor('c', 'assetId')}`;
-  const metadataScope = Prisma.sql`${scoped} AND ${scopedFor('m', 'assetId')}`;
   const needs = (...tables: string[]) =>
     !update || tables.some((table) => update.tables.has(table));
   const assets = update
@@ -63,13 +62,7 @@ export async function readMemoryAssets(
   const byId = new Map(assets.map((row) => [row.id, row]));
   for (const row of assets) {
     if (needs('EagleAssetAnnotation')) row.annotation = null;
-    if (needs('EaglePhotoMetadata')) {
-      row.photoMetadata = null;
-      row.statisticsFact = null;
-    }
-    if (needs('EaglePhotoLocation')) row.photoLocation = null;
     if (needs('EagleAssetManualTag', 'EagleManualTag')) row.manualTagLinks = [];
-    if (needs('EaglePhotoFace')) row.photoFaces = [];
     if (needs('EagleAssetColorAnalysis', 'EagleAssetColorSwatch')) row.colorAnalyses = [];
   }
   const attach = async (sql: Prisma.Sql, field: string, many: boolean) => {
@@ -78,13 +71,7 @@ export async function readMemoryAssets(
       const row = byId.get(assetId);
       if (!row) continue;
       if (many) (row[field] as MemoryAsset[]).push(child);
-      else {
-        if (field === 'photoMetadata') {
-          const { statisticsFact, ...metadata } = child;
-          row.statisticsFact = statisticsFact;
-          row[field] = metadata;
-        } else row[field] = child;
-      }
+      else row[field] = child;
     }
   };
   // Set-based reads avoid Prisma's full-library relation parameter expansion.
@@ -94,30 +81,10 @@ export async function readMemoryAssets(
       'annotation',
       false,
     );
-  if (needs('EaglePhotoMetadata'))
-    await attach(
-      Prisma.sql`SELECT m."assetId",m."cameraModel",m."lensModel",m."capturedAt" AT TIME ZONE 'UTC' "capturedAt",m.latitude,m.longitude,
-      ${metadataFactFields ? Prisma.sql`CASE WHEN m."assetRevision"=a."mediaRevision" THEN (SELECT row_to_json(fact) FROM (SELECT ${metadataFactFields}) fact) ELSE NULL END` : Prisma.sql`NULL`} AS "statisticsFact"
-      FROM "EaglePhotoMetadata" m JOIN "EagleAsset" a ON a.id=m."assetId" WHERE ${metadataScope}`,
-      'photoMetadata',
-      false,
-    );
-  if (needs('EaglePhotoLocation'))
-    await attach(
-      Prisma.sql`SELECT c."assetId",c.name FROM "EaglePhotoLocation" c JOIN "EagleAsset" a ON a.id=c."assetId" WHERE ${relationScope}`,
-      'photoLocation',
-      false,
-    );
   if (needs('EagleAssetManualTag', 'EagleManualTag'))
     await attach(
       Prisma.sql`SELECT c."assetId",c."tagId",jsonb_build_object('normalizedName',t."normalizedName") tag FROM "EagleAssetManualTag" c JOIN "EagleAsset" a ON a.id=c."assetId" JOIN "EagleManualTag" t ON t.id=c."tagId" WHERE ${relationScope}`,
       'manualTagLinks',
-      true,
-    );
-  if (needs('EaglePhotoFace'))
-    await attach(
-      Prisma.sql`SELECT c."assetId",c."personId",c."isCurrent",c."assetRevision" FROM "EaglePhotoFace" c JOIN "EagleAsset" a ON a.id=c."assetId" WHERE ${relationScope} AND c."isCurrent"`,
-      'photoFaces',
       true,
     );
   if (!needs('EagleAssetColorAnalysis', 'EagleAssetColorSwatch')) return assets;
@@ -149,7 +116,6 @@ async function readMemorySnapshot(
   connection: Pick<PoolClient, 'query'>,
   scope: LibraryIdentity,
   latest: () => LibraryMemoryIndex | undefined,
-  metadataFactFields?: Prisma.Sql,
 ): Promise<LibraryMemoryIndex> {
   const scoped = Prisma.sql`"ownerId"=${scope.ownerId} AND "libraryMode"=${scope.libraryMode}::"LibraryMode"`;
   const [state] = await execute<{ revision: string; enabled: boolean }>(
@@ -201,7 +167,7 @@ async function readMemorySnapshot(
         }),
       }
     : undefined;
-  const rows = await readMemoryAssets(connection, scope, ids, metadataFactFields, update);
+  const rows = await readMemoryAssets(connection, scope, ids, update);
   const view = rebuild ? new LibraryMemoryIndex(scope.ownerId, scope.libraryMode) : current;
   if (ids) view.update(revision, ids, rows);
   else view.replace(revision, rows);
@@ -231,10 +197,7 @@ export class LibraryReadStore {
   private readonly indexes = new Map<string, LibraryMemoryIndex>();
   private readonly loading = new Map<string, Promise<LibraryMemoryIndex>>();
   private readonly readers = new Map<string, number>();
-  constructor(
-    private readonly db: Pool,
-    private readonly metadataFactFields?: Prisma.Sql,
-  ) {}
+  constructor(private readonly db: Pool) {}
   async synchronize(scope: LibraryIdentity): Promise<LibraryMemoryIndex> {
     const key = JSON.stringify([scope.ownerId, scope.libraryMode]);
     const running = this.loading.get(key);
@@ -309,7 +272,7 @@ export class LibraryReadStore {
         inTransaction = true;
         const timeoutMs = readerBudget('EAGLE_READER_DATABASE_TIMEOUT_MS', 60000);
         await connection.query(`SET LOCAL statement_timeout='${timeoutMs}ms'`);
-        view = await readMemorySnapshot(connection, scope, () => baseline, this.metadataFactFields);
+        view = await readMemorySnapshot(connection, scope, () => baseline);
         signal?.throwIfAborted();
         result = await read(connection, view);
         await connection.query('COMMIT');

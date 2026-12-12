@@ -3,11 +3,19 @@ import type { MediaJobKind } from '@sekereagle/library-core';
 import { editedCopyJob } from './edited-copy-job';
 import { assetJob } from './media-job';
 import { purgeJob } from './purge-job';
-import type { JobHandler, MediaJobContext } from './types';
+import type { JobExecution, JobHandler, MediaJobContext } from './types';
 
 const early = (handler: JobHandler) => ({ phase: 'EARLY' as const, handler });
 const asset = (handler: JobHandler) => ({ phase: 'ASSET' as const, handler });
 type JobRoute = ReturnType<typeof early> | ReturnType<typeof asset>;
+
+/**
+ * Retired protocol kind: face analysis no longer has an executor. Job selection
+ * and claim queries never offer this kind; the fail-closed route only guarantees
+ * that a stale row claimed against policy fails loudly instead of looping.
+ */
+const removedFaceAnalysis: JobHandler = ({ job }: JobExecution) =>
+  Promise.reject(new Error(`FACE_ANALYSIS_REMOVED:${job.id}`));
 
 /**
  * Record<MediaJobKind, ...> is intentional: adding a protocol kind without a
@@ -16,7 +24,7 @@ type JobRoute = ReturnType<typeof early> | ReturnType<typeof asset>;
 export const MEDIA_JOB_ROUTES: Record<MediaJobKind, JobRoute> = {
   RENDER_EDITED_COPY: early(editedCopyJob),
   PURGE_ASSET: early(purgeJob),
-  ANALYZE_PHOTO_FACES: asset(assetJob),
+  ANALYZE_PHOTO_FACES: asset(removedFaceAnalysis),
   GENERATE_RENDITIONS: asset(assetJob),
   GENERATE_THUMBNAIL: asset(assetJob),
   GENERATE_PREVIEW: asset(assetJob),

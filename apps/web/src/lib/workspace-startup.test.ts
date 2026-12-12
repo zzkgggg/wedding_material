@@ -13,7 +13,7 @@ afterEach(() => {
 });
 const snapshot = {
   epoch: 'epoch',
-  scopes: { MATERIAL: { ASSETS: '0' }, PHOTO: {} },
+  scopes: { MATERIAL: { ASSETS: '0' } },
 } as WorkspaceChanges;
 
 it('shares the initial baseline when mounted in the real React sibling order', async () => {

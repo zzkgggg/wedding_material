@@ -22,7 +22,7 @@ test('manual tag creation marks reserved tag names with stable system keys', asy
         },
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const favorite = await service.createManualTag('owner', { name: '收藏' });
   const edited = await service.createManualTag('owner', { name: '已编辑' });
@@ -43,7 +43,7 @@ test('system tags cannot be renamed into another system or ordinary name', async
         findFirst: async () => ({
           id: 'tag',
           ownerId: 'owner',
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           name: '收藏',
           normalizedName: '收藏',
           systemKey: 'FAVORITE',
@@ -55,7 +55,7 @@ test('system tags cannot be renamed into another system or ordinary name', async
         }),
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(
     () =>

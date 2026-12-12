@@ -22,7 +22,7 @@ test('review counters read saved suggestions without querying model health or pr
         },
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.reviewSummary('owner', false);
   assert.deepEqual(result, { suggestions: { unclassified: 9, pending: 4 } });
@@ -30,7 +30,7 @@ test('review counters read saved suggestions without querying model health or pr
   assert.equal(scopes.length, 2);
   for (const scope of scopes) {
     assert.match(JSON.stringify(scope), /owner/);
-    assert.match(JSON.stringify(scope), /PHOTO/);
+    assert.match(JSON.stringify(scope), /MATERIAL/);
     assert.match(JSON.stringify(scope), /isPrivate/);
   }
 });

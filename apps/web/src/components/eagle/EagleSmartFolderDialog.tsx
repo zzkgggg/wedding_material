@@ -1,7 +1,7 @@
 import { currentTimeZone } from '@sekereagle/library-core';
 import { useLibraryWorkspace } from '../../lib/library-workspace';
 import { t } from '../../i18n';
-import { useEffect, useMemo, useState, type ReactNode, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { IconFolderBolt, IconX } from '@tabler/icons-react';
 import {
@@ -16,13 +16,11 @@ import type { EagleManualTag } from '../../lib/eagle-api';
 import { withSemanticIntent } from './eagle-smart-folder-preset';
 
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
-import { EagleRuleBuilder, type EagleFilterOptions } from './EagleRuleBuilder';
+import { EagleRuleBuilder } from './EagleRuleBuilder';
 import { EagleAssetThumbnail } from './EagleAssetThumbnail';
 import { MediaLoadScheduler } from '../media/loading/mediaLoadScheduler';
 import styles from './EagleSmartFolderDialog.module.css';
 interface EagleSmartFolderDialogProps {
-  fieldOptions?: EagleFilterOptions;
-  fieldOptionsAction?: ReactNode;
   initialQuery: EagleFilterQuery;
   initialName?: string;
   mode?: 'create' | 'edit';
@@ -46,8 +44,6 @@ function createEditableQuery(query: EagleFilterQuery): EagleFilterQuery {
   };
 }
 export function EagleSmartFolderDialog({
-  fieldOptions,
-  fieldOptionsAction,
   initialQuery,
   initialName = '',
   mode = 'create',
@@ -187,13 +183,7 @@ export function EagleSmartFolderDialog({
               )}
             </section>
           )}
-          <EagleRuleBuilder
-            fieldOptions={fieldOptions}
-            value={query}
-            manualTags={manualTags}
-            onChange={setQuery}
-          />
-          {fieldOptionsAction}
+          <EagleRuleBuilder value={query} manualTags={manualTags} onChange={setQuery} />
           {semantic && (
             <section className={styles.semanticPanel} aria-label={t('画面内容')}>
               <p className={styles.explainer}>

@@ -1,15 +1,6 @@
-export const LIBRARY_READ_ACTIONS = [
-  'page',
-  'count',
-  'statistics',
-  'facets',
-  'peopleCounts',
-  'smartFolderPage',
-  'colorPage',
-] as const;
+export const LIBRARY_READ_ACTIONS = ['page', 'count', 'smartFolderPage', 'colorPage'] as const;
 export type LibraryReadAction = (typeof LIBRARY_READ_ACTIONS)[number];
-export const DEFAULT_LIBRARY_READ_ACTIONS =
-  'statistics,facets,peopleCounts,smartFolderPage,colorPage';
+export const DEFAULT_LIBRARY_READ_ACTIONS = 'smartFolderPage,colorPage';
 export function readerActionEnabled(action: LibraryReadAction, configured: string | undefined) {
   return (configured ?? DEFAULT_LIBRARY_READ_ACTIONS)
     .split(',')

@@ -17,13 +17,10 @@ export async function beginMediaPublication(
       ownerId: string,
       mode: LibraryMode,
     ) => Promise<void>;
-    photoGroups?: boolean;
     sha256?: string | null;
   } = {},
 ) {
   await (options.lockPrivacy ?? lockOwnerPrivacyProjection)(tx, job.ownerId, job.libraryMode);
-  if (options.photoGroups && job.libraryMode === 'PHOTO')
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`photo-groups:${job.ownerId}`}))`;
   await tx.$queryRaw`SELECT id FROM "EagleAsset" WHERE id=${job.assetId} AND "ownerId"=${job.ownerId} AND "libraryMode"=${job.libraryMode}::"LibraryMode" FOR UPDATE`;
   const current = await tx.eagleAsset.findFirst({
     where: {

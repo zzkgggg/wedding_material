@@ -1,8 +1,13 @@
-import type { components } from '@sekereagle/contracts';
-type AssetOperationSummary = components['schemas']['EagleOperationSummaryResponseDto'];
-type AssetOperationResults = components['schemas']['EagleOperationResultsResponseDto'];
 import { EAGLE_OPERATION_REQUEST_TIMEOUT_MS } from './eagle-operation-request';
-import type { AssetOperationKind } from '@sekereagle/library-core';
+// Typed by the shared protocol rather than the generated contracts: operation
+// receipts feed caches keyed by the protocol union, and generated DTOs may lag
+// behind retired kinds.
+import type {
+  AssetOperationKind,
+  AssetOperationReceipt,
+  AssetMembershipFact,
+  AssetOperationSummary,
+} from '@sekereagle/library-core';
 import { request } from './api-client';
 import { libraryApiPath, type LibraryMode } from './library-api-scope';
 export function createAssetOperationsApi(mode: LibraryMode) {
@@ -21,7 +26,13 @@ export function createAssetOperationsApi(mode: LibraryMode) {
       query: { cursor?: number; revision?: string } = {},
       signal?: AbortSignal,
     ) =>
-      request<AssetOperationResults>(
+      request<{
+        operation: AssetOperationSummary;
+        receipts: AssetOperationReceipt[];
+        membership: AssetMembershipFact[];
+        revision: string;
+        nextCursor: number | null;
+      }>(
         `${base}/${encodeURIComponent(id)}/results?${new URLSearchParams(
           Object.entries(query)
             .filter(([, value]) => value !== undefined)

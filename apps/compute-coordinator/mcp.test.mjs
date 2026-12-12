@@ -53,5 +53,20 @@ test('agent tools expose policy and status but no enrollment, secrets or command
   });
   assert.ok(rejected.isError);
   assert.equal(calls.length, 2);
+  // Face inference was retired with the photo library: a policy can no longer grant it.
+  const retired = await client.callTool({
+    name: 'compute_set_policy',
+    arguments: {
+      expectedRevision: 1,
+      nodeId: 'media',
+      enabled: true,
+      concurrency: 1,
+      operations: ['faces'],
+      durationSeconds: 60,
+      reason: 'people',
+    },
+  });
+  assert.ok(retired.isError);
+  assert.equal(calls.length, 2);
   assert.throws(() => createComputeMcp({ baseUrl: 'http://example.com:11436', token: 'secret' }));
 });

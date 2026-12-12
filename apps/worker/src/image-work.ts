@@ -4,7 +4,6 @@ import sharp from 'sharp';
 import { isCameraRawMime } from '@sekereagle/library-core';
 import { withProcessableImage } from './image-media';
 import { renderImageRenditions, imageRenditionSpecs } from './image-renditions';
-import { analyzePhotoPixels, readPhotoExif } from './photo-analysis';
 import { extractSearchColors as extractRepresentativeColors } from '@sekereagle/library-core';
 import { inspectLivePhotoImage } from './live-photo';
 import { taskBlocksAssetReady } from './processing-policy';
@@ -16,14 +15,12 @@ export interface ImageWork {
   sourceExtension?: string;
   kind: EagleMediaJobKind;
   processorVersion?: string;
-  mode: 'PHOTO' | 'MATERIAL';
   detailsOnly: boolean;
   verifiesOriginalHash: boolean;
 }
 export function validateImageWork(work: ImageWork) {
   if (
     !work ||
-    !['PHOTO', 'MATERIAL'].includes(work.mode) ||
     (work.sourceExtension !== undefined && !['.heic', '.heif'].includes(work.sourceExtension)) ||
     typeof work.detailsOnly !== 'boolean' ||
     typeof work.verifiesOriginalHash !== 'boolean' ||
@@ -46,8 +43,7 @@ export function validateImageWork(work: ImageWork) {
 }
 export async function processImageWork(source: AsyncIterable<Uint8Array>, work: ImageWork) {
   validateImageWork(work);
-  const deferDetails =
-    !work.detailsOnly && (isCameraRawMime(work.assetMimeType) || work.mode === 'PHOTO');
+  const deferDetails = !work.detailsOnly && isCameraRawMime(work.assetMimeType);
   return withProcessableImage(
     source,
     work.sourceMimeType,
@@ -79,25 +75,11 @@ export async function processImageWork(source: AsyncIterable<Uint8Array>, work: 
         work.assetMimeType,
         work.detailsOnly ? 'DETAILS' : 'BROWSE',
       );
-      const photoAnalysis =
-        work.mode === 'PHOTO'
-          ? {
-              ...(!work.detailsOnly ? await readPhotoExif(metadata.exif, originalPath) : {}),
-              ...(work.detailsOnly
-                ? {
-                    ...(await analyzePhotoPixels(source)),
-                    ...(!work.verifiesOriginalHash
-                      ? { processorVersion: 'preview-laplacian-dhash-v3' }
-                      : {}),
-                  }
-                : {}),
-            }
-          : null;
       const livePhoto =
         originalPath && (work.detailsOnly || !deferDetails)
           ? await inspectLivePhotoImage(originalPath)
           : null;
-      return { metadata, originalDimensions, palette: null, rendered, photoAnalysis, livePhoto };
+      return { metadata, originalDimensions, palette: null, rendered, livePhoto };
     },
     work.verifiesOriginalHash &&
       (taskBlocksAssetReady(work.kind, work.processorVersion ?? 'rendition-v2') ||
@@ -109,7 +91,7 @@ export type ImageWorkResult = Awaited<ReturnType<typeof processImageWork>>;
 export const IMAGE_WORK_CONTENT_TYPE = 'application/vnd.sekereagle.image-work';
 export function encodeImageWork(
   value: ImageWorkResult,
-  work?: Pick<ImageWork, 'kind' | 'mode' | 'detailsOnly'>,
+  work?: Pick<ImageWork, 'kind' | 'detailsOnly'>,
 ) {
   const limit = work ? imageWorkResponseLimit(work) : IMAGE_WORK_MAX_RESPONSE_BYTES;
   const buffers: Buffer[] = [];
@@ -268,61 +250,6 @@ export async function decodeImageWork(bytes: Buffer, work: ImageWork): Promise<I
         throw new Error('INVALID_IMAGE_RESULT');
       return { hex: s.hex, weight: s.weight, labL: s.labL, labA: s.labA, labB: s.labB };
     });
-  }
-  if ('photoAnalysis' in value.result && value.result.photoAnalysis) {
-    const keys = [
-      'processorVersion',
-      'capturedAt',
-      'capturedLocal',
-      'captureTimeZoneKnown',
-      'cameraMake',
-      'cameraModel',
-      'lensModel',
-      'focalLength',
-      'aperture',
-      'exposureSeconds',
-      'iso',
-      'latitude',
-      'longitude',
-      'altitude',
-      'sharpnessScore',
-      'perceptualHash',
-      'blurScore',
-      'brightnessScore',
-      'contrastScore',
-    ];
-    const strings = [
-      'processorVersion',
-      'capturedLocal',
-      'cameraMake',
-      'cameraModel',
-      'lensModel',
-      'perceptualHash',
-    ];
-    for (const [key, item] of Object.entries(value.result.photoAnalysis)) {
-      if (!keys.includes(key) || item == null) continue;
-      const valid = strings.includes(key)
-        ? typeof item === 'string' && item.length <= 240
-        : key === 'capturedAt'
-          ? item instanceof Date && Number.isFinite(item.getTime())
-          : key === 'captureTimeZoneKnown'
-            ? typeof item === 'boolean'
-            : typeof item === 'number' &&
-              Number.isFinite(item) &&
-              Math.abs(item) <= 1e9 &&
-              (key !== 'iso' || Number.isInteger(item)) &&
-              (key === 'latitude'
-                ? Math.abs(item) <= 90
-                : key === 'longitude'
-                  ? Math.abs(item) <= 180
-                  : key === 'altitude'
-                    ? item >= -12000 && item <= 100000
-                    : item >= 0);
-      if (!valid) throw new Error('INVALID_IMAGE_RESULT');
-    }
-    value.result.photoAnalysis = Object.fromEntries(
-      Object.entries(value.result.photoAnalysis).filter(([k]) => keys.includes(k)),
-    );
   }
   return value;
 }

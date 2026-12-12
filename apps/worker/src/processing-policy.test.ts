@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  availableProcessingJobKinds,
   backgroundProcessingEnabled,
   canClaimBackgroundJobs,
+  parseProcessingJobKinds,
   processingLaneForKind,
   taskBlocksAssetReady,
 } from './processing-policy';
@@ -15,6 +17,21 @@ test('classifies current and future processing jobs into stable lanes', () => {
   assert.equal(processingLaneForKind('GENERATE_EMBEDDING'), 'BACKGROUND');
   assert.equal(processingLaneForKind('GENERATE_AI_TAGS'), 'BACKGROUND');
   assert.equal(processingLaneForKind('PURGE_ASSET'), 'MAINTENANCE');
+});
+
+test('retired face analysis is never claimable, even when explicitly configured', () => {
+  // Historical face rows may linger in the queue; no allowed set may contain the kind.
+  const explicit = parseProcessingJobKinds('GENERATE_RENDITIONS,GENERATE_EMBEDDING');
+  assert.deepEqual(availableProcessingJobKinds(explicit), [
+    'GENERATE_RENDITIONS',
+    'GENERATE_EMBEDDING',
+  ]);
+  const defaults = availableProcessingJobKinds(undefined);
+  assert.ok(defaults.length > 0);
+  assert.equal(defaults.includes('ANALYZE_PHOTO_FACES'), false);
+  assert.equal(defaults.includes('GENERATE_AI_TAGS'), false);
+  assert.throws(() => parseProcessingJobKinds('ANALYZE_PHOTO_FACES'));
+  assert.deepEqual(availableProcessingJobKinds(['ANALYZE_PHOTO_FACES'] as never), []);
 });
 
 test('only required media jobs block the asset ready lifecycle', () => {

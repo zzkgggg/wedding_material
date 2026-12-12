@@ -30,7 +30,7 @@ const prisma = new PrismaClient({
 let events = [];
 
 const ownerId = randomUUID();
-const scope = { ownerId, libraryMode: 'PHOTO' };
+const scope = { ownerId, libraryMode: 'MATERIAL' };
 const vector = Array.from({ length: 1024 }, (_, i) => (i === 0 ? 1 : 0));
 const vectorText = `[${vector.join(',')}]`;
 const identity = {
@@ -113,7 +113,7 @@ before(async () => {
     });
     for (let rank = 0; rank < 8; rank++)
       await prisma.$executeRaw(
-        Prisma.sql`INSERT INTO "EagleTagPrototype" ("ownerId", "libraryMode", "snapshotId", rank, embedding, "memberCount", weight, "meanDistance", "p95Distance", "representativeAssetIds") VALUES (${ownerId}, 'PHOTO', ${snapshot.id}, ${rank}, ${vectorText}::vector, 1, 1, 0, 0, ARRAY[]::text[])`,
+        Prisma.sql`INSERT INTO "EagleTagPrototype" ("ownerId", "libraryMode", "snapshotId", rank, embedding, "memberCount", weight, "meanDistance", "p95Distance", "representativeAssetIds") VALUES (${ownerId}, 'MATERIAL', ${snapshot.id}, ${rank}, ${vectorText}::vector, 1, 1, 0, 0, ARRAY[]::text[])`,
       );
   }
 });
@@ -129,7 +129,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-async function fixture({ stored = false, mode = 'PHOTO' } = {}) {
+async function fixture({ stored = false, mode = 'MATERIAL' } = {}) {
   const asset = await prisma.eagleAsset.create({
     data: {
       ownerId,
@@ -204,7 +204,7 @@ async function baseline(f) {
   await prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw(
-        Prisma.sql`SELECT id FROM "EagleAsset" WHERE id=${f.job.assetId} AND "ownerId"=${ownerId} AND "libraryMode"='PHOTO' AND "mediaRevision"=${f.job.assetRevision} AND "deletedAt" IS NULL AND "storageTransferredOut"=false FOR SHARE`,
+        Prisma.sql`SELECT id FROM "EagleAsset" WHERE id=${f.job.assetId} AND "ownerId"=${ownerId} AND "libraryMode"='MATERIAL' AND "mediaRevision"=${f.job.assetRevision} AND "deletedAt" IS NULL AND "storageTransferredOut"=false FOR SHARE`,
       );
       await tx.eagleAssetProcessingJob.updateMany(mediaCompletion(f.job));
       await tx.eagleAssetEmbedding.updateMany({
@@ -227,10 +227,10 @@ async function baseline(f) {
         },
       });
       await tx.$executeRaw(
-        Prisma.sql`UPDATE "EagleAssetEmbedding" SET embedding=${vectorText}::vector WHERE "ownerId"=${ownerId} AND "libraryMode"='PHOTO' AND id=${f.record.id}`,
+        Prisma.sql`UPDATE "EagleAssetEmbedding" SET embedding=${vectorText}::vector WHERE "ownerId"=${ownerId} AND "libraryMode"='MATERIAL' AND id=${f.record.id}`,
       );
       await matchSmartFoldersForEmbedding(tx, scope, f.record.id);
-      await suggest(tx, ownerId, 'PHOTO', f.job.assetId, f.record.id);
+      await suggest(tx, ownerId, 'MATERIAL', f.job.assetId, f.record.id);
     },
     { timeout: 30_000 },
   );
@@ -294,7 +294,7 @@ test('W4 single and sustained ready results eliminate identity rewrites and one 
 });
 
 test('W4 stored activation, lease/version/model drift and atomic rollback preserve publication guards', async () => {
-  for (const mode of ['PHOTO', 'MATERIAL']) {
+  for (const mode of ['MATERIAL']) {
     const f = await fixture({ stored: true, mode });
     let reads = 0,
       inferences = 0;
@@ -371,7 +371,7 @@ test('W5 repeating published evidence cannot revive reviewed suggestions or reti
     where: { id: original.id },
     data: { status: 'REJECTED', reviewedAt: new Date(), reviewedByUserId: ownerId },
   });
-  await prisma.$transaction((tx) => suggest(tx, ownerId, 'PHOTO', f.job.assetId, f.record.id));
+  await prisma.$transaction((tx) => suggest(tx, ownerId, 'MATERIAL', f.job.assetId, f.record.id));
   assert.equal(
     await prisma.eagleVectorTagSuggestion.count({ where: { ...scope, embeddingId: f.record.id } }),
     1,
@@ -380,7 +380,7 @@ test('W5 repeating published evidence cannot revive reviewed suggestions or reti
     where: { id: f.record.id },
     data: { isCurrent: false, status: 'SUPERSEDED' },
   });
-  await prisma.$transaction((tx) => suggest(tx, ownerId, 'PHOTO', f.job.assetId, f.record.id));
+  await prisma.$transaction((tx) => suggest(tx, ownerId, 'MATERIAL', f.job.assetId, f.record.id));
   assert.equal(
     await prisma.eagleVectorTagSuggestion.count({ where: { ...scope, embeddingId: f.record.id } }),
     1,
@@ -426,7 +426,7 @@ test('W5 atomic derived SQL has lower total cost than a durable follow-up lower 
               AND s.model=${identity.model} AND s.revision=${identity.revision} AND s.dimensions=${identity.dimensions}
               AND s.normalized=${identity.normalized} AND s."instructionVersion"=${identity.instructionVersion}
               AND s."preprocessingVersion"=${identity.preprocessingVersion}
-            WHERE a.id=${f.job.assetId} AND a."ownerId"=${ownerId} AND a."libraryMode"='PHOTO'
+            WHERE a.id=${f.job.assetId} AND a."ownerId"=${ownerId} AND a."libraryMode"='MATERIAL'
               AND a."mediaRevision"=${f.job.assetRevision} AND a."deletedAt" IS NULL AND NOT a."storageTransferredOut"
             FOR SHARE OF a,s`);
           assert.equal(active.length, 1);
@@ -440,12 +440,12 @@ test('W5 atomic derived SQL has lower total cost than a durable follow-up lower 
           });
           assert.equal(
             await tx.$executeRaw(
-              Prisma.sql`UPDATE "EagleAssetEmbedding" SET embedding=${vectorText}::vector,status='READY',"isCurrent"=true,"l2Norm"=1,"completedAt"=now(),"updatedAt"=now() WHERE id=${f.record.id} AND "ownerId"=${ownerId} AND "libraryMode"='PHOTO' AND "assetId"=${f.job.assetId} AND "assetRevision"=${f.job.assetRevision} AND "spaceId"=${identity.id}`,
+              Prisma.sql`UPDATE "EagleAssetEmbedding" SET embedding=${vectorText}::vector,status='READY',"isCurrent"=true,"l2Norm"=1,"completedAt"=now(),"updatedAt"=now() WHERE id=${f.record.id} AND "ownerId"=${ownerId} AND "libraryMode"='MATERIAL' AND "assetId"=${f.job.assetId} AND "assetRevision"=${f.job.assetRevision} AND "spaceId"=${identity.id}`,
             ),
             1,
           );
           await tx.$executeRaw(
-            Prisma.sql`INSERT INTO ${table} ("embeddingId","ownerId","libraryMode","assetId","assetRevision","spaceId") VALUES (${f.record.id},${ownerId},'PHOTO',${f.job.assetId},${f.job.assetRevision},${identity.id})`,
+            Prisma.sql`INSERT INTO ${table} ("embeddingId","ownerId","libraryMode","assetId","assetRevision","spaceId") VALUES (${f.record.id},${ownerId},'MATERIAL',${f.job.assetId},${f.job.assetRevision},${identity.id})`,
           );
         });
         coreMs += performance.now() - coreStart;
@@ -457,7 +457,7 @@ test('W5 atomic derived SQL has lower total cost than a durable follow-up lower 
           const live = await tx.$queryRaw(Prisma.sql`SELECT e.id FROM "EagleAssetEmbedding" e
             JOIN "EagleAsset" a ON a.id=e."assetId" AND a."ownerId"=e."ownerId" AND a."libraryMode"=e."libraryMode" AND a."mediaRevision"=e."assetRevision"
             JOIN "EagleEmbeddingSpace" s ON s.id=e."spaceId" AND s."isCurrent"
-            WHERE e.id=${f.record.id} AND e."ownerId"=${ownerId} AND e."libraryMode"='PHOTO'
+            WHERE e.id=${f.record.id} AND e."ownerId"=${ownerId} AND e."libraryMode"='MATERIAL'
               AND e."isCurrent" AND e.status='READY' AND s.id=${identity.id}
               AND s.model=${identity.model} AND s.revision=${identity.revision} AND s.dimensions=${identity.dimensions}
               AND s.normalized=${identity.normalized} AND s."instructionVersion"=${identity.instructionVersion}
@@ -468,7 +468,7 @@ test('W5 atomic derived SQL has lower total cost than a durable follow-up lower 
           await matchSmartFoldersForEmbedding(tx, scope, f.record.id);
           folderMs += performance.now() - start;
           start = performance.now();
-          await suggest(tx, ownerId, 'PHOTO', f.job.assetId, f.record.id);
+          await suggest(tx, ownerId, 'MATERIAL', f.job.assetId, f.record.id);
           suggestionMs += performance.now() - start;
           assert.equal(
             await tx.$executeRaw(
@@ -689,7 +689,7 @@ test('W5 API refresh keeps reviewed evidence rejected while allowing a genuinely
       },
     });
     await prisma.$executeRaw(
-      Prisma.sql`INSERT INTO "EagleTagPrototype" ("ownerId", "libraryMode", "snapshotId", rank, embedding, "memberCount", weight, "meanDistance", "p95Distance", "representativeAssetIds") VALUES (${ownerId},'PHOTO',${replacement.id},0,${vectorText}::vector,1,1,0,0,ARRAY[]::text[])`,
+      Prisma.sql`INSERT INTO "EagleTagPrototype" ("ownerId", "libraryMode", "snapshotId", rank, embedding, "memberCount", weight, "meanDistance", "p95Distance", "representativeAssetIds") VALUES (${ownerId},'MATERIAL',${replacement.id},0,${vectorText}::vector,1,1,0,0,ARRAY[]::text[])`,
     );
     await prisma.eagleTagPrototypeSnapshot.update({
       where: { id: previous.id },

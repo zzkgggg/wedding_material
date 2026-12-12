@@ -10,7 +10,7 @@ const media = {
   renditionKind: 'THUMBNAIL' as const,
   assetId,
   renditionId,
-  libraryMode: 'PHOTO' as const,
+  libraryMode: 'MATERIAL' as const,
 };
 const entry = { logicalBytes: 5, contentType: 'image/webp' };
 const pyramidId = '00000000-0000-4000-8000-00000000000a';
@@ -22,7 +22,7 @@ const tileMedia = {
   level: 0,
   x: 0,
   y: 0,
-  libraryMode: 'PHOTO' as const,
+  libraryMode: 'MATERIAL' as const,
 };
 const tileEntry = { logicalBytes: 12, contentType: 'image/webp' };
 const pyramid = {
@@ -33,11 +33,11 @@ const pyramid = {
   overlap: 0,
   format: 'webp',
   maxLevel: 1,
-  tileUrlTemplate: `/api/photos/assets/${assetId}/pyramids/${pyramidId}/tiles/{level}/{x}/{y}`,
+  tileUrlTemplate: `/api/eagle/assets/${assetId}/pyramids/${pyramidId}/tiles/{level}/{x}/{y}`,
 };
 const asset = (extra = {}) => ({
   id: assetId,
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   isPrivate: false,
   deletedAt: null,
   mediaRevision: 2,
@@ -48,9 +48,7 @@ const asset = (extra = {}) => ({
 });
 const changes = (revision = '1') => ({
   epoch: 'epoch',
-  scopes: Object.fromEntries(
-    ['MATERIAL', 'PHOTO'].map((mode) => [mode, { ASSETS: revision, LABELS: '1', PEOPLE: '1' }]),
-  ),
+  scopes: Object.fromEntries([['MATERIAL', { ASSETS: revision, LABELS: '1', PEOPLE: '1' }]]),
 });
 function setup(body: unknown = { items: [asset()] }, maxEntries = 100) {
   const fetch = vi.fn(async (_path: string, _init: RequestInit) => Response.json(body));
@@ -63,14 +61,13 @@ function setup(body: unknown = { items: [asset()] }, maxEntries = 100) {
 }
 
 describe('server list authority for desktop media', () => {
-  it('uses one server list request to authorize exact current public renditions in one mode', async () => {
+  it('uses one server list request to authorize exact current public renditions', async () => {
     const { snapshot, fetch } = setup();
     expect(snapshot.allows(media, identity, entry)).toBe(false);
-    const result = await snapshot.read('/api/photos/assets?limit=100');
+    const result = await snapshot.read('/api/eagle/assets?limit=100');
     expect(JSON.parse(result.body).items).toHaveLength(1);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(snapshot.allows(media, identity, entry)).toBe(true);
-    expect(snapshot.allows({ ...media, libraryMode: 'MATERIAL' }, identity, entry)).toBe(false);
     expect(snapshot.allows(media, { ...identity, ownerId: 'other' }, entry)).toBe(false);
     expect(snapshot.allows(media, { ...identity, deploymentId: 'e'.repeat(64) }, entry)).toBe(
       false,
@@ -82,26 +79,26 @@ describe('server list authority for desktop media', () => {
     { isPrivate: true },
     { isPrivate: undefined },
     { deletedAt: '2026-11-02' },
-    { libraryMode: 'MATERIAL' },
+    { libraryMode: 'UNKNOWN' },
     { mediaRevision: 3 },
     { renditions: [] },
   ])('does not grant ineligible server projection %j', async (extra) => {
     const { snapshot } = setup({ items: [asset(extra)] });
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     expect(snapshot.allows(media, identity, entry)).toBe(false);
   });
   it('replaces an asset projection so a new private or empty version revokes previous renditions', async () => {
     const { snapshot, fetch } = setup();
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     fetch.mockResolvedValueOnce(Response.json({ items: [asset({ isPrivate: true })] }));
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     expect(snapshot.allows(media, identity, entry)).toBe(false);
   });
   it('retains other pages but invalidates all old evidence before passing changed server revisions to the page', async () => {
     const { snapshot, fetch } = setup();
     fetch.mockResolvedValueOnce(Response.json(changes()));
     await snapshot.read('/api/library/changes');
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     fetch.mockResolvedValueOnce(Response.json(changes()));
     await snapshot.read('/api/library/changes');
     expect(snapshot.allows(media, identity, entry)).toBe(true);
@@ -118,7 +115,7 @@ describe('server list authority for desktop media', () => {
           release = resolve;
         }),
     );
-    const pending = snapshot.read('/api/photos/assets');
+    const pending = snapshot.read('/api/eagle/assets');
     await vi.waitFor(() => expect(release).toBeTypeOf('function'));
     snapshot.reset();
     release(Response.json({ items: [asset()] }));
@@ -126,26 +123,26 @@ describe('server list authority for desktop media', () => {
     expect(snapshot.allows(media, identity, entry)).toBe(false);
     const controller = new AbortController();
     controller.abort();
-    await expect(snapshot.read('/api/photos/assets', controller.signal)).rejects.toThrow();
+    await expect(snapshot.read('/api/eagle/assets', controller.signal)).rejects.toThrow();
   });
   it('fails closed on failed changes checks, auth failures and malformed JSON', async () => {
     const { snapshot, fetch } = setup();
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
     await snapshot.read('/api/library/changes');
     expect(snapshot.allows(media, identity, entry)).toBe(false);
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     fetch.mockResolvedValueOnce(
       new Response('invalid', { headers: { 'content-type': 'application/json' } }),
     );
-    await expect(snapshot.read('/api/photos/assets')).rejects.toThrow();
+    await expect(snapshot.read('/api/eagle/assets')).rejects.toThrow();
     expect(snapshot.allows(media, identity, entry)).toBe(false);
   });
   it('revokes evidence when a later detail returns 404', async () => {
     const { snapshot, fetch } = setup();
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
-    await snapshot.read(`/api/photos/assets/${assetId}`);
+    await snapshot.read(`/api/eagle/assets/${assetId}`);
     expect(snapshot.allows(media, identity, entry)).toBe(false);
   });
   it('never lets an older page replace a later private projection', async () => {
@@ -157,10 +154,10 @@ describe('server list authority for desktop media', () => {
           release = resolve;
         }),
     );
-    const older = snapshot.read('/api/photos/assets');
+    const older = snapshot.read('/api/eagle/assets');
     await vi.waitFor(() => expect(release).toBeTypeOf('function'));
     fetch.mockResolvedValueOnce(Response.json({ items: [asset({ isPrivate: true })] }));
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     release(Response.json({ items: [asset()] }));
     await older;
     expect(snapshot.allows(media, identity, entry)).toBe(false);
@@ -171,18 +168,18 @@ describe('server list authority for desktop media', () => {
     expect(snapshot.denies(media, identity, entry)).toBe(false);
     expect(snapshot.denies(tileMedia, identity, tileEntry)).toBe(false);
     fetch.mockResolvedValueOnce(Response.json({ items: [asset({ isPrivate: true })] }));
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     expect(snapshot.allows(media, identity, entry)).toBe(false);
     expect(snapshot.denies(media, identity, entry)).toBe(true);
     expect(snapshot.denies(tileMedia, identity, tileEntry)).toBe(true);
     fetch.mockResolvedValueOnce(Response.json({ items: [asset()] }));
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     expect(snapshot.denies(media, identity, entry)).toBe(false);
   });
 
   it('drops old evidence when a changes check is cancelled or times out', async () => {
     const { snapshot, fetch } = setup();
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     fetch.mockImplementationOnce(
       (_path, init) =>
         new Promise((_resolve, reject) => {
@@ -204,20 +201,17 @@ describe('server list authority for desktop media', () => {
       { items: [asset(), asset({ id: '00000000-0000-4000-8000-000000000003' })] },
       1,
     );
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     expect(snapshot.allows(media, identity, entry)).toBe(false);
   });
   it('authorizes tiles only after a real pyramid descriptor read for the same asset, mode and revision', async () => {
     const { snapshot, fetch } = setup({}, 100);
-    expect(isLibraryReadPath(`/api/photos/assets/${assetId}/pyramid`)).toBe(true);
+    expect(isLibraryReadPath(`/api/eagle/assets/${assetId}/pyramid`)).toBe(true);
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(false);
     fetch.mockResolvedValueOnce(Response.json(pyramid));
-    await snapshot.read(`/api/photos/assets/${assetId}/pyramid`);
+    await snapshot.read(`/api/eagle/assets/${assetId}/pyramid`);
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(true);
     expect(snapshot.allows({ ...tileMedia, pyramidId: otherPyramidId }, identity, tileEntry)).toBe(
-      false,
-    );
-    expect(snapshot.allows({ ...tileMedia, libraryMode: 'MATERIAL' }, identity, tileEntry)).toBe(
       false,
     );
     expect(snapshot.allows(tileMedia, { ...identity, ownerId: 'other' }, tileEntry)).toBe(false);
@@ -231,24 +225,24 @@ describe('server list authority for desktop media', () => {
     async (extra) => {
       const { snapshot, fetch } = setup({}, 100);
       fetch.mockResolvedValueOnce(Response.json(pyramid));
-      await snapshot.read(`/api/photos/assets/${assetId}/pyramid`);
+      await snapshot.read(`/api/eagle/assets/${assetId}/pyramid`);
       expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(true);
       fetch.mockResolvedValueOnce(Response.json({ items: [asset(extra)] }));
-      await snapshot.read('/api/photos/assets');
+      await snapshot.read('/api/eagle/assets');
       expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(false);
     },
   );
   it('keeps descriptor authority while the list revision stays the same', async () => {
     const { snapshot, fetch } = setup({ items: [asset()] }, 100);
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     fetch.mockResolvedValueOnce(Response.json(pyramid));
-    await snapshot.read(`/api/photos/assets/${assetId}/pyramid`);
+    await snapshot.read(`/api/eagle/assets/${assetId}/pyramid`);
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(true);
     fetch.mockResolvedValueOnce(Response.json({ items: [asset()] }));
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(true);
     fetch.mockResolvedValueOnce(Response.json({ items: [asset({ mediaRevision: 3 })] }));
-    await snapshot.read('/api/photos/assets');
+    await snapshot.read('/api/eagle/assets');
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(false);
   });
 
@@ -257,7 +251,7 @@ describe('server list authority for desktop media', () => {
     fetch.mockResolvedValueOnce(Response.json(changes()));
     await snapshot.read('/api/library/changes');
     fetch.mockResolvedValueOnce(Response.json(pyramid));
-    await snapshot.read(`/api/photos/assets/${assetId}/pyramid`);
+    await snapshot.read(`/api/eagle/assets/${assetId}/pyramid`);
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(true);
     fetch.mockResolvedValueOnce(Response.json(changes('2')));
     await snapshot.read('/api/library/changes');
@@ -272,13 +266,13 @@ describe('server list authority for desktop media', () => {
   ])('fails closed on malformed pyramid descriptor %j', async (body) => {
     const { snapshot, fetch } = setup({}, 100);
     fetch.mockResolvedValueOnce(Response.json(body));
-    await snapshot.read(`/api/photos/assets/${assetId}/pyramid`);
+    await snapshot.read(`/api/eagle/assets/${assetId}/pyramid`);
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(false);
   });
   it('fails closed when the pyramid descriptor read is rejected', async () => {
     const { snapshot, fetch } = setup({}, 100);
     fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
-    await snapshot.read(`/api/photos/assets/${assetId}/pyramid`);
+    await snapshot.read(`/api/eagle/assets/${assetId}/pyramid`);
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(false);
   });
   it('never lets an older list response revoke a newer pyramid descriptor', async () => {
@@ -290,10 +284,10 @@ describe('server list authority for desktop media', () => {
           releaseList = resolve;
         }),
     );
-    const olderList = snapshot.read('/api/photos/assets');
+    const olderList = snapshot.read('/api/eagle/assets');
     await vi.waitFor(() => expect(releaseList).toBeTypeOf('function'));
     fetch.mockResolvedValueOnce(Response.json(pyramid));
-    await snapshot.read(`/api/photos/assets/${assetId}/pyramid`);
+    await snapshot.read(`/api/eagle/assets/${assetId}/pyramid`);
     expect(snapshot.allows(tileMedia, identity, tileEntry)).toBe(true);
     releaseList(Response.json({ items: [asset({ mediaRevision: 3 })] }));
     await olderList;
@@ -302,14 +296,14 @@ describe('server list authority for desktop media', () => {
   it('allows only exact relative read routes and refuses originals, arbitrary URLs and encoded traversal', async () => {
     const { snapshot, fetch } = setup();
     for (const path of [
-      'https://evil.invalid/api/photos/assets',
-      '//evil/api/photos/assets',
-      '/api/photos/assets/../assets',
-      '/api/photos/assets/%2e%2e',
-      '/api/photos/assets?x=1#fragment',
-      `/api/photos/assets/${assetId}/original`,
-      `/api/photos/assets/${assetId}/pyramid/original`,
-      `/api/photos/assets/${assetId}/pyramid/../${assetId}`,
+      'https://evil.invalid/api/eagle/assets',
+      '//evil/api/eagle/assets',
+      '/api/eagle/assets/../assets',
+      '/api/eagle/assets/%2e%2e',
+      '/api/eagle/assets?x=1#fragment',
+      `/api/eagle/assets/${assetId}/original`,
+      `/api/eagle/assets/${assetId}/pyramid/original`,
+      `/api/eagle/assets/${assetId}/pyramid/../${assetId}`,
     ]) {
       expect(isLibraryReadPath(path)).toBe(false);
       await expect(snapshot.read(path)).rejects.toThrow();

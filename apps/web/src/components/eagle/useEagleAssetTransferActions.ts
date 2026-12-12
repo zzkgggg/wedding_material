@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { t } from '../../i18n';
-import type { LibraryMode } from '../../lib/library-api-scope';
 import { downloadOriginalFiles, saveOriginalFile } from '../../lib/original-file-export';
 import type { EagleAssetListItem } from '../../lib/eagle-api';
 import type { EagleSelectionGesture } from './eagle-selection';
@@ -15,7 +14,6 @@ interface TransferContextMenu {
 }
 
 export function useEagleAssetTransferActions(options: {
-  libraryMode: LibraryMode;
   libraryView: EagleLibraryView;
   ownerId: string;
   assets: EagleAssetListItem[];
@@ -28,7 +26,6 @@ export function useEagleAssetTransferActions(options: {
   importFiles: (files: File[]) => void | Promise<void>;
 }) {
   const {
-    libraryMode,
     libraryView,
     ownerId,
     assets,
@@ -57,7 +54,7 @@ export function useEagleAssetTransferActions(options: {
   useEffect(() => {
     setOriginalFileError(null);
     setAssetDragStatus(null);
-  }, [ownerId, libraryMode]);
+  }, [ownerId]);
 
   useEffect(() => {
     if (!originalFileError) return undefined;
@@ -65,10 +62,7 @@ export function useEagleAssetTransferActions(options: {
     return () => window.clearTimeout(timer);
   }, [originalFileError]);
 
-  const desktopAssetDragBridge = useMemo(
-    () => getDesktopAssetDragBridge(libraryMode),
-    [libraryMode],
-  );
+  const desktopAssetDragBridge = useMemo(() => getDesktopAssetDragBridge(), []);
   const assetDragSession = useMemo(
     () =>
       desktopAssetDragBridge

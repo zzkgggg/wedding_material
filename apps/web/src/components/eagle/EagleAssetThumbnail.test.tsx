@@ -43,7 +43,7 @@ const videoAsset: EagleAssetListItem = {
   manualTags: [],
 };
 
-it.each(['MATERIAL', 'PHOTO'] as const)(
+it.each(['MATERIAL'] as const)(
   'reuses a warm desktop thumbnail before scheduling any network work in %s',
   async (libraryMode) => {
     vi.stubGlobal('sekerDesktop', {

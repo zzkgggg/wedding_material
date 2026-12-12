@@ -12,9 +12,8 @@ function useTestUploadController(key: Parameters<typeof useEagleUploadController
     ...useEagleUploadSnapshot(controller.queue, controller.scope),
   };
 }
-const { material, photo, statuses, dedupeCheck } = vi.hoisted(() => ({
+const { material, statuses, dedupeCheck } = vi.hoisted(() => ({
   material: vi.fn(),
-  photo: vi.fn(),
   statuses: vi.fn(),
   dedupeCheck: vi.fn(async () => ({ sha256: 'a'.repeat(64), exists: false })),
 }));
@@ -22,8 +21,8 @@ vi.mock('../../lib/eagle-api', () => ({
   uploadEagleAsset: material,
   getEagleUploadStatuses: statuses,
   checkEagleUploadContentBatch: vi.fn(async () => []),
-  createEagleApi: (mode: string) => ({
-    uploadEagleAsset: mode === 'PHOTO' ? photo : material,
+  createEagleApi: (_mode: string) => ({
+    uploadEagleAsset: material,
     getEagleUploadStatuses: statuses,
     checkEagleUploadContentBatch: vi.fn(async () => []),
   }),
@@ -33,23 +32,22 @@ vi.mock('../../lib/upload-dedupe', () => ({
     check = dedupeCheck;
   },
 }));
-it('pins every file of a drag batch to the mode at drop time, including queued files after switching modes', async () => {
+it('keeps queued files uploading through one queue even while new imports arrive', async () => {
   let release!: () => void;
   const gate = new Promise<void>((done) => {
     release = done;
   });
   material.mockImplementation(() => gate.then(() => ({})));
-  photo.mockResolvedValue({});
-  let mode: 'MATERIAL' | 'PHOTO' = 'MATERIAL';
+
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <LibraryWorkspaceProvider ownerId="owner" libraryMode={mode}>
+      <LibraryWorkspaceProvider ownerId="owner" libraryMode="MATERIAL">
         {children}
       </LibraryWorkspaceProvider>
     </QueryClientProvider>
   );
-  const view = renderHook(() => useTestUploadController(['eagle', 'owner', mode, 'assets']), {
+  const view = renderHook(() => useTestUploadController(['eagle', 'owner', 'MATERIAL', 'assets']), {
     wrapper,
   });
   const files = ['a', 'b', 'c', 'd', 'e'].map(
@@ -60,18 +58,16 @@ it('pins every file of a drag batch to the mode at drop time, including queued f
     pending = view.result.current.importFiles(files);
   });
   expect(material).toHaveBeenCalledTimes(4);
-  mode = 'PHOTO';
   view.rerender();
   await act(async () => {
     release();
     await pending;
   });
   expect(material).toHaveBeenCalledTimes(5);
-  expect(photo).not.toHaveBeenCalled();
   await act(async () => {
     await view.result.current.importFiles([files[0]]);
   });
-  expect(photo).toHaveBeenCalledOnce();
+  expect(material).toHaveBeenCalledTimes(6);
 });
 
 it('skips a file found by the pre-upload check without calling the upload API', async () => {

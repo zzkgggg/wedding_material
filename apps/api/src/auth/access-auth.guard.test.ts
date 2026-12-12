@@ -38,7 +38,7 @@ test('unknown controllers fail closed instead of inheriting material private acc
   assert.equal((request as { user?: { canViewPrivate?: boolean } }).user?.canViewPrivate, false);
 });
 
-test('declared controllers read the grant for their own library mode', async () => {
+test('declared material controllers read the material grant; other modes stay closed', async () => {
   class MaterialController {}
   Reflect.defineMetadata(LIBRARY_MODE, 'MATERIAL', MaterialController);
   const materialGrants: string[] = [];
@@ -46,10 +46,13 @@ test('declared controllers read the grant for their own library mode', async () 
   await guard(materialGrants).canActivate(material.value as never);
   assert.deepEqual(materialGrants, ['MATERIAL']);
 
-  class PhotoController {}
-  Reflect.defineMetadata(LIBRARY_MODE, 'PHOTO', PhotoController);
-  const photoGrants: string[] = [];
-  const photo = context(PhotoController);
-  await guard(photoGrants).canActivate(photo.value as never);
-  assert.deepEqual(photoGrants, ['PHOTO']);
+  // Only material controllers declare the unlock; any other metadata keeps the route closed.
+  class LegacyPhotoController {}
+  Reflect.defineMetadata(LIBRARY_MODE, 'PHOTO', LegacyPhotoController);
+  const legacyGrants: string[] = [];
+  const legacy = context(LegacyPhotoController);
+  const request = legacy.request as { user?: { canViewPrivate?: boolean } };
+  await guard(legacyGrants).canActivate(legacy.value as never);
+  assert.deepEqual(legacyGrants, []);
+  assert.equal(request.user?.canViewPrivate, false);
 });

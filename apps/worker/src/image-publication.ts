@@ -1,22 +1,10 @@
 import { PHOTO_SOURCE_DETAILS_PROCESSOR_VERSION } from '@sekereagle/library-core';
 import type { EagleAsset, EagleAssetProcessingJob, Prisma, PrismaClient } from '@prisma/client';
 import { lockOwnerPrivacyProjection, syncAssetPrivacy } from '@sekereagle/library-persistence';
-import { persistPhotoAnalysis } from './photo-analysis-persistence';
-import { groupAnalyzedPhoto } from './photo-grouping';
-import { FACE_MODEL_VERSION } from './photo-faces';
 import { beginMediaPublication } from './media-publication';
 import { retireReplacedRenditions, type MediaOutputAttempt } from './media-output-attempt';
 
-type Asset = Pick<
-  EagleAsset,
-  | 'id'
-  | 'ownerId'
-  | 'libraryMode'
-  | 'sha256'
-  | 'mediaRevision'
-  | 'chronologicalAt'
-  | 'libraryAddedAt'
->;
+type Asset = Pick<EagleAsset, 'id' | 'ownerId' | 'libraryMode' | 'sha256' | 'mediaRevision'>;
 type Job = Pick<
   EagleAssetProcessingJob,
   'id' | 'ownerId' | 'libraryMode' | 'assetId' | 'assetRevision' | 'leaseVersion'
@@ -27,9 +15,7 @@ interface ImagePublication {
   renditions: Prisma.EagleAssetRenditionUncheckedCreateInput[];
   sha256: string;
   dimensions: { width?: number; height?: number };
-  photoAnalysis: Parameters<typeof persistPhotoAnalysis>[2] | null;
   livePhoto: { identifier: string | null } | null;
-  scheduleFaces: boolean;
   deferDetails?: boolean;
   preserveBrowseState?: boolean;
   outputAttempt?: Pick<MediaOutputAttempt, 'publish'>;
@@ -37,8 +23,6 @@ interface ImagePublication {
 const defaults = {
   lockPrivacy: lockOwnerPrivacyProjection,
   syncPrivacy: syncAssetPrivacy,
-  persistAnalysis: persistPhotoAnalysis,
-  group: groupAnalyzedPhoto,
 };
 
 /** Both rendered and imported derivatives publish through this scoped, lease-fenced transaction. */
@@ -47,7 +31,7 @@ export async function publishImage(
   input: ImagePublication,
   dependencies = defaults,
 ): Promise<boolean> {
-  const { asset, job, renditions, sha256, dimensions, photoAnalysis, livePhoto } = input;
+  const { asset, job, renditions, sha256, dimensions, livePhoto } = input;
   if (
     job.ownerId !== asset.ownerId ||
     job.libraryMode !== asset.libraryMode ||
@@ -70,7 +54,6 @@ export async function publishImage(
       if (
         !(await beginMediaPublication(tx, job, {
           lockPrivacy: dependencies.lockPrivacy,
-          photoGroups: true,
           sha256: asset.sha256,
         }))
       )
@@ -105,26 +88,6 @@ export async function publishImage(
           ],
           skipDuplicates: true,
         });
-      if (asset.libraryMode === 'PHOTO' && input.scheduleFaces)
-        await tx.eagleAssetProcessingJob.createMany({
-          data: [
-            {
-              ownerId: asset.ownerId,
-              libraryMode: 'PHOTO',
-              assetId: asset.id,
-              assetRevision: job.assetRevision,
-              kind: 'ANALYZE_PHOTO_FACES',
-              processorVersion: FACE_MODEL_VERSION,
-              lane: 'BACKGROUND',
-              dependsOnJobId: job.id,
-            },
-          ],
-          skipDuplicates: true,
-        });
-      if (photoAnalysis) {
-        await dependencies.persistAnalysis(tx, asset, photoAnalysis, job.assetRevision);
-        if (photoAnalysis.perceptualHash) await dependencies.group(tx, asset.ownerId, asset.id);
-      }
       await tx.eagleAsset.updateMany({
         where: {
           id: asset.id,

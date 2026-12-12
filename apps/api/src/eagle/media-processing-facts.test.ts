@@ -12,13 +12,13 @@ test('basic browsing readiness does not require a RAW edit derivative and keeps 
       },
     } as never,
     'owner',
-    'PHOTO',
+    'MATERIAL',
     ['asset'],
   );
   const browsing = query.sql.slice(0, query.sql.indexOf('AS "renditionsReady"'));
   assert.doesNotMatch(browsing, /variant='edit'/);
   assert.ok(query.values.includes('owner'));
-  assert.ok(query.values.includes('PHOTO'));
+  assert.ok(query.values.includes('MATERIAL'));
   assert.ok(query.values.includes('asset'));
   assert.match(query.sql, /mediaRevision/);
   assert.match(query.sql, /deletedAt/);

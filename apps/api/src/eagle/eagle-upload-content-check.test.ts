@@ -7,43 +7,41 @@ import { EagleUploadService } from './eagle-upload.service';
 import { EagleUploadController } from './eagle-upload.controller';
 
 test('content preflight is bounded to owner, mode, size and non-deleted resources', async () => {
-  for (const mode of ['MATERIAL', 'PHOTO'] as const) {
-    let query: unknown;
-    const service = new EagleUploadService(
-      {
-        eagleAsset: {
-          findFirst: async (input: unknown) => {
-            query = input;
-            return { isPrivate: false };
-          },
+  let query: unknown;
+  const service = new EagleUploadService(
+    {
+      eagleAsset: {
+        findFirst: async (input: unknown) => {
+          query = input;
+          return { isPrivate: false };
         },
-      } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      mode,
-    );
-    assert.deepEqual(
-      await service.checkContent('authenticated-owner', {
-        contentSha256: 'A'.repeat(64),
-        size: 12,
-      }),
-      { exists: true, privateMatch: false },
-    );
-    assert.deepEqual(query, {
-      where: {
-        ownerId: 'authenticated-owner',
-        libraryMode: mode,
-        sha256: 'a'.repeat(64),
-        byteSize: 12n,
-        deletedAt: null,
-        purgeAfter: null,
-        isPrivate: false,
       },
-      select: { isPrivate: true },
-      orderBy: { isPrivate: 'asc' },
-    });
-  }
+    } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    'MATERIAL',
+  );
+  assert.deepEqual(
+    await service.checkContent('authenticated-owner', {
+      contentSha256: 'A'.repeat(64),
+      size: 12,
+    }),
+    { exists: true, privateMatch: false },
+  );
+  assert.deepEqual(query, {
+    where: {
+      ownerId: 'authenticated-owner',
+      libraryMode: 'MATERIAL',
+      sha256: 'a'.repeat(64),
+      byteSize: 12n,
+      deletedAt: null,
+      purgeAfter: null,
+      isPrivate: false,
+    },
+    select: { isPrivate: true },
+    orderBy: { isPrivate: 'asc' },
+  });
 });
 
 test('absent, foreign or recycled content has the same preflight response', async () => {
@@ -105,15 +103,12 @@ test('preflight DTO rejects malformed hashes, unbounded sizes and owner injectio
   );
 });
 
-test('preflight has a typed contract and preserves same-origin protection in both modes', async () => {
+test('preflight has a typed contract and keeps same-origin protection', async () => {
   const { CheckUploadContentResultDto } = await import('./eagle-upload.dto');
   const { BrowserOrPatOriginGuard } = await import('../auth/browser-or-pat-origin.guard');
   const { GUARDS_METADATA } = await import('@nestjs/common/constants');
-  const { PhotoUploadsController } = await import('../photos/photo-library.module');
   assert.ok(CheckUploadContentResultDto);
-  for (const controller of [EagleUploadController, PhotoUploadsController]) {
-    const handler = Reflect.get(controller.prototype, 'checkContent') as object;
-    const guards = Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[];
-    assert.deepEqual(guards, [BrowserOrPatOriginGuard]);
-  }
+  const handler = Reflect.get(EagleUploadController.prototype, 'checkContent') as object;
+  const guards = Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[];
+  assert.deepEqual(guards, [BrowserOrPatOriginGuard]);
 });

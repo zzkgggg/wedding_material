@@ -49,7 +49,7 @@ try {
   });
   const page = await desktop.firstWindow();
   await page.goto(w.loginUrl);
-  await page.getByRole('button', { name: '照片', exact: true }).waitFor({ timeout: 30000 });
+  await page.getByRole('button', { name: '素材', exact: true }).waitFor({ timeout: 30000 });
   assert.equal(
     (await page.evaluate(() => globalThis.sekerDesktop.getAppInfo())).version,
     manifest.version,
@@ -146,10 +146,7 @@ try {
     await page.screenshot({ path: join(out, `${label}.png`) });
     layoutChecks.push(label);
   };
-  for (const [label, mode] of [
-    ['照片', 'photos'],
-    ['素材', 'eagle'],
-  ]) {
+  for (const [label, mode] of [['素材', 'eagle']]) {
     await page.getByRole('button', { name: label, exact: true }).click();
     const rows = (await (await page.request.get(`${w.origin}/api/${mode}/assets?limit=100`)).json())
       .items;
@@ -257,7 +254,7 @@ try {
     originalHashesPreserved: true,
     oldCspReproduced: true,
     currentCspPixelsVerified: true,
-    actualEditorPixelsInBothModes: true,
+    editorPixelsVerified: true,
     limitation:
       'Actual Electron/IPC/HTTP/temporary original files; OS drop intercepted to avoid writing to a user application. Native Windows UI was not available.',
   };

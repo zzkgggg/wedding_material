@@ -71,11 +71,7 @@ contextBridge.exposeInMainWorld('sekerDesktop', {
     return ipcRenderer.invoke('desktop:invalidate-asset', assetId);
   },
   onMediaRevoked(
-    listener: (event: {
-      assetId: string;
-      libraryMode: 'MATERIAL' | 'PHOTO';
-      status: number;
-    }) => void,
+    listener: (event: { assetId: string; libraryMode: 'MATERIAL'; status: number }) => void,
   ) {
     if (typeof listener !== 'function') throw new Error('媒体撤回监听器无效。');
     const handle = (_event: Electron.IpcRendererEvent, input: unknown) => {
@@ -83,7 +79,7 @@ contextBridge.exposeInMainWorld('sekerDesktop', {
       const { assetId, libraryMode, status } = value ?? {};
       if (
         typeof assetId !== 'string' ||
-        (libraryMode !== 'MATERIAL' && libraryMode !== 'PHOTO') ||
+        libraryMode !== 'MATERIAL' ||
         typeof status !== 'number' ||
         !Number.isSafeInteger(status)
       )

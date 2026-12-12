@@ -8,7 +8,7 @@ import { EagleImageSearchService } from './eagle-image-search.service';
 import { libraryProviders } from './library-capabilities';
 import { LIBRARY_MODE } from './library-mode';
 
-for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+for (const mode of ['MATERIAL'] as const) {
   test(`${mode} resolves vector search through Nest and exposes semantic availability`, async () => {
     const calls: unknown[] = [];
     const search = {

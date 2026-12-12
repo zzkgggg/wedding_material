@@ -58,10 +58,15 @@ export function selectScheduledMediaCandidates(
         WHERE "completedAt">=now()-interval '24 hours' AND status='COMPLETED'
       )`;
   const uploads = options.candidateIds ? Prisma.sql`"UploadSession"` : Prisma.sql`recent_uploads`;
+  // Hints were discovered under the same policy, so they are only rechecked for current state.
+  const eligibility = options.candidateIds
+    ? Prisma.empty
+    : Prisma.sql`JOIN task_policy_snapshot eligibility ON eligibility."ownerId"=job."ownerId" AND eligibility."libraryMode"=job."libraryMode"
+      AND (NOT eligibility."purgeOnly" OR job.kind='PURGE_ASSET')`;
   return client.$queryRaw<EagleAssetProcessingJob[]>(Prisma.sql`
     ${options.candidateIds ? Prisma.empty : Prisma.sql`WITH ${taskPolicySnapshotSql()}, ${recentUploads}`}
     SELECT job.* FROM "EagleMediaJob" job JOIN "EagleAsset" a ON a.id=job."assetId" AND a."ownerId"=job."ownerId" AND a."libraryMode"=job."libraryMode"
-    ${options.candidateIds ? Prisma.empty : Prisma.sql`JOIN task_policy_snapshot eligibility ON eligibility."ownerId"=job."ownerId" AND eligibility."libraryMode"=job."libraryMode"`}
+    ${eligibility}
     LEFT JOIN ${uploads} current_upload ON current_upload."objectKey"=a."originalObjectKey"
       AND current_upload."completedAt">=now()-interval '24 hours'
       AND current_upload."uploaderId"=a."ownerId" AND current_upload."libraryMode"=a."libraryMode" AND current_upload.status='COMPLETED'
@@ -97,7 +102,7 @@ export function selectScheduledMediaCandidates(
       ${input.where.processorVersion?.notIn.length ? Prisma.sql`AND job."processorVersion" NOT IN (${Prisma.join(input.where.processorVersion.notIn)})` : Prisma.empty}
     ORDER BY (job.kind='RENDER_EDITED_COPY') DESC, (${freshness}>=now()-interval '24 hours') DESC,
       CASE WHEN ${freshness}>=now()-interval '24 hours' THEN ${freshness}
-        WHEN a."libraryMode"='PHOTO' THEN a."chronologicalAt" ELSE a."libraryAddedAt" END DESC,
+        ELSE a."libraryAddedAt" END DESC,
       ${preferPriority ? Prisma.sql`${priority} DESC,` : Prisma.empty} job."availableAt",job."createdAt",job.id LIMIT ${input.take}
   `);
 }

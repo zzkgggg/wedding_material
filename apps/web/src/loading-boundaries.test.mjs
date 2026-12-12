@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { build } from 'vite';
 
-test('production login and gallery exclude optional map, EXIF and batch-render pipelines', async () => {
+test('production login and gallery exclude optional EXIF and batch-render pipelines', async () => {
   const result = await build({
     root: fileURLToPath(new URL('..', import.meta.url)),
     logLevel: 'silent',
@@ -26,7 +26,7 @@ test('production login and gallery exclude optional map, EXIF and batch-render p
   const login = staticModules(entry).join('\n');
   assert.doesNotMatch(
     login,
-    /SekerEaglePage\.tsx|PhotoMap\.tsx|EagleBatchPhotoEdit\.tsx|PhotoStatistics\.tsx|PhotoAgentReview\.tsx|EagleTaskCenter\.tsx|EagleVectorWorkspace\.tsx|node_modules\/(?:leaflet|exifr|fast-png)\//u,
+    /SekerEaglePage\.tsx|EagleBatchPhotoEdit\.tsx|EagleTaskCenter\.tsx|EagleVectorWorkspace\.tsx|node_modules\/(?:exifr|fast-png)\//u,
   );
   const gallery = chunks.find((chunk) =>
     Object.keys(chunk.modules).some((id) => id.endsWith('/SekerEaglePage.tsx')),
@@ -34,6 +34,6 @@ test('production login and gallery exclude optional map, EXIF and batch-render p
   assert.ok(gallery);
   assert.doesNotMatch(
     staticModules(gallery).join('\n'),
-    /PhotoMap\.tsx|EagleBatchPhotoEdit\.tsx|PhotoStatistics\.tsx|PhotoAgentReview\.tsx|EagleTaskCenter\.tsx|EagleVectorWorkspace\.tsx|node_modules\/(?:leaflet|exifr|fast-png)\//u,
+    /EagleBatchPhotoEdit\.tsx|EagleTaskCenter\.tsx|EagleVectorWorkspace\.tsx|node_modules\/(?:exifr|fast-png)\//u,
   );
 });

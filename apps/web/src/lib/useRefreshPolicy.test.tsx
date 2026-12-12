@@ -65,8 +65,7 @@ it('refreshes local recommendation panels on a matching terminal command without
     wrapper,
   });
   act(() => publishWorkspaceCommandCompletion(client, 'other', 'MATERIAL', 'VECTOR_REVIEW'));
-  expect(load).not.toHaveBeenCalled();
-  act(() => publishWorkspaceCommandCompletion(client, 'owner', 'PHOTO', 'VECTOR_REVIEW'));
+  await act(async () => {});
   expect(load).not.toHaveBeenCalled();
   act(() => publishWorkspaceCommandCompletion(client, 'owner', 'MATERIAL', 'VECTOR_REVIEW'));
   await waitFor(() => expect(load).toHaveBeenCalledOnce());

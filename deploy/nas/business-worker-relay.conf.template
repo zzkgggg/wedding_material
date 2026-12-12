@@ -57,7 +57,7 @@ http {
       limit_except GET { deny all; }
       proxy_pass http://$execution_backend;
     }
-    location ~ ^/v1/(embeddings/(image|text)|media/(image|pyramid|video|faces))$ {
+    location ~ ^/v1/(embeddings/(image|text)|media/(image|pyramid|video))$ {
       limit_except POST { deny all; }
       proxy_pass http://$execution_backend;
     }

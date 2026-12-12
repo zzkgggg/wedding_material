@@ -8,9 +8,9 @@
 .runtime/
 .local/
 
-# Generated Natural Earth data; regeneration and source hashes live beside the assets.
-apps/web/src/components/photos/basemap/land.geojson
+# Generated Natural Earth data; the source revision and hashes live in sources.json beside it.
 apps/web/src/components/photos/basemap/cities.json
+apps/web/src/components/photos/basemap/sources.json
 
 apps/android/**/build/
 apps/android/.gradle/

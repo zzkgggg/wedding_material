@@ -4,10 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { Request, Response } from 'express';
 import type { LibraryMode } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  PRIVACY_VISIBILITY_COOKIE_NAME,
-  PHOTO_PRIVACY_VISIBILITY_COOKIE_NAME,
-} from './auth.constants';
+import { PRIVACY_VISIBILITY_COOKIE_NAME } from './auth.constants';
 
 export const PRIVACY_VISIBILITY_DURATIONS = [1, 3, 6, 12, 24] as const;
 const DEFAULT_DURATION_HOURS = 3;
@@ -67,7 +64,7 @@ export class PrivacyVisibilityService {
       update: { durationHours: input.durationHours },
     });
     if (!input.enabled) {
-      response.clearCookie(this.cookieName(libraryMode), {
+      response.clearCookie(this.cookieName(), {
         ...this.cookieOptions(),
         path: '/api',
       });
@@ -79,7 +76,7 @@ export class PrivacyVisibilityService {
       { sub: ownerId, kind: 'privacy-visibility', libraryMode },
       { expiresIn: input.durationHours * 60 * 60 },
     );
-    response.cookie(this.cookieName(libraryMode), token, {
+    response.cookie(this.cookieName(), token, {
       ...this.cookieOptions(),
       path: '/api',
       maxAge: durationMs,
@@ -96,7 +93,7 @@ export class PrivacyVisibilityService {
     request: Request,
     libraryMode: LibraryMode = 'MATERIAL',
   ): Promise<Date | null> {
-    const token = request.cookies?.[this.cookieName(libraryMode)] as string | undefined;
+    const token = request.cookies?.[this.cookieName()] as string | undefined;
     if (!token) return null;
     try {
       const claims = await this.jwt.verifyAsync<PrivacyVisibilityClaims>(token, {
@@ -115,10 +112,8 @@ export class PrivacyVisibilityService {
     }
   }
 
-  private cookieName(libraryMode: LibraryMode) {
-    return libraryMode === 'PHOTO'
-      ? PHOTO_PRIVACY_VISIBILITY_COOKIE_NAME
-      : PRIVACY_VISIBILITY_COOKIE_NAME;
+  private cookieName() {
+    return PRIVACY_VISIBILITY_COOKIE_NAME;
   }
 
   private cookieOptions() {

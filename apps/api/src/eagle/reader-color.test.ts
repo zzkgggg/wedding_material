@@ -6,13 +6,13 @@ import { COLOR_PALETTE_VERSION, paletteColorScore } from '@sekereagle/library-co
 
 const palette = [{ hex: '#69696a', weight: 1 }];
 test('resident color ranking retains ordinary OR members, date tie breaks and both cursor directions', () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace(
     '1',
     ['a', 'b', 'c'].map((id, at) => ({
       id,
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       rating: 4,
       mediaRevision: 0,
       libraryAddedAt: new Date(at),
@@ -62,7 +62,7 @@ test('ranks the resident palette once per revision and reuses it across pages', 
   const rows = ['a', 'b', 'c', 'd'].map((id, at) => ({
     id,
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     mediaRevision: 0,
     libraryAddedAt: new Date(at),
     chronologicalAt: new Date(at),
@@ -76,7 +76,7 @@ test('ranks the resident palette once per revision and reuses it across pages', 
       },
     ],
   }));
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace('1', rows);
   const original = index.forEach.bind(index);
   let scans = 0;

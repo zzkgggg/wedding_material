@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { EagleUploadService } from './eagle-upload.service';
 
-for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+for (const mode of ['MATERIAL'] as const) {
   test(`publication uses a bounded budget beyond Prisma's five-second default (${mode})`, async () => {
     let options: { timeout?: number } | undefined;
     const { service } = fixture(mode, async (_callback, received) => {
@@ -46,7 +46,7 @@ for (const mode of ['MATERIAL', 'PHOTO'] as const) {
 }
 
 function fixture(
-  mode: 'MATERIAL' | 'PHOTO',
+  mode: 'MATERIAL',
   transact: (callback: unknown, options?: { timeout?: number }) => Promise<unknown>,
 ) {
   const writes: Array<Record<string, unknown>> = [];
@@ -93,7 +93,7 @@ function fixture(
   return { service, writes };
 }
 
-for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+for (const mode of ['MATERIAL'] as const) {
   test(`a concurrent publisher's committed copy is returned without checking a stale source (${mode})`, async () => {
     const { service } = fixture(mode, async (callback) =>
       (callback as (tx: unknown) => Promise<unknown>)({
@@ -146,7 +146,7 @@ test('PostgreSQL statement timeout is retryable while unrelated SQL errors remai
         clientVersion: '6.19.3',
         meta,
       });
-      const { service } = fixture('PHOTO', async () => {
+      const { service } = fixture('MATERIAL', async () => {
         throw error;
       });
       await assert.rejects(service.recoverUploadSession('session'), (received: unknown) =>

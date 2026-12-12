@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { open, lstat, constants } from 'node:fs/promises';
-export type MediaOperation = 'image' | 'pyramid' | 'faces' | 'video';
+export type MediaOperation = 'image' | 'pyramid' | 'video';
 export function nodeOperations(value: string): MediaOperation[] {
   const result = value.split(',').map((x) => x.trim());
   if (
     !result.length ||
     new Set(result).size !== result.length ||
-    result.some((x) => !['image', 'pyramid', 'faces', 'video'].includes(x))
+    result.some((x) => !['image', 'pyramid', 'video'].includes(x))
   )
     throw new Error('INVALID_NODE_OPERATIONS');
   return result as MediaOperation[];

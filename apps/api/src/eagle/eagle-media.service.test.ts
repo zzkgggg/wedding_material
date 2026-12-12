@@ -293,7 +293,7 @@ test('camera playback ranges preserve mode authorization and private cache polic
       };
     },
   };
-  const service = new EagleMediaService(prisma as never, storage as never, 'PHOTO');
+  const service = new EagleMediaService(prisma as never, storage as never, 'MATERIAL');
   const media = await service.getRendition(
     'owner-a',
     'video',
@@ -303,7 +303,7 @@ test('camera playback ranges preserve mode authorization and private cache polic
     undefined,
     'bytes=0-15',
   );
-  assert.equal(query.where.libraryMode, 'PHOTO');
+  assert.equal(query.where.libraryMode, 'MATERIAL');
   assert.equal(query.where.ownerId, 'owner-a');
   assert.equal(options.range, 'bytes=0-15');
   assert.equal(media.fullSize, 100n);
@@ -316,7 +316,7 @@ test('camera playback ranges preserve mode authorization and private cache polic
         reads++;
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(
     denied.getRendition('owner-a', 'foreign', 'preview', undefined, false, undefined, 'invalid'),

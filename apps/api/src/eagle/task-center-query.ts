@@ -1,5 +1,4 @@
 import {
-  unscannedPhotoFacesSql,
   mediaStaleBeforeSql,
   mediaTaskFactsSql,
   taskBackoffFactsSql,
@@ -14,24 +13,15 @@ function agentApprovalsSql(
   includePrivate: boolean,
   scope: 'ACTIVE' | 'HISTORY',
 ) {
-  if (libraryMode === 'MATERIAL')
-    return Prisma.sql`
-      SELECT 'APPROVALS','APPROVALS','',CASE WHEN s.status='PENDING' THEN 'APPROVAL' ELSE 'FAILED' END,'APPROVAL',NULL::timestamptz,COALESCE(s."reviewedAt",s."createdAt")
+  // Decided items are history: accepted, rejected and undone ones completed their review;
+  // only an execution failure is a failure.
+  return Prisma.sql`
+      SELECT 'APPROVALS','APPROVALS','',CASE WHEN s.status='PENDING' THEN 'APPROVAL' WHEN s.status='FAILED' THEN 'FAILED' ELSE 'COMPLETED' END,'APPROVAL',NULL::timestamptz,COALESCE(s."reviewedAt",s."createdAt")
       FROM "LibraryAgentRequestItem" s JOIN "EagleAsset" a ON a.id=s."assetId" AND a."ownerId"=s."ownerId" AND a."libraryMode"=s."libraryMode"
         JOIN "LibraryAgentRequest" t ON t.id=s."requestId" AND t."ownerId"=s."ownerId" AND t."libraryMode"=s."libraryMode"
-      WHERE s."ownerId"=${ownerId} AND s."libraryMode"='MATERIAL'::"LibraryMode" AND s."assetRevision"=a."mediaRevision"
+      WHERE s."ownerId"=${ownerId} AND s."libraryMode"=${libraryMode}::"LibraryMode" AND s."assetRevision"=a."mediaRevision"
         AND a."deletedAt" IS NULL AND (${includePrivate} OR NOT a."isPrivate") AND t.status='OPEN'
         ${scope === 'HISTORY' ? Prisma.sql`AND s.status IN ('ACCEPTED','REJECTED','UNDONE')` : Prisma.sql`AND s.status IN ('PENDING','FAILED')`}
-`;
-  return Prisma.sql`
-      SELECT 'APPROVALS','APPROVALS','',CASE WHEN s.status='PENDING' THEN 'APPROVAL' WHEN s.status='FAILED' THEN 'FAILED'
-        WHEN s.status='APPLYING' THEN 'RUNNING' ELSE 'COMPLETED' END,'APPROVAL',NULL::timestamptz,COALESCE(s."reviewedAt",s."createdAt")
-      FROM "EaglePhotoAgentSuggestion" s JOIN "EagleAsset" a ON a.id=s."assetId" AND a."ownerId"=s."ownerId" AND a."libraryMode"=s."libraryMode"
-      JOIN "EaglePhotoAgentTask" t ON t.id=s."taskId" AND t."ownerId"=s."ownerId" AND t."libraryMode"=s."libraryMode"
-      WHERE s."ownerId"=${ownerId} AND s."libraryMode"=${libraryMode}::"LibraryMode" AND s."assetRevision"=a."mediaRevision"
-        AND a."deletedAt" IS NULL AND (${includePrivate} OR NOT a."isPrivate")
-        AND (t."expiresAt" IS NULL OR t."expiresAt">now()) AND t.status='OPEN'
-        ${scope === 'HISTORY' ? Prisma.sql`AND s.status IN ('ACCEPTED','REJECTED')` : Prisma.sql`AND s.status IN ('PENDING','APPLYING','FAILED')`}
 `;
 }
 
@@ -73,12 +63,6 @@ export function taskCenterQuery(
       WHERE b."ownerId"=${ownerId} AND b."libraryMode"=${libraryMode}::"LibraryMode" AND (${includePrivate} OR NOT t."marksAssetsPrivate")
         ${scope === 'HISTORY' ? Prisma.sql`AND b.status='COMPLETED'` : Prisma.sql`AND b.status<>'COMPLETED'`}
       UNION ALL
-      SELECT 'PHOTO_MAP','PHOTO_MAP','',
-        CASE WHEN "dirtyAt" IS NULL THEN 'COMPLETED' WHEN "lockedUntil">now() THEN 'RUNNING' ELSE 'QUEUED' END,
-        ${taskWaitReasonSql({ retryPending: Prisma.sql`"availableAt">now() AND "lastError" IS NOT NULL` })},"availableAt","dirtyAt"
-      FROM "EaglePhotoMapState" WHERE "ownerId"=${ownerId} AND "libraryMode"=${libraryMode}::"LibraryMode"
-        ${scope === 'HISTORY' ? Prisma.sql`AND "dirtyAt" IS NULL` : Prisma.sql`AND "dirtyAt" IS NOT NULL`}
-      UNION ALL
       SELECT 'CLEANUP','OBJECT_DELETION','',CASE WHEN status='PROCESSING' AND "lockedAt">${mediaStaleBeforeSql()} THEN 'RUNNING' ELSE 'QUEUED' END,
         ${taskWaitReasonSql(taskBackoffFactsSql(Prisma.sql`"availableAt"`))},"availableAt","updatedAt"
       FROM "EagleObjectDeletion" WHERE "ownerId"=${ownerId} AND "libraryMode"=${libraryMode}::"LibraryMode" AND ${includePrivate} AND ${scope === 'ACTIVE'}
@@ -97,13 +81,6 @@ export function taskCenterQuery(
     )
     SELECT family,step,version,status,reason,count(*) AS count,min("nextAt") AS "nextAt",max("lastActivityAt") AS "lastActivityAt"
     FROM facts GROUP BY family,step,version,status,reason
-    ${
-      libraryMode === 'PHOTO' && scope === 'ACTIVE'
-        ? Prisma.sql`UNION ALL
-      SELECT 'FACES','ANALYZE_PHOTO_FACES','','UNSCANNED','QUEUED',count(*),NULL::timestamptz,NULL::timestamptz
-      FROM (${unscannedPhotoFacesSql(ownerId, includePrivate)}) unscanned`
-        : Prisma.empty
-    }
     ORDER BY family,step,status,reason
   `;
 }

@@ -13,10 +13,6 @@ import {
   IconLink,
   IconPalette,
   IconPhoto,
-  IconCamera,
-  IconAperture,
-  IconMapPin,
-  IconUsers,
   IconPin,
   IconPinnedOff,
   IconPlus,
@@ -54,18 +50,11 @@ export {
 export type { EagleQuickFilterState };
 interface EagleQuickFilterBarProps {
   presentation?: 'toolbar' | 'sheet';
-  fieldOptions?: Partial<Record<EagleQuickFilterField, Array<{ value: string; label: string }>>>;
   value: EagleQuickFilterState;
   manualTags: EagleManualTag[];
   onChange: (value: EagleQuickFilterState) => void;
 }
 const QUICK_FILTER_FIELDS_KEY = 'seker-eagle.quick-filter-fields.v1';
-const PHOTO_QUICK_FILTER_FIELDS: readonly EagleQuickFilterField[] = [
-  'CAMERA_MODEL',
-  'LENS_MODEL',
-  'MANUAL_TAGS',
-  'FORMAT',
-];
 const FORMAT_OPTIONS = ['png', 'jpeg', 'webp', 'gif', 'svg', 'pdf', 'mp4', 'mov', 'mp3', 'wav'];
 const SHAPE_OPTIONS = [
   { value: 'LANDSCAPE', label: t('横向') },
@@ -88,11 +77,6 @@ const COLOR_OPTIONS = [
   '#171717',
 ];
 const FIELD_ICONS: Record<EagleQuickFilterField, Icon> = {
-  CITY: IconMapPin,
-  CAMERA_MODEL: IconCamera,
-  LENS_MODEL: IconAperture,
-  GPS: IconMapPin,
-  PERSON: IconUsers,
   COLOR: IconPalette,
   MANUAL_TAGS: IconTags,
   SHAPE: IconAspectRatio,
@@ -107,15 +91,13 @@ const FIELD_ICONS: Record<EagleQuickFilterField, Icon> = {
   SOURCE_URL: IconLink,
   ADDED_AT: IconCalendar,
   MODIFIED_AT: IconCalendar,
-  CAPTURED_AT: IconCalendar,
 };
 export function EagleQuickFilterBar(props: EagleQuickFilterBarProps) {
-  const { ownerId, libraryMode } = useLibraryWorkspace();
-  return <ScopedQuickFilterBar key={`${ownerId}:${libraryMode}`} {...props} />;
+  const { ownerId } = useLibraryWorkspace();
+  return <ScopedQuickFilterBar key={ownerId} {...props} />;
 }
 function ScopedQuickFilterBar({
   presentation = 'toolbar',
-  fieldOptions,
   value,
   manualTags,
   onChange,
@@ -128,10 +110,8 @@ function ScopedQuickFilterBar({
   const anchorRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [openField, setOpenField] = useState<EagleQuickFilterField | 'MANAGER' | null>(null);
-  const pinnedKey =
-    libraryMode === 'PHOTO' ? `${QUICK_FILTER_FIELDS_KEY}.PHOTO` : QUICK_FILTER_FIELDS_KEY;
-  const defaultFields =
-    libraryMode === 'PHOTO' ? PHOTO_QUICK_FILTER_FIELDS : DEFAULT_EAGLE_QUICK_FILTER_FIELDS;
+  const pinnedKey = QUICK_FILTER_FIELDS_KEY;
+  const defaultFields = DEFAULT_EAGLE_QUICK_FILTER_FIELDS;
   const [pinnedFields, setPinnedFields] = useState<EagleQuickFilterField[]>(() =>
     readPinnedFields(pinnedKey, defaultFields),
   );
@@ -211,7 +191,6 @@ function ScopedQuickFilterBar({
                 <EagleFilterPopover anchor={anchorRef} panelRef={panelRef} onClose={closePopover}>
                   <FieldPopover
                     field={field}
-                    options={fieldOptions?.[field]}
                     value={value}
                     manualTags={manualTags}
                     onChange={onChange}
@@ -271,14 +250,12 @@ function ScopedQuickFilterBar({
   );
 }
 function FieldPopover({
-  options,
   field,
   value,
   manualTags,
   onChange,
   onClose,
 }: {
-  options?: Array<{ value: string; label: string }>;
   field: EagleQuickFilterField;
   value: EagleQuickFilterState;
   manualTags: EagleManualTag[];
@@ -316,7 +293,7 @@ function FieldPopover({
         </div>
       </header>
       <div className={styles.popoverBody}>
-        {renderFieldControl(field, value, manualTags, onChange, options)}
+        {renderFieldControl(field, value, manualTags, onChange)}
       </div>
     </div>
   );
@@ -326,71 +303,8 @@ function renderFieldControl(
   value: EagleQuickFilterState,
   manualTags: EagleManualTag[],
   onChange: (value: EagleQuickFilterState) => void,
-  options?: Array<{ value: string; label: string }>,
 ) {
   switch (field) {
-    case 'GPS':
-    case 'PERSON':
-      return (
-        <select
-          aria-label={EAGLE_QUICK_FILTER_FIELD_LABELS[field]}
-          value={value.choices?.[field] ?? ''}
-          onChange={(event) =>
-            onChange({
-              ...value,
-              choices: { ...value.choices, [field]: event.target.value || undefined },
-            })
-          }
-        >
-          <option value="">{t('全部')}</option>
-          {(field === 'GPS'
-            ? [
-                { value: 'WITH', label: t('有 GPS') },
-                { value: 'WITHOUT', label: t('无 GPS') },
-              ]
-            : (options ?? [])
-          ).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      );
-    case 'CITY':
-    case 'CAMERA_MODEL':
-    case 'LENS_MODEL':
-      return (
-        <>
-          <select
-            aria-label={`${EAGLE_QUICK_FILTER_FIELD_LABELS[field]}${t('条件')}`}
-            value={value.presence?.[field] ?? 'CONTAINS'}
-            onChange={(event) =>
-              onChange({
-                ...value,
-                presence: {
-                  ...value.presence,
-                  [field]:
-                    event.target.value === 'CONTAINS'
-                      ? undefined
-                      : (event.target.value as 'EMPTY' | 'NOT_EMPTY'),
-                },
-              })
-            }
-          >
-            <option value="CONTAINS">{t('包含')}</option>
-            <option value="EMPTY">{field === 'CITY' ? t('为空') : t('无参数')}</option>
-            <option value="NOT_EMPTY">{field === 'CITY' ? t('不为空') : t('有参数')}</option>
-          </select>
-          {!value.presence?.[field] && (
-            <TextControl field={field} value={value} onChange={onChange} list={field} />
-          )}
-          <datalist id={field}>
-            {options?.map((option) => (
-              <option key={option.value} value={option.value} />
-            ))}
-          </datalist>
-        </>
-      );
     case 'COLOR':
       return <ColorControl value={value} onChange={onChange} />;
     case 'MANUAL_TAGS':
@@ -428,7 +342,6 @@ function renderFieldControl(
     case 'FILE_SIZE':
     case 'DURATION':
       return <RangeControl field={field} value={value} onChange={onChange} />;
-    case 'CAPTURED_AT':
     case 'ADDED_AT':
     case 'MODIFIED_AT':
       return <DateControl field={field} value={value} onChange={onChange} />;
@@ -702,11 +615,9 @@ function DateControl({
   return (
     <div className={styles.dateControl}>
       <p className={styles.dateHint}>
-        {field === 'CAPTURED_AT'
-          ? t('按拍摄时间筛选，拍摄日期未知的照片不匹配。')
-          : field === 'MODIFIED_AT'
-            ? t('按在 SekerGallery 中的更新时间筛选，不是拍摄时间。')
-            : t('按加入 SekerGallery 的时间筛选，不是拍摄时间。')}
+        {field === 'MODIFIED_AT'
+          ? t('按在 SekerGallery 中的更新时间筛选。')
+          : t('按加入 SekerGallery 的时间筛选。')}
       </p>
       <label>
         {' ' + t('从') + ' '}

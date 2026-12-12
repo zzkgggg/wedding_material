@@ -18,21 +18,12 @@ import {
 import type { EagleManualTag } from '../../lib/eagle-api';
 import { searchAndSortEagleTags } from './eagle-tag-index';
 import styles from './EagleRuleBuilder.module.css';
-export type EagleFilterOptions = Partial<
-  Record<EagleFilterField, Array<{ value: string; label: string }>>
->;
 interface EagleRuleBuilderProps {
-  fieldOptions?: EagleFilterOptions;
   value: EagleFilterQuery;
   manualTags: EagleManualTag[];
   onChange: (value: EagleFilterQuery) => void;
 }
-export function EagleRuleBuilder({
-  fieldOptions,
-  value,
-  manualTags,
-  onChange,
-}: EagleRuleBuilderProps) {
+export function EagleRuleBuilder({ value, manualTags, onChange }: EagleRuleBuilderProps) {
   const replaceCondition = (conditionId: string, next: EagleFilterCondition) =>
     onChange({
       ...value,
@@ -146,7 +137,6 @@ export function EagleRuleBuilder({
                     (candidate) => candidate.field === 'SEMANTIC' && candidate.id !== rule.id,
                   ),
                 )}
-                fieldOptions={fieldOptions}
                 key={rule.id}
                 rule={rule}
                 ruleIndex={ruleIndex}
@@ -179,7 +169,6 @@ export function EagleRuleBuilder({
 }
 interface RuleRowProps {
   semanticTaken: boolean;
-  fieldOptions?: EagleFilterOptions;
   rule: EagleFilterRule;
   ruleIndex: number;
   manualTags: EagleManualTag[];
@@ -189,7 +178,6 @@ interface RuleRowProps {
 }
 function RuleRow({
   semanticTaken,
-  fieldOptions,
   rule,
   ruleIndex,
   manualTags,
@@ -238,24 +226,12 @@ function RuleRow({
       >
         {definition.operators.map((operator) => (
           <option key={operator} value={operator}>
-            {['CAMERA_MODEL', 'LENS_MODEL'].includes(rule.field) &&
-            (operator === 'EMPTY' || operator === 'NOT_EMPTY')
-              ? operator === 'EMPTY'
-                ? t('无参数')
-                : t('有参数')
-              : getOperatorLabel(operator)}
+            {getOperatorLabel(operator)}
           </option>
         ))}
       </select>
       <div className={styles.valueCell}>
-        {!hideValue && (
-          <RuleValue
-            fieldOptions={fieldOptions}
-            rule={rule}
-            manualTags={manualTags}
-            onChange={onChange}
-          />
-        )}
+        {!hideValue && <RuleValue rule={rule} manualTags={manualTags} onChange={onChange} />}
       </div>
       <div className={styles.ruleActions}>
         <button
@@ -295,12 +271,10 @@ function changeRuleOperator(
   return { ...rule, operator };
 }
 function RuleValue({
-  fieldOptions,
   rule,
   manualTags,
   onChange,
 }: {
-  fieldOptions?: EagleFilterOptions;
   rule: EagleFilterRule;
   manualTags: EagleManualTag[];
   onChange: (value: EagleFilterRule) => void;
@@ -339,8 +313,8 @@ function RuleValue({
       />
     );
   }
-  if (definition.kind === 'SELECT' || rule.field === 'PERSON') {
-    const options = fieldOptions?.[rule.field] ?? definition.options ?? [];
+  if (definition.kind === 'SELECT') {
+    const options = definition.options ?? [];
     return (
       <select
         aria-label={t('{{value1}}值', {
@@ -349,7 +323,6 @@ function RuleValue({
         value={String(rule.value ?? definition.options?.[0]?.value ?? '')}
         onChange={(event) => onChange({ ...rule, value: event.target.value })}
       >
-        {rule.field === 'PERSON' && <option value="">{t('全部')}</option>}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

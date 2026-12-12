@@ -7,11 +7,6 @@ import { registerSharedLibraryCommands } from './eagle/eagle-shared-commands';
 import { EaglePrivacyService } from './eagle/eagle-privacy.service';
 import { EagleVectorService } from './eagle/eagle-vector.service';
 import { EagleProcessingService } from './eagle/eagle-processing.service';
-import { registerPhotoLibraryCommands } from './photos/photo-library-commands';
-import { PhotoManagementService } from './photos/photo-management.service';
-import { PhotoPersonReviewService } from './photos/photo-person-review.service';
-import { PhotoAgentService } from './photos/photo-agent.service';
-import { PhotoRevisionObserver } from './photos/photo-revision.observer';
 import { registerLibraryAgentCommands } from './eagle/agent/library-agent-commands';
 import { LibraryAgentService } from './eagle/agent/library-agent.service';
 import { LibraryAgentRequestKindRegistry } from './eagle/agent/library-agent-request-kind';
@@ -27,7 +22,6 @@ import { objectStorageRuntimeOptions } from './config/runtime-config';
 import { EagleAssetOperationService } from './eagle/eagle-asset-operations.service';
 import { LibraryOperationAdmissionService } from './eagle/library-operation-admission.service';
 import { LibraryOperationQueryService } from './eagle/library-operation-query.service';
-import { EagleLibraryTransferService } from './eagle/eagle-library-transfer.service';
 import { EagleService } from './eagle/eagle.service';
 import { LibraryManualTagService } from './eagle/library-manual-tag.service';
 import { LibrarySmartFolderService } from './eagle/library-smart-folder.service';
@@ -43,64 +37,51 @@ import { PrismaSekerEagleIngestionAdapter } from './eagle/adapters/prisma/seker-
 import { UploadFinalizationExecutor } from './upload-finalization-executor';
 import { assertCompiledWorkspaceExports } from './runtime-artifacts';
 
-const UPLOAD_MODES = ['MATERIAL', 'PHOTO'] as const;
-
 /** Same domain services, a separate process/pool, no HTTP module or authentication secrets. */
 export function createAssetOperationExecutors(
   prisma: PrismaService,
   storage: ObjectStorageService,
 ) {
-  return (['MATERIAL', 'PHOTO'] as const).map((mode) => {
-    const commands = new LibraryCommandRegistry();
-    const eagle = new EagleService(
+  const commands = new LibraryCommandRegistry();
+  const eagle = new EagleService(
+    prisma,
+    undefined,
+    'MATERIAL',
+    new LibraryManualTagService(prisma, 'MATERIAL'),
+    new LibrarySmartFolderService(prisma, 'MATERIAL'),
+  );
+  registerSharedLibraryCommands(commands, {
+    eagle,
+    privacy: new EaglePrivacyService(prisma, 'MATERIAL'),
+    vectors: new EagleVectorService(prisma, 'MATERIAL'),
+    processing: new EagleProcessingService(prisma, 'MATERIAL'),
+  });
+  registerBatchEditCommands(commands, prisma);
+  const duplicates = new EagleDuplicateService(prisma, storage, 'MATERIAL');
+  registerDuplicateCommands(commands, duplicates);
+  registerTaskCommands(commands, new EagleTaskCenterService(prisma, 'MATERIAL'));
+  registerLibraryAgentCommands(
+    commands,
+    new LibraryAgentService(prisma, new LibraryAgentRequestKindRegistry()),
+  );
+  const operationQuery = new LibraryOperationQueryService(prisma, 'MATERIAL');
+  const operationAdmission = new LibraryOperationAdmissionService(
+    prisma,
+    operationQuery,
+    'MATERIAL',
+    commands,
+  );
+  return [
+    new EagleAssetOperationService(
       prisma,
-      undefined,
-      mode,
-      new LibraryManualTagService(prisma, mode),
-      new LibrarySmartFolderService(prisma, mode),
-    );
-    const transfers = new EagleLibraryTransferService(prisma, storage, mode);
-    registerSharedLibraryCommands(commands, {
       eagle,
-      privacy: new EaglePrivacyService(prisma, mode),
-      vectors: new EagleVectorService(prisma, mode),
-      processing: new EagleProcessingService(prisma, mode),
-    });
-    registerBatchEditCommands(commands, prisma);
-    const duplicates = new EagleDuplicateService(prisma, storage, mode);
-    registerDuplicateCommands(commands, duplicates);
-    registerTaskCommands(commands, new EagleTaskCenterService(prisma, mode));
-    if (mode === 'MATERIAL')
-      registerLibraryAgentCommands(
-        commands,
-        new LibraryAgentService(prisma, new LibraryAgentRequestKindRegistry()),
-      );
-    if (mode === 'PHOTO') {
-      const photos = new PhotoManagementService(prisma);
-      registerPhotoLibraryCommands(commands, {
-        photos,
-        review: new PhotoPersonReviewService(prisma, photos),
-        agent: new PhotoAgentService(prisma, undefined, transfers),
-      });
-    }
-    const operationQuery = new LibraryOperationQueryService(prisma, mode);
-    const operationAdmission = new LibraryOperationAdmissionService(
-      prisma,
-      operationQuery,
-      mode,
-      commands,
-    );
-    return new EagleAssetOperationService(
-      prisma,
-      transfers,
-      eagle,
-      mode,
+      'MATERIAL',
       duplicates,
       commands,
       operationQuery,
       operationAdmission,
-    );
-  });
+    ),
+  ];
 }
 
 export function createAssetOperationBackground(
@@ -112,22 +93,12 @@ export function createAssetOperationBackground(
   );
   const inspection = new EagleUploadInspectionService(storage);
   const capabilities = new EagleMediaCapabilityService();
-  const uploads = Object.fromEntries(
-    UPLOAD_MODES.map((mode) => [
-      mode,
-      new EagleUploadService(
-        prisma,
-        storage,
-        capabilities,
-        inspection,
-        mode,
-        mode === 'PHOTO' ? new PhotoRevisionObserver() : undefined,
-      ),
-    ]),
-  ) as Record<(typeof UPLOAD_MODES)[number], EagleUploadService>;
-  const recoveries = (['MATERIAL', 'PHOTO'] as const).map(
-    (mode) => new EagleUploadRecoveryService(prisma, uploads[mode], imports, storage, mode),
-  );
+  const uploads = {
+    MATERIAL: new EagleUploadService(prisma, storage, capabilities, inspection, 'MATERIAL'),
+  };
+  const recoveries = [
+    new EagleUploadRecoveryService(prisma, uploads.MATERIAL, imports, storage, 'MATERIAL'),
+  ];
   const finalizations = new UploadFinalizationExecutor(prisma, uploads, imports);
   return new AssetOperationBackground(
     recoveries,

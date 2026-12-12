@@ -1,7 +1,7 @@
 import { Controller, Get, Req, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { WORKSPACE_CHANGE_KINDS, type WorkspaceChanges } from '@sekereagle/library-core';
+import { WORKSPACE_CHANGE_KINDS } from '@sekereagle/library-core';
 import { AccessAuthGuard } from './auth/access-auth.guard';
 import { BrowserPrincipalGuard } from './auth/browser-principal.guard';
 import { CurrentPrincipal } from './auth/current-principal.decorator';
@@ -15,20 +15,13 @@ class WorkspaceChangeScopeDto {
     required: [...WORKSPACE_CHANGE_KINDS],
     additionalProperties: { type: 'string' },
   })
-  MATERIAL!: WorkspaceChanges['scopes']['MATERIAL'];
-  @ApiProperty({
-    type: 'object',
-    required: [...WORKSPACE_CHANGE_KINDS],
-    additionalProperties: { type: 'string' },
-  })
-  PHOTO!: WorkspaceChanges['scopes']['PHOTO'];
+  MATERIAL!: Record<(typeof WORKSPACE_CHANGE_KINDS)[number], string>;
 }
 class WorkspaceHealthDto {
   @ApiProperty({ enum: ['ONLINE', 'OFFLINE'] }) worker!: 'ONLINE' | 'OFFLINE';
-  @ApiProperty({ enum: ['READY', 'UNKNOWN', 'OFFLINE', 'DRIFTED'] }) embedding!:
-    'READY' | 'UNKNOWN' | 'OFFLINE' | 'DRIFTED';
+  @ApiProperty({ enum: ['READY', 'UNKNOWN', 'OFFLINE', 'DRIFTED'] }) embedding!: string;
 }
-export class WorkspaceChangesResponseDto implements WorkspaceChanges {
+export class WorkspaceChangesResponseDto {
   @ApiProperty({ type: WorkspaceHealthDto, required: false }) health?: WorkspaceHealthDto;
   @ApiProperty() epoch!: string;
   @ApiProperty({ type: WorkspaceChangeScopeDto }) scopes!: WorkspaceChangeScopeDto;
@@ -48,14 +41,8 @@ export class WorkspaceChangesController {
     @Req() request: Request,
   ): Promise<WorkspaceChangesResponseDto> {
     try {
-      const [material, photo] = await Promise.all([
-        this.privacy.readGrant(principal.sub, request, 'MATERIAL'),
-        this.privacy.readGrant(principal.sub, request, 'PHOTO'),
-      ]);
-      return await this.changes.snapshot(principal.sub, {
-        MATERIAL: material !== null,
-        PHOTO: photo !== null,
-      });
+      const material = await this.privacy.readGrant(principal.sub, request, 'MATERIAL');
+      return await this.changes.snapshot(principal.sub, material !== null);
     } catch {
       throw new ServiceUnavailableException('自动更新暂时不可用，现有结果已保留。');
     }

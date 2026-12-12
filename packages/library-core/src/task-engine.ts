@@ -113,11 +113,9 @@ export function workerSupportsTask(value: unknown, family: TaskFamily, step: str
   if (!value || typeof value !== 'object' || !('background' in value)) return true;
   const capability = value as WorkerTaskCapabilities;
   if (isBackgroundFamily(family) && !capability.background) return false;
-  if (family === 'FACES' && capability.faces === false) return false;
   if (family === 'VIDEO' && !capability.video) return false;
   if (family === 'SMART_FOLDERS') return capability.smartFolders;
   if (family === 'TAG_INDEX') return capability.tagBuilds;
-  if (family === 'PHOTO_MAP') return capability.photoMap;
   return !capability.jobKinds || capability.jobKinds.includes(step) || step === 'OBJECT_DELETION';
 }
 export function taskModelReadiness(workers: readonly unknown[], family: TaskFamily, step: string) {
@@ -173,7 +171,7 @@ export function taskWorkerOwned(family: TaskFamily) {
 }
 
 export function taskFamilyRetryable(family: TaskFamily): boolean {
-  return !['CLEANUP', 'APPROVALS', 'UPLOADS', 'IMPORTS', 'PHOTO_MAP'].includes(family);
+  return !['CLEANUP', 'APPROVALS', 'UPLOADS', 'IMPORTS'].includes(family);
 }
 
 /** Management affects future claims; it never changes an in-flight execution's state. */
@@ -188,7 +186,7 @@ export function taskGroupManagement(
     );
   const paused = group.policy?.paused ?? false;
   return {
-    canStart: group.id === 'FACES' && (group.unscanned ?? 0) > 0 && !disabled,
+    canStart: false,
     canRetry: group.failed > 0 && taskFamilyRetryable(group.id),
     canPause:
       CONTROLLABLE_TASK_FAMILIES.some((family) => family === group.id) &&

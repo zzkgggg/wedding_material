@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { zonedDayEnd, zonedDayStart } from '@sekereagle/library-core';
-import type { Prisma } from '@prisma/client';
+import type { LibraryMode, Prisma } from '@prisma/client';
 import type { AssetSearchWhere } from './eagle-search-predicate';
 import {
   assertEagleFilterQueryMode,
@@ -24,7 +24,7 @@ export function readEagleFilterQuery(value: unknown): EagleFilterQuery {
 
 export function buildEagleFilterWhere(
   query: EagleFilterQuery,
-  libraryMode: 'MATERIAL' | 'PHOTO' = 'MATERIAL',
+  libraryMode: LibraryMode = 'MATERIAL',
   semanticWhere?: AssetSearchWhere,
 ): AssetSearchWhere {
   assertFilterMode(query, libraryMode);
@@ -79,53 +79,6 @@ function buildRuleWhere(rule: EagleFilterRule, context: FilterContext): AssetSea
   switch (rule.field) {
     case 'SEMANTIC':
       throw new BadRequestException('画面内容需要匹配上下文。');
-    case 'CITY': {
-      const named = {
-        photoLocation: {
-          is: {
-            name:
-              rule.operator === 'NOT_EMPTY' || rule.operator === 'EMPTY'
-                ? { not: '' }
-                : textFilter(rule.operator, readString(rule)),
-          },
-        },
-      };
-      return rule.operator === 'EMPTY' ? { NOT: named } : named;
-    }
-    case 'CAMERA_MODEL':
-    case 'LENS_MODEL': {
-      const field = rule.field === 'CAMERA_MODEL' ? 'cameraModel' : 'lensModel';
-      if (rule.operator === 'EMPTY')
-        return {
-          OR: [
-            { photoMetadata: { is: null } },
-            { photoMetadata: { is: { [field]: null } } },
-            { photoMetadata: { is: { [field]: '' } } },
-          ],
-        };
-      if (rule.operator === 'NOT_EMPTY')
-        return {
-          photoMetadata: { is: { [field]: { not: null } } },
-          NOT: { photoMetadata: { is: { [field]: '' } } },
-        };
-      return {
-        photoMetadata: {
-          is: {
-            [field]: textFilter(rule.operator, readString(rule)),
-          },
-        },
-      };
-    }
-    case 'GPS': {
-      const value = readString(rule);
-      if (!['WITH', 'WITHOUT'].includes(value)) throw new BadRequestException('GPS 筛选值无效。');
-      const located = {
-        photoMetadata: { is: { latitude: { not: null }, longitude: { not: null } } },
-      };
-      return value === 'WITH' ? located : { NOT: located };
-    }
-    case 'PERSON':
-      return { photoFaces: { some: { personId: readString(rule), isCurrent: true } } };
     case 'NAME':
       return buildTextWhere('NAME', rule);
     case 'DESCRIPTION':
@@ -159,10 +112,6 @@ function buildRuleWhere(rule: EagleFilterRule, context: FilterContext): AssetSea
       return { libraryAddedAt: buildDateFilter(rule, context.timeZone) };
     case 'MODIFIED_AT':
       return { updatedAt: buildDateFilter(rule, context.timeZone) };
-    case 'CAPTURED_AT':
-      return {
-        photoMetadata: { is: { capturedAt: buildDateFilter(rule, context.timeZone) } },
-      };
   }
   throw new BadRequestException('当前部署不支持该筛选字段。');
 }
@@ -400,7 +349,7 @@ function durationMultiplier(unit: EagleFilterRule['unit']): number {
   return 1_000;
 }
 
-export function assertFilterMode(query: EagleFilterQuery, libraryMode: 'MATERIAL' | 'PHOTO') {
+export function assertFilterMode(query: EagleFilterQuery, libraryMode: LibraryMode) {
   try {
     assertEagleFilterQueryMode(query, libraryMode);
   } catch (error) {

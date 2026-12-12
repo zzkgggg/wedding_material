@@ -50,7 +50,7 @@ test('due outbox changes coalesce in a transaction without waking for future wor
     await listener.query(`LISTEN ${barrierChannel}`);
     const data = (suffix, availableAt) => ({
       ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       objectKeys: [],
       prefixes: [`users/${ownerId}/${suffix}/`],
       availableAt,

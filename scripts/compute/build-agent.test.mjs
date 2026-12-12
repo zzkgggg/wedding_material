@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { assertStatelessGraph } from './build-agent.mjs';
 test('standalone executors reject database, object storage and application persistence dependencies', () => {
   assertStatelessGraph({
-    'apps/worker/src/face-inference.ts': {},
+    'apps/worker/src/compute-agent.ts': {},
     'packages/media-core/src/index.ts': {},
   });
   for (const input of [

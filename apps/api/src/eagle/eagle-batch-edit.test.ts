@@ -8,7 +8,7 @@ import { LibraryCommandRegistry, type LibraryCommandContext } from './eagle-libr
 
 const context: LibraryCommandContext = {
   ownerId: 'owner',
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   operationId: 'ac9c9a79-a743-445a-b8d8-156e0c1bc201',
   includePrivate: false,
   beforePublish: async () => undefined,
@@ -29,7 +29,7 @@ function harness(
     {
       id: 'copy',
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       mediaRevision: 2,
       rowVersion: 4,
       mimeType: 'image/jpeg',
@@ -40,7 +40,7 @@ function harness(
     {
       id: 'base',
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       mediaRevision: 1,
       rowVersion: 3,
       mimeType: 'image/jpeg',
@@ -149,7 +149,7 @@ test('batch edit renders from immutable base, preserves unselected parts, and re
 test('batch edit hides cross-owner, wrong-mode, private, deleted and retired target resources', async () => {
   for (const overrides of [
     { ownerId: 'other' },
-    { libraryMode: 'MATERIAL' },
+    { libraryMode: 'PHOTO' },
     { isPrivate: true },
     { deletedAt: new Date() },
     { purgeAfter: new Date() },
@@ -158,7 +158,7 @@ test('batch edit hides cross-owner, wrong-mode, private, deleted and retired tar
       {
         id: 'copy',
         ownerId: 'owner',
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         deletedAt: null,
         purgeAfter: null,
         isPrivate: false,
@@ -173,7 +173,7 @@ test('batch edit hides cross-owner, wrong-mode, private, deleted and retired tar
     assert.deepEqual(queries[0], {
       id: 'copy',
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       deletedAt: null,
       purgeAfter: null,
       isPrivate: false,
@@ -220,7 +220,7 @@ test('adjustment-only paste preserves the target custom LUT instead of taking cl
     {
       where: {
         ownerId: 'owner',
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         resultAssetId: 'copy',
         recipe: { path: ['edits', 'filter'], equals: 'lut:target' },
         job: { status: 'COMPLETED' },
@@ -364,7 +364,7 @@ test('batch context returns only deduplicated unresolved current target filters 
     await readBatchEditRenderContext(
       db as never,
       'owner',
-      'PHOTO',
+      'MATERIAL',
       ['first', 'second', 'durable', 'stale'],
       false,
     ),
@@ -373,7 +373,7 @@ test('batch context returns only deduplicated unresolved current target filters 
   assert.deepEqual(queries[0], {
     where: {
       ownerId: 'owner',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       id: { in: ['first', 'second', 'durable', 'stale'] },
       deletedAt: null,
       purgeAfter: null,
@@ -383,7 +383,7 @@ test('batch context returns only deduplicated unresolved current target filters 
   });
   Object.assign(db.eagleAsset, { findMany: async () => [] });
   await assert.rejects(
-    readBatchEditRenderContext(db as never, 'owner', 'PHOTO', ['foreign'], false),
+    readBatchEditRenderContext(db as never, 'owner', 'MATERIAL', ['foreign'], false),
     NotFoundException,
   );
 });

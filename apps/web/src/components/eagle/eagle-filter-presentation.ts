@@ -5,6 +5,7 @@ import {
   type EagleFilterOperator,
 } from '@sekereagle/eagle-filter-core';
 import { t } from '../../i18n';
+import type { LibraryMode } from '../../lib/library-api-scope';
 import { fields, operators, options, units } from '../../i18n/messages/filter-labels';
 
 export const getOperatorLabel = (operator: EagleFilterOperator) => t(operators[operator]);
@@ -30,6 +31,6 @@ export function getFilterPresentation(field: EagleFilterField) {
     })),
   };
 }
-export function getFilterPresentations(mode: 'MATERIAL' | 'PHOTO') {
+export function getFilterPresentations(mode: LibraryMode) {
   return getEagleFilterFields(mode).map(({ field }) => getFilterPresentation(field));
 }

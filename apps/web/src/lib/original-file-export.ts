@@ -1,4 +1,3 @@
-import type { LibraryMode } from './library-api-scope';
 import { getLocale, t } from '../i18n';
 import { getEagleAssetContentUrl } from './eagle-api';
 import {
@@ -10,7 +9,6 @@ import {
 export interface OriginalFileTarget {
   id: string;
   originalName: string;
-  libraryMode?: LibraryMode;
 }
 type TriggerBrowserDownload = (url: string, fileName: string) => void;
 interface SaveOriginalFileDependencies {
@@ -33,10 +31,9 @@ export function saveOriginalFile(
     dependencies.desktopBridge === undefined
       ? getDesktopOriginalFileBridge()
       : dependencies.desktopBridge;
-  if (desktopBridge && target.libraryMode !== 'PHOTO')
-    return desktopBridge.saveOriginalFile(target.id, getLocale());
+  if (desktopBridge) return desktopBridge.saveOriginalFile(target.id, getLocale());
   (dependencies.triggerBrowserDownload ?? triggerBrowserDownload)(
-    getEagleAssetContentUrl(target.id, target.libraryMode),
+    getEagleAssetContentUrl(target.id),
     target.originalName,
   );
   return Promise.resolve({ saved: false, initiated: true });
@@ -56,7 +53,7 @@ export function downloadOriginalFiles(
     dependencies.desktopBridge === undefined
       ? getDesktopOriginalFileDownloadBridge()
       : dependencies.desktopBridge;
-  if (desktopBridge && targets.every((target) => target.libraryMode !== 'PHOTO'))
+  if (desktopBridge)
     return desktopBridge.downloadOriginalFiles(
       targets.map(({ id }) => id),
       getLocale(),

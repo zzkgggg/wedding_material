@@ -187,7 +187,7 @@ describe('EagleImageViewer', () => {
       <EagleImageViewer
         image={image}
         previewLimited
-        highResolutionSrc="/api/photos/assets/id/original"
+        highResolutionSrc="/api/eagle/assets/id/original"
         onClose={vi.fn()}
       />,
     );

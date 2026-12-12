@@ -6,7 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ARTIFACT_CONTENT_TYPE, encodeArtifacts, receiveArtifacts } from './compute-artifacts';
@@ -39,7 +39,6 @@ import {
   IMAGE_WORK_CONTENT_TYPE,
   type ImageWork,
 } from './image-work';
-import { inferPhotoFaces, validateFaceResult, FACE_MODEL_VERSION } from './face-inference';
 import {
   CAMERA_MAX_IMAGE_BYTES,
   CAMERA_MAX_VIDEO_BYTES,
@@ -122,7 +121,6 @@ function authorized(header: string | undefined, token: string) {
 export function createRemoteMediaServer(
   token: string,
   limit = 1,
-  facesReady = false,
   videoEncoder?: CameraVideoEncoder,
   configuredOperations?: MediaOperation[],
 ) {
@@ -130,14 +128,12 @@ export function createRemoteMediaServer(
     throw new Error('INVALID_MEDIA_AGENT_CONFIGURATION');
   const operations: MediaOperation[] = configuredOperations ?? [
     'image',
-    ...(facesReady ? ['faces' as const] : []),
     ...(videoEncoder ? ['video' as const] : []),
   ];
   if (
     !operations.length ||
     new Set(operations).size !== operations.length ||
-    operations.some((op) => !['image', 'pyramid', 'faces', 'video'].includes(op)) ||
-    (operations.includes('faces') && !facesReady) ||
+    operations.some((op) => !['image', 'pyramid', 'video'].includes(op)) ||
     (operations.includes('video') && !videoEncoder)
   )
     throw new Error('INVALID_MEDIA_AGENT_CONFIGURATION');
@@ -153,7 +149,6 @@ export function createRemoteMediaServer(
       }
     };
     if (!authorized(req.headers.authorization, token)) return send(401, { error: 'UNAUTHORIZED' });
-    const faces = facesReady;
     if (req.url === '/healthz' && req.method === 'GET')
       return send(200, {
         status: 'ready',
@@ -161,7 +156,6 @@ export function createRemoteMediaServer(
         imageEncoding: 'SEI1',
         operations,
         artifactEncoding: 'SEA1',
-        faceVersion: faces ? FACE_MODEL_VERSION : null,
         system: {
           freeMemoryBytes: freemem(),
           totalMemoryBytes: totalmem(),
@@ -172,9 +166,7 @@ export function createRemoteMediaServer(
       });
     if (
       req.method !== 'POST' ||
-      !['/v1/media/image', '/v1/media/faces', '/v1/media/pyramid', '/v1/media/video'].includes(
-        req.url ?? '',
-      )
+      !['/v1/media/image', '/v1/media/pyramid', '/v1/media/video'].includes(req.url ?? '')
     )
       return send(404, { error: 'NOT_FOUND' });
     if (!operations.includes(req.url!.split('/').at(-1) as MediaOperation))
@@ -191,14 +183,8 @@ export function createRemoteMediaServer(
     );
     timeout.unref();
     try {
-      const isImage = req.url === '/v1/media/image' || artifact;
       const contentType = req.headers['content-type']?.split(';')[0];
-      if (
-        isImage
-          ? contentType !== 'application/octet-stream'
-          : !['image/jpeg', 'image/webp', 'image/png'].includes(contentType ?? '')
-      )
-        return send(415, { error: 'MEDIA_TYPE' });
+      if (contentType !== 'application/octet-stream') return send(415, { error: 'MEDIA_TYPE' });
       if (artifact) {
         const header = req.headers['x-artifact-work'];
         if (typeof header !== 'string' || header.length > 2048)
@@ -270,37 +256,25 @@ export function createRemoteMediaServer(
       }
       const directory = await mkdtemp(join(tmpdir(), 'sekereagle-media-input-'));
       try {
-        await receiveRequestBody(
-          req,
-          join(directory, 'input'),
-          isImage ? CAMERA_MAX_IMAGE_BYTES : 20 * 1024 * 1024,
-        );
+        await receiveRequestBody(req, join(directory, 'input'), CAMERA_MAX_IMAGE_BYTES);
         clearTimeout(timeout);
-        if (isImage) {
-          const header = req.headers['x-image-work'];
-          if (typeof header !== 'string' || header.length > 2048)
-            return send(400, { error: 'IMAGE_WORK' });
-          const work = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as ImageWork;
-          const result = await processImageWork(
-            createReadStream(join(directory, 'input')),
-            validateImageWork(work),
-          );
-          const output = encodeImageWork(result, work);
-          if (output.length > IMAGE_WORK_MAX_RESPONSE_BYTES)
-            throw new Error('MEDIA_PAYLOAD_TOO_LARGE');
-          if (!res.destroyed) {
-            res.writeHead(200, {
-              'content-type': IMAGE_WORK_CONTENT_TYPE,
-              'cache-control': 'no-store',
-            });
-            res.end(output);
-          }
-        } else {
-          if (!faces) return send(422, { error: 'FACES_UNAVAILABLE' });
-          send(200, {
-            version: FACE_MODEL_VERSION,
-            faces: await inferPhotoFaces(await readFile(join(directory, 'input'))),
+        const header = req.headers['x-image-work'];
+        if (typeof header !== 'string' || header.length > 2048)
+          return send(400, { error: 'IMAGE_WORK' });
+        const work = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as ImageWork;
+        const result = await processImageWork(
+          createReadStream(join(directory, 'input')),
+          validateImageWork(work),
+        );
+        const output = encodeImageWork(result, work);
+        if (output.length > IMAGE_WORK_MAX_RESPONSE_BYTES)
+          throw new Error('MEDIA_PAYLOAD_TOO_LARGE');
+        if (!res.destroyed) {
+          res.writeHead(200, {
+            'content-type': IMAGE_WORK_CONTENT_TYPE,
+            'cache-control': 'no-store',
           });
+          res.end(output);
         }
       } finally {
         // A cleanup failure must not replace the real request outcome.
@@ -422,17 +396,6 @@ export class RemoteMediaClient {
     const decoded = await decodeImageWork(result.value, work);
     if (decoded.sha256 !== result.sha256) throw new Error('MEDIA_SOURCE_HASH_MISMATCH');
     return decoded;
-  }
-  async faces(bytes: Buffer) {
-    const result = await this.request(
-      '/v1/media/faces',
-      Readable.from([bytes]),
-      {
-        'content-type': 'image/jpeg',
-      },
-      (source) => body(source, 1024 * 1024),
-    );
-    return validateFaceResult(JSON.parse(result.value.toString('utf8')));
   }
   async pyramid(source: AsyncIterable<Uint8Array>, mimeType: string, directory: string) {
     let descriptor: PyramidDescriptor | undefined;

@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const sharp = createRequire(join(root, 'apps/api/package.json'))('sharp');
 const images = Object.fromEntries(
   await Promise.all(
-    ['MATERIAL', 'PHOTO'].map(async (mode) => [
+    ['MATERIAL'].map(async (mode) => [
       mode,
       (
         await sharp({
@@ -22,7 +22,7 @@ const images = Object.fromEntries(
             width: 64,
             height: 64,
             channels: 3,
-            background: mode === 'PHOTO' ? '#007733' : '#3344bb',
+            background: '#3344bb',
           },
         })
           .webp()
@@ -51,11 +51,11 @@ try {
       protocol.registerSchemesAsPrivileged([{scheme:'sekereagle-media', privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,corsEnabled:true}}]);
       const payloads = Object.fromEntries(Object.entries(${JSON.stringify(images)}).map(([k,v])=>[k,Buffer.from(v,'base64')]));
       const uuid = n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-      const list = mode=>({items:Array.from({length:200},(_,i)=>({id:uuid(i+1),libraryMode:mode,isPrivate:false,deletedAt:null,mediaRevision:1,originalName:'fixture-image.jpg',displayName:'fixture-image',mimeType:'image/jpeg',width:6000,height:4000,manualTags:Array.from({length:12},(_,n)=>({id:uuid(500+n),name:'Synthetic tag '+n,color:null})),photoMetadata:{cameraMake:'Fixture',cameraModel:'Synthetic camera',capturedAt:'2026-11-02T00:00:00Z'},renditions:[{id:uuid(i+101),kind:'THUMBNAIL',revision:1,mimeType:'image/webp',byteSize:payloads[mode].length}]}))});
+      const list = mode=>({items:Array.from({length:200},(_,i)=>({id:uuid(i+1),libraryMode:mode,isPrivate:false,deletedAt:null,mediaRevision:1,originalName:'fixture-image.jpg',displayName:'fixture-image',mimeType:'image/jpeg',width:6000,height:4000,manualTags:Array.from({length:12},(_,n)=>({id:uuid(500+n),name:'Synthetic tag '+n,color:null})),renditions:[{id:uuid(i+101),kind:'THUMBNAIL',revision:1,mimeType:'image/webp',byteSize:payloads[mode].length}]}))});
       let delay=0,enabled=false,counts={lists:0,bodies:0,validations:0};
       const server=createServer((request,response)=>{
         if(request.url==='/'){response.setHeader('Content-Security-Policy',desktopContentSecurityPolicy);response.end('<!doctype html><style>body{display:flex;flex-wrap:wrap}img{width:64px;height:64px}</style><title>Cache benchmark</title>');return;}
-        const mode=request.url.startsWith('/api/photos/')?'PHOTO':'MATERIAL';
+        const mode='MATERIAL';
         setTimeout(()=>{
           response.setHeader('Cache-Control','private, no-cache');
           if(request.url.endsWith('/assets')){counts.lists++;response.setHeader('Content-Type','application/json');response.end(JSON.stringify(list(mode)));return;}
@@ -83,9 +83,9 @@ try {
       });
       const window=new BrowserWindow({show:false,width:800,height:600,webPreferences:{contextIsolation:true,sandbox:true,backgroundThrottling:false,preload:${JSON.stringify(join(root, 'apps/desktop/dist/preload.cjs'))}}});
       registerLibraryReadIpc({ipcMain,snapshot:()=>snapshot,assertTrustedIpcSender:event=>{if(event.sender!==window.webContents||event.senderFrame?.url!==origin+'/')throw new Error('untrusted');}});
-      const run=async (mode,optimized=false)=>window.webContents.executeJavaScript(\`(async()=>{
+      const run=async (optimized=false)=>window.webContents.executeJavaScript(\`(async()=>{
         document.body.replaceChildren();const started=performance.now();
-        const path='/api/'+('\${mode}'==='PHOTO'?'photos':'eagle')+'/assets';
+        const path='/api/eagle/assets';
         const page=\${optimized} ? JSON.parse((await window.sekerDesktop.readLibrary(path,crypto.randomUUID())).body) : await (await fetch(path,{credentials:'include',cache:'no-store'})).json();
         const items=page.items;const listMs=performance.now()-started;
         const results=await Promise.all(items.slice(0,24).map(async asset=>{const r=asset.renditions[0];const u=window.sekerDesktop.createMediaUrl({libraryMode:asset.libraryMode,kind:'RENDITION',renditionKind:r.kind,assetId:asset.id,renditionId:r.id});const response=await fetch(u,{credentials:'include',cache:'no-store'});if(!response.ok)throw new Error('media failed');const blob=await response.blob();const url=URL.createObjectURL(blob);const image=new Image();image.src=url;document.body.append(image);await image.decode();URL.revokeObjectURL(url);if(image.naturalWidth!==64)throw new Error('decode failed');return response.headers.get('x-sekereagle-cache-result');}));
@@ -95,14 +95,14 @@ try {
       try {
         await window.loadURL(origin);
         // Warm only the disposable disk cache; every later read still enters the protocol.
-        for(const mode of ['MATERIAL','PHOTO'])await run(mode);
+        await run();
         const evidence=[];
-        for(const latency of [0,30,80])for(const mode of ['MATERIAL','PHOTO'])for(let repetition=0;repetition<5;repetition++){
+        for(const latency of [0,30,80])for(let repetition=0;repetition<5;repetition++){
           delay=latency;
           for(const optimized of (repetition%2?[true,false]:[false,true])){
             enabled=optimized;counts={lists:0,bodies:0,validations:0};
-            const result=await run(mode,optimized);
-            evidence.push({latency,mode,optimized,repetition,...result,counts:{...counts}});
+            const result=await run(optimized);
+            evidence.push({latency,optimized,repetition,...result,counts:{...counts}});
           }
         }
         process.stdout.write('LIST_CACHE_BENCHMARK '+JSON.stringify(evidence)+'\\n');
@@ -158,20 +158,18 @@ try {
   }
   const summary = [];
   const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-  for (const latency of [0, 30, 80])
-    for (const mode of ['MATERIAL', 'PHOTO']) {
-      const group = samples.filter((s) => s.latency === latency && s.mode === mode);
-      const baselineMs = median(group.filter((s) => !s.optimized).map((s) => s.frameMs));
-      const optimizedMs = median(group.filter((s) => s.optimized).map((s) => s.frameMs));
-      summary.push({
-        latency,
-        mode,
-        baselineMs: Math.round(baselineMs),
-        optimizedMs: Math.round(optimizedMs),
-        savedMs: Math.round(baselineMs - optimizedMs),
-      });
-      if (latency >= 30) assert(optimizedMs < baselineMs * 0.7, JSON.stringify(summary.at(-1)));
-    }
+  for (const latency of [0, 30, 80]) {
+    const group = samples.filter((s) => s.latency === latency);
+    const baselineMs = median(group.filter((s) => !s.optimized).map((s) => s.frameMs));
+    const optimizedMs = median(group.filter((s) => s.optimized).map((s) => s.frameMs));
+    summary.push({
+      latency,
+      baselineMs: Math.round(baselineMs),
+      optimizedMs: Math.round(optimizedMs),
+      savedMs: Math.round(baselineMs - optimizedMs),
+    });
+    if (latency >= 30) assert(optimizedMs < baselineMs * 0.7, JSON.stringify(summary.at(-1)));
+  }
   process.stdout.write(JSON.stringify({ summary, samples }, null, 2) + '\n');
 } finally {
   await rm(directory, { recursive: true, force: true });

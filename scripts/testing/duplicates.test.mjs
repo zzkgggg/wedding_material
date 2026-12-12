@@ -12,7 +12,6 @@ import sharp from 'sharp';
 import { assertSafeRuntimeTarget } from '../../packages/config/dist/index.js';
 import { EagleDuplicateService } from '../../apps/api/dist/eagle/eagle-duplicates.service.js';
 import { EagleAssetOperationService } from '../../apps/api/dist/eagle/eagle-asset-operations.service.js';
-import { EagleLibraryTransferService } from '../../apps/api/dist/eagle/eagle-library-transfer.service.js';
 import { EagleService } from '../../apps/api/dist/eagle/eagle.service.js';
 assertSafeRuntimeTarget({
   databaseUrl: process.env.DATABASE_URL,
@@ -86,7 +85,6 @@ async function fixture(mode) {
   const duplicate = new EagleDuplicateService(db, storage, mode);
   const executor = new EagleAssetOperationService(
     db,
-    new EagleLibraryTransferService(db, storage, mode),
     new EagleService(db, undefined, mode),
     mode,
     duplicate,
@@ -200,7 +198,7 @@ async function assertCleanupFailure(f, accept) {
   );
 }
 
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode}: cleanup batch rejects mixed scope and rolls back on final authorization failure`, async () => {
     const f = await fixture(mode);
     for (let i = 0; i < 2; i++) {
@@ -223,11 +221,7 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
       include: { operation: true },
       orderBy: { ordinal: 'asc' },
     });
-    for (const patch of [
-      { ownerId: randomUUID() },
-      { libraryMode: mode === 'PHOTO' ? 'MATERIAL' : 'PHOTO' },
-      { operationId: randomUUID() },
-    ]) {
+    for (const patch of [{ ownerId: randomUUID() }, { operationId: randomUUID() }]) {
       await assert.rejects(
         f.executor.publishMetadataBatch([items[0], { ...items[1], ...patch }], async (tx) => {
           await f.duplicate.applyCleanupBatch(tx, items);
@@ -471,7 +465,6 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
       a = await f.add({ sha256: hash('same') }),
       b = await f.add({ sha256: hash('same') }),
       hidden = await f.add({ sha256: hash('same'), isPrivate: true });
-    await f.add({ sha256: hash('same'), libraryMode: mode === 'PHOTO' ? 'MATERIAL' : 'PHOTO' });
     await f.add({ sha256: hash('same'), deletedAt: new Date() });
     const page = await f.duplicate.list(f.ownerId, false, {});
     assert.equal(page.groups[0].count, 2);
@@ -793,25 +786,13 @@ test('failed preview batches retry with a fresh projection, strict idempotency a
   await assert.rejects(
     f.duplicate.ignore(f.ownerId, false, { signature: 'a'.repeat(64), ignored: true }),
   );
-  const other = await fixture('PHOTO');
+  const other = await fixture('MATERIAL');
   await assert.rejects(other.duplicate.scan(other.principal, scan.operationId));
 });
 
 test('a handed-off original retains exactly one active storage owner', async () => {
   const f = await fixture('MATERIAL'),
     source = await f.add();
-  await assert.rejects(f.add({ originalObjectKey: source.originalObjectKey }), /Unique constraint/);
-  await db.eagleAsset.update({
-    where: { id: source.id },
-    data: {
-      storageTransferredOut: true,
-      deletedAt: new Date(),
-      purgeAfter: new Date(),
-      transferredAt: new Date(),
-    },
-  });
-  const target = await f.add({ libraryMode: 'PHOTO', originalObjectKey: source.originalObjectKey });
-  assert.equal(target.originalObjectKey, source.originalObjectKey);
   await assert.rejects(f.add({ originalObjectKey: source.originalObjectKey }), /Unique constraint/);
 });
 
@@ -851,13 +832,13 @@ test('one large duplicate group is processed as one review with internal databas
 });
 
 test('visual cleanup removes only explicitly unchecked members, including partially viewed groups', async () => {
-  const f = await fixture('PHOTO'),
+  const f = await fixture('MATERIAL'),
     rows = [await f.add(), await f.add(), await f.add()];
   await db.eagleDuplicateFingerprint.createMany({
     data: rows.map((row) => ({
       assetId: row.id,
       ownerId: f.ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       mediaRevision: 1,
       processorVersion: 'preview-dhash-rgb-v1',
       hash: '0123456789abcdef',
@@ -883,7 +864,7 @@ test('visual cleanup removes only explicitly unchecked members, including partia
 });
 
 test('visual review includes compressed backups and near-identical frames, without claiming pixel identity', async () => {
-  const f = await fixture('PHOTO');
+  const f = await fixture('MATERIAL');
   const source = sharp({ create: { width: 96, height: 64, channels: 3, background: '#476a9f' } });
   const preview = await texturedPreview();
   const backups = [];
@@ -966,7 +947,7 @@ test('visual review includes compressed backups and near-identical frames, witho
 });
 
 test('visual results do not depend on original decode budgets or reread cached previews', async () => {
-  const f = await fixture('PHOTO');
+  const f = await fixture('MATERIAL');
   const source = sharp({ create: { width: 96, height: 64, channels: 3, background: '#476a9f' } });
   const preview = await texturedPreview();
   for (let i = 0; i < 2; i++) {
@@ -1006,7 +987,7 @@ test('visual results do not depend on original decode budgets or reread cached p
 });
 
 test('legacy cleanup request identities remain replayable after the pixel-proof upgrade', async () => {
-  const f = await fixture('PHOTO');
+  const f = await fixture('MATERIAL');
   const input = {
     operationId: randomUUID(),
     groups: [{ signature: hash('old-group'), keepIds: [randomUUID()] }],
@@ -1015,7 +996,7 @@ test('legacy cleanup request identities remain replayable after the pixel-proof 
     data: {
       id: input.operationId,
       ownerId: f.ownerId,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       kind: 'DUPLICATE_CLEANUP',
       inputIds: [
         hash(JSON.stringify({ allExact: false, revision: undefined, groups: input.groups })),
@@ -1030,7 +1011,7 @@ test('legacy cleanup request identities remain replayable after the pixel-proof 
 });
 
 test('a cancelled scan persists its attempted version without claiming complete coverage', async () => {
-  const f = await fixture('PHOTO'),
+  const f = await fixture('MATERIAL'),
     row = await f.add();
   await f.preview(
     row,
@@ -1052,7 +1033,7 @@ test('a cancelled scan persists its attempted version without claiming complete 
   assert.equal((await f.duplicate.list(f.ownerId, false, {})).originalCheckCompleted, true);
 });
 
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode}: filters cover every member and every page, protect edit parents, and bind bulk keep/cleanup`, async () => {
     const f = await fixture(mode),
       outside = await fixture(mode);
@@ -1128,12 +1109,8 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
       revision: page.revision,
     });
     assert.equal(next.groups.length, 2);
-    assert.equal(
-      (await f.duplicate.list(f.ownerId, false, { ...filters, sameCapturedAt: 'true' }))
-        .totalGroups,
-      0,
-      'missing EXIF is not equal capture time',
-    );
+    // The sameCapturedAt condition was retired with the photo library (material
+    // assets have no EXIF capture times), so it no longer narrows anything.
     await assertCleanupFailure(f, () =>
       f.duplicate.cleanup(f.principal, {
         operationId: randomUUID(),
@@ -1215,7 +1192,7 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
   });
 }
 
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode}: unchecked visual and dimensions conditions never suppress full-library metadata matches`, async () => {
     const f = await fixture(mode),
       foreign = await fixture(mode);
@@ -1273,11 +1250,8 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
       assert.equal(result.totalGroups, 1);
       assert.equal(result.groups[0].count, 2);
     }
-    assert.equal(
-      (await f.duplicate.list(f.ownerId, false, { ...filters, sameCapturedAt: 'true' }))
-        .totalGroups,
-      0,
-    );
+    // sameCapturedAt no longer exists as a condition (retired with the photo
+    // library), so there is no capture-time narrowing left to assert here.
     assert.equal(
       (
         await f.duplicate.list(f.ownerId, false, {
@@ -1312,7 +1286,7 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
 }
 
 test('already-queued original verification remains resumable across the visual-rule upgrade', async () => {
-  const f = await fixture('PHOTO');
+  const f = await fixture('MATERIAL');
   const png = await texturedPreview();
   const rows = [await f.add({ format: 'png' }), await f.add({ format: 'nef' })];
   for (const r of rows) {
@@ -1347,7 +1321,7 @@ test('already-queued original verification remains resumable across the visual-r
       data: {
         id: randomUUID(),
         ownerId: f.ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         operationId: op.operationId,
         ordinal: build.ordinal + 1,
         assetIds: [],
@@ -1378,7 +1352,7 @@ test('already-queued original verification remains resumable across the visual-r
   );
 });
 
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode}: visual conditions split a matched group and all actions bind to the resulting subgroup`, async () => {
     const f = await fixture(mode),
       preview = await texturedPreview();
@@ -1463,36 +1437,7 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
   });
 }
 
-test('metadata time grouping normalizes known fractional precision and keeps unknown times separate', async () => {
-  const f = await fixture('PHOTO');
-  const rows = [
-    await f.add({ originalName: 'a.jpg' }),
-    await f.add({ originalName: 'b.png', format: 'png', width: 300 }),
-    await f.add(),
-  ];
-  for (let i = 0; i < 2; i++)
-    await db.eaglePhotoMetadata.create({
-      data: {
-        ownerId: f.ownerId,
-        libraryMode: 'PHOTO',
-        assetId: rows[i].id,
-        assetRevision: 1,
-        processorVersion: 'synthetic',
-        capturedAt: new Date('2020-01-01T00:00:00.100Z'),
-        capturedLocal: i === 0 ? '2020-01-01T00:00:00.1' : null,
-      },
-    });
-  const result = await f.duplicate.list(f.ownerId, false, {
-    kind: 'SIMILAR',
-    sameVisual: 'false',
-    sameCapturedAt: 'true',
-  });
-  assert.equal(result.totalGroups, 1);
-  assert.equal(result.groups[0].count, 2);
-  assert.equal(f.reads(), 0);
-});
-
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode}: duplicate scan and cleanup accept under the publication lock and cancel undiscovered intent`, async () => {
     const f = await fixture(mode);
     await f.add({ sha256: hash('locked-acceptance'), rating: 5 });
@@ -1610,7 +1555,6 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
     );
     const resumed = new EagleAssetOperationService(
       db,
-      new EagleLibraryTransferService(db, {}, mode),
       new EagleService(db, undefined, mode),
       mode,
       f.duplicate,

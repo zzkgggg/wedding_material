@@ -3,7 +3,7 @@ import test from 'node:test';
 import { resolveEditRenderLut } from './edit-render-lut';
 const row = {
   ownerId: 'owner',
-  libraryMode: 'PHOTO' as const,
+  libraryMode: 'MATERIAL' as const,
   lut: null,
   commandOperationId: 'operation',
 };
@@ -33,7 +33,7 @@ test('worker projects only the exact table with scoped parameterized SQL and cli
   assert.ok(
     query.values.includes('operation') &&
       query.values.includes('owner') &&
-      query.values.includes('PHOTO') &&
+      query.values.includes('MATERIAL') &&
       query.values.includes('lut:target'),
   );
   assert.doesNotMatch(query.sql, /SELECT\s+"commandPayload"/);

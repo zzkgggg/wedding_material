@@ -46,7 +46,7 @@ test('review score pages use ordered pending indexes with 30k synthetic suggesti
         data: {
           id: tagId,
           ownerId,
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           name: `tag-${i}`,
           normalizedName: `tag-${i}`,
         },
@@ -55,7 +55,7 @@ test('review score pages use ordered pending indexes with 30k synthetic suggesti
         data: {
           id: snapshotId,
           ownerId,
-          libraryMode: 'PHOTO',
+          libraryMode: 'MATERIAL',
           tagId,
           spaceId,
           version: 1,
@@ -72,19 +72,19 @@ test('review score pages use ordered pending indexes with 30k synthetic suggesti
     }
     await db.$executeRaw`
       INSERT INTO "EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize","originalObjectKey","lifecycleStatus","updatedAt")
-      SELECT ${ownerId}||'-asset-'||n,${ownerId},'PHOTO','synthetic.jpg','synthetic','synthetic','image/jpeg','jpeg',1,'users/'||${ownerId}||'/assets/'||n||'/original.jpg','READY',now() FROM generate_series(1,10000) n`;
+      SELECT ${ownerId}||'-asset-'||n,${ownerId},'MATERIAL','synthetic.jpg','synthetic','synthetic','image/jpeg','jpeg',1,'users/'||${ownerId}||'/assets/'||n||'/original.jpg','READY',now() FROM generate_series(1,10000) n`;
     await db.$executeRaw`
       INSERT INTO "EagleAssetEmbedding" (id,"ownerId","libraryMode","assetId","assetRevision","spaceId",status,"isCurrent","updatedAt")
-      SELECT ${ownerId}||'-embedding-'||n,${ownerId},'PHOTO',${ownerId}||'-asset-'||n,1,${spaceId},'READY',true,now() FROM generate_series(1,10000) n`;
+      SELECT ${ownerId}||'-embedding-'||n,${ownerId},'MATERIAL',${ownerId}||'-asset-'||n,1,${spaceId},'READY',true,now() FROM generate_series(1,10000) n`;
     await db.$executeRaw`
       INSERT INTO "EagleVectorTagSuggestion" (id,"ownerId","libraryMode","assetId","suggestedTagId","embeddingId","snapshotId","generationId","isActive",score,distance,"prototypeRank",status,"invalidatedAt","updatedAt")
-      SELECT ${ownerId}||'-suggestion-'||n||'-'||h,${ownerId},'PHOTO',${ownerId}||'-asset-'||n,
+      SELECT ${ownerId}||'-suggestion-'||n||'-'||h,${ownerId},'MATERIAL',${ownerId}||'-asset-'||n,
         ${ownerId}||'-tag-'||(n%3),${ownerId}||'-embedding-'||n,${ownerId}||'-snapshot-'||(n%3),${spaceId},h<>1,CASE WHEN h=0 THEN (n%1000)/2000.0 ELSE 0.99 END,0.1,0,
         'PENDING'::"EagleVectorSuggestionStatus",CASE WHEN h=2 THEN now() ELSE NULL END,now()
       FROM generate_series(1,10000) n CROSS JOIN generate_series(0,2) h`;
     for (const table of ['EagleAsset', 'EagleAssetManualTag', 'EagleVectorTagSuggestion'])
       await db.$executeRawUnsafe(`ANALYZE "${table}"`);
-    const service = new EagleVectorService(db, 'PHOTO');
+    const service = new EagleVectorService(db, 'MATERIAL');
     for (const [tagId, expectedIndex] of [
       [undefined, 'EagleVectorTagSuggestion_review_score_idx'],
       [`${ownerId}-tag-1`, 'EagleVectorTagSuggestion_review_tag_score_idx'],
@@ -171,7 +171,8 @@ test('saved review stays model-independent and publishes forty items atomically 
         preprocessingVersion: 'test',
       },
     });
-    for (const mode of ['MATERIAL', 'PHOTO']) {
+    const mode = 'MATERIAL';
+    {
       const tagId = randomUUID(),
         snapshotId = randomUUID();
       await db.eagleManualTag.create({
@@ -261,14 +262,6 @@ test('saved review stays model-independent and publishes forty items atomically 
       assert.deepEqual(summary, { suggestions: { unclassified: 43, pending: 43 } });
       await assert.rejects(
         service.reviewSuggestions('other-owner', [ids[0]], 'ACCEPT'),
-        (error) => error.getStatus() === 404,
-      );
-      await assert.rejects(
-        new EagleVectorService(db, mode === 'PHOTO' ? 'MATERIAL' : 'PHOTO').reviewSuggestions(
-          ownerId,
-          [ids[0]],
-          'ACCEPT',
-        ),
         (error) => error.getStatus() === 404,
       );
       // A stale member must roll back the entire selection, including earlier valid members.

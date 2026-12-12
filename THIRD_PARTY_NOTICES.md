@@ -74,32 +74,20 @@ source, license, and modification details.
 Run `npm run oss:check` before a release. A release process should also generate
 an SBOM from the exact container images or artifacts being published.
 
-## Photo metadata and maps
+## Photo metadata
 
-Photo metadata parsing uses `exifr` (MIT). Interactive maps use Leaflet
-(BSD-2-Clause). Self-hosted vector maps use protomaps-leaflet 5.1.0 (BSD-3-Clause),
-@protomaps/basemaps (BSD-3-Clause) and PMTiles (BSD-3-Clause). Public
-Protomaps/OpenStreetMap geographic data is downloaded separately under ODbL-1.0
-with visible attribution. The bundled Natural Earth overview remains a fallback.
-Map viewing makes no requests to third-party tile services. Photography metadata
-remains in the local application database.
+Photography metadata is parsed with `exifr` (MIT). Photography metadata remains
+in the local application database.
 
-## Local photo face models
+## City reference data
 
-The optional `services/photo-face` subprocess uses OpenCV and NumPy. Its pinned
-YuNet detector weights are published by OpenCV Zoo under MIT, and SFace recognizer
-weights under Apache-2.0. Weights are downloaded separately with SHA-256 verification;
-the downloader retains each upstream model license beside the model file. See
-`services/photo-face/README.md` for exact upstream sources and runtime setup.
-
-## Local photo map data
-
-The photo map bundles Natural Earth 1:50m land geometry and 1:10m populated
-places. Natural Earth places this data in the public domain and allows
-modification and redistribution: https://www.naturalearthdata.com/about/terms-of-use/.
-The pinned source revision, source URLs, SHA-256 checksums and transformations
-are recorded in `apps/web/src/components/photos/basemap/sources.json`. Normal
-builds use the committed files; map viewing does not contact the data publisher.
+`apps/web/src/components/photos/basemap/cities.json` bundles Natural Earth
+1:10m populated places. Natural Earth places this data in the public domain and
+allows modification and redistribution:
+https://www.naturalearthdata.com/about/terms-of-use/ . The pinned source
+revision, source URL, SHA-256 checksum and transformation are recorded in
+`sources.json` beside it. The web application shows no map any more; the file
+is still copied into the Android build.
 
 ## Camera RAW decoding
 
@@ -119,16 +107,6 @@ Source: https://github.com/darktable-org/rawspeed/commit/70d3725 .
 The data is distributed under Creative Commons Attribution-ShareAlike 3.0
 (https://creativecommons.org/licenses/by-sa/3.0/). The data remains separately
 licensed under those terms; no RawSpeed decoder code is included.
-
-## Self-hosted vector geography
-
-The optional regional archive is extracted from https://build.protomaps.com/20261023.pmtiles
-using https://github.com/protomaps/go-pmtiles (BSD-3-Clause). Protomaps basemap
-sources and attribution: https://docs.protomaps.com/basemaps/downloads .
-OpenStreetMap data: https://www.openstreetmap.org/copyright ; ODbL:
-https://opendatacommons.org/licenses/odbl/1-0/ . Preserve source attribution and
-applicable database sharing obligations when redistributing map archives.
-Geographic archives are separate from the Apache-2.0 application source.
 
 ## Basic color quantization
 

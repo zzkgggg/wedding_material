@@ -85,14 +85,14 @@ test('duplicate reads use scoped SQL projections without rebuilding visual match
   const service = new EagleDuplicateService(
     prisma as unknown as PrismaService,
     {} as ObjectStorageService,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.list('owner', false, {});
   assert.equal(result.totalGroups, 0);
   assert.equal(calls.length, 3);
   for (const query of calls) {
     assert.ok(query.values.includes('owner'));
-    assert.ok(query.values.includes('PHOTO'));
+    assert.ok(query.values.includes('MATERIAL'));
     assert.ok(query.sql.includes('deletedAt'));
   }
   assert.ok(

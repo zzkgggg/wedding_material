@@ -1,6 +1,5 @@
 import { isCameraVideoMime, mediaExecutionGuard } from '@sekereagle/library-core';
 import { RemoteMediaUnavailableError } from '../remote-media';
-import { facesJob } from './faces-job';
 import { imageJob } from './image-job';
 import { loadJobAsset } from './job-asset';
 import { videoJob } from './video-job';
@@ -23,7 +22,6 @@ export const assetJob: JobHandler = async (execution) => {
   }
   if (remoteRequired && !asset.mimeType.startsWith('image/') && !isCameraVideoMime(asset.mimeType))
     throw new RemoteMediaUnavailableError();
-  if (job.kind === 'ANALYZE_PHOTO_FACES') return facesJob(execution, asset);
   if (asset.mimeType.startsWith('image/')) return imageJob(execution, asset);
   return videoJob(execution, asset);
 };

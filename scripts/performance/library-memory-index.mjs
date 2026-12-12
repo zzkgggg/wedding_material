@@ -8,9 +8,7 @@ const count = Number(process.argv.find((value) => /^\d+$/.test(value)) ?? 127549
 assert.ok(Number.isSafeInteger(count) && count > 0);
 globalThis.gc?.();
 const baseline = process.memoryUsage().rss;
-const indexes = ['MATERIAL', 'PHOTO'].map(
-  (mode) => new LibraryMemoryIndex('synthetic-owner', mode),
-);
+const indexes = ['MATERIAL'].map((mode) => new LibraryMemoryIndex('synthetic-owner', mode));
 const started = performance.now();
 for (const [at, index] of indexes.entries()) {
   const amount = at === 0 ? Math.ceil(count / 2) : Math.floor(count / 2);
@@ -37,28 +35,17 @@ for (const [at, index] of indexes.entries()) {
     chronologicalAt: new Date(1760000000000 + i * 1000),
     updatedAt: new Date(1760000000000 + i * 1000),
     annotation: { description: `示例说明 ${i}`, sourceUrl: `https://example.invalid/${i}` },
-    photoMetadata: {
-      cameraModel: i % 5 ? 'camera' : null,
-      lensModel: 'lens',
-      latitude: null,
-      longitude: null,
-    },
-    photoLocation: null,
     manualTagLinks: Array.from({ length: i % 3 }, (_, j) => ({
       tagId: `manual-${j}`,
       tag: { normalizedName: `标签 ${j}` },
     })),
     aiTagLinks: Array.from({ length: i % 6 }, (_, j) => ({ aiTagId: `ai-${j}`, status: 'ACTIVE' })),
-    photoFaces: i % 10 ? [] : [{ personId: 'person', isCurrent: true, assetRevision: 0 }],
-    statisticsFact:
-      index.libraryMode === 'PHOTO'
-        ? {
-            day: new Date(1600000000000 + (i % 6000) * 86400000).toISOString().slice(0, 10),
-            camera: 'camera',
-            lens: 'lens',
-            device: 'camera',
-          }
-        : null,
+    statisticsFact: {
+      day: new Date(1600000000000 + (i % 6000) * 86400000).toISOString().slice(0, 10),
+      camera: 'camera',
+      lens: 'lens',
+      device: 'camera',
+    },
     colorAnalyses: [
       {
         id: `palette-${i}`,
@@ -84,11 +71,11 @@ const loadAndSortMs = performance.now() - started;
 globalThis.gc?.();
 const cases = {
   firstPage: { format: 'jpg' },
-  noCameraSnapshotMatch: { photoMetadata: { is: { cameraModel: 'nonexistent' } } },
-  noCameraMatch: { photoMetadata: { is: { cameraModel: 'nonexistent' } } },
+  noAnnotationSnapshotMatch: { annotation: { is: { description: 'nonexistent' } } },
+  noAnnotationMatch: { annotation: { is: { description: 'nonexistent' } } },
   noColorMatch: { colorMatch: '#ff0000' },
   noTagMatch: { manualTagLinks: { some: { tagId: 'nonexistent' } } },
-  negatedCamera: { NOT: { photoMetadata: { is: { cameraModel: 'camera' } } } },
+  negatedAnnotation: { NOT: { annotation: { is: { description: `示例说明 1` } } } },
 };
 const samples = {};
 for (const [name, where] of Object.entries(cases)) {
@@ -96,7 +83,7 @@ for (const [name, where] of Object.entries(cases)) {
   for (let i = 0; i < 110; i++) {
     const begin = performance.now();
     const pages = indexes.map((index) =>
-      (name === 'noCameraSnapshotMatch' ? index.snapshot() : index).page(
+      (name === 'noAnnotationSnapshotMatch' ? index.snapshot() : index).page(
         where,
         'chronologicalAt',
         'desc',
@@ -116,7 +103,7 @@ log(
   JSON.stringify(
     {
       count,
-      modes: 2,
+      modes: 1,
       loadAndSortMs: Math.round(loadAndSortMs),
       incrementalRssMiB: Math.round((process.memoryUsage().rss - baseline) / 1048576),
       rssMiB: Math.round(rssMiB),

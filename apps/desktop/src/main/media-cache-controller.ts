@@ -62,7 +62,7 @@ interface CacheBackend {
 
 export interface MediaRevokedEvent {
   assetId: string;
-  libraryMode: 'MATERIAL' | 'PHOTO';
+  libraryMode: 'MATERIAL';
   status: number;
 }
 
@@ -441,7 +441,7 @@ function abortError(signal: AbortSignal): Error {
 }
 
 function upstreamPath(media: DesktopMediaIdentity): string {
-  const prefix = media.libraryMode === 'PHOTO' ? '/api/photos' : '/api/eagle';
+  const prefix = '/api/eagle';
   if (media.kind === 'RENDITION') {
     return `${prefix}/assets/${encodeURIComponent(media.assetId)}/renditions/${encodeURIComponent(media.renditionId)}`;
   }

@@ -17,7 +17,7 @@ export class EagleOperationSummaryResponseDto implements AssetOperationSummary {
   @ApiPropertyOptional() privacyChanged?: boolean;
   @ApiProperty() id!: string;
   @ApiProperty({ enum: [...ASSET_OPERATION_KINDS] }) kind!: AssetOperationSummary['kind'];
-  @ApiProperty({ enum: ['MATERIAL', 'PHOTO'] }) libraryMode!: AssetOperationSummary['libraryMode'];
+  @ApiProperty({ enum: ['MATERIAL'] }) libraryMode!: AssetOperationSummary['libraryMode'];
   @ApiProperty() total!: number;
   @ApiProperty() completed!: number;
   @ApiPropertyOptional() skipped?: number;

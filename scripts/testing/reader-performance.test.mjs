@@ -16,10 +16,6 @@ import {
   DEFAULT_LIBRARY_READ_ACTIONS,
   libraryReadObserver,
 } from '../../apps/api/dist/eagle/reader-observability.js';
-import { photoStatisticsFactFieldsSql } from '../../apps/api/dist/photos/photo-statistics-query.js';
-import { readResidentPhotoStatistics } from '../../apps/api/dist/photos/photo-statistics-memory.js';
-import { readResidentPhotoFacets } from '../../apps/api/dist/photos/photo-facets-memory.js';
-import { residentPersonCounts } from '../../apps/api/dist/photos/photo-people-memory.js';
 import {
   readResidentSmartFolderPage,
   withResidentSemanticGraph,
@@ -34,22 +30,21 @@ assertSafeRuntimeTarget({
 assert.equal(new URL(process.env.DATABASE_URL).pathname, '/sekereagle_test');
 const rowCount = Number(process.env.READER_BENCHMARK_ROWS ?? 60000);
 assert.ok(Number.isSafeInteger(rowCount) && rowCount > 0);
-const allActions = 'page,count,statistics,facets,peopleCounts,smartFolderPage,colorPage';
+const allActions = 'page,count,smartFolderPage,colorPage';
 
-test('indexed photo pages and real authenticated HTTP A/B retain identical results and report complete API latency', async () => {
+test('indexed material pages and real authenticated HTTP A/B retain identical results and report complete API latency', async () => {
   const db = new PrismaClient({ adapter: createPrismaAdapter() });
   const ownerId = randomUUID(),
     other = randomUUID();
   let app, server, pool, spaceId;
   const saved = { ...process.env };
   try {
+    // The photo-era partial order indexes were dropped on purpose with the photo
+    // library. The material default gallery pages by import time through its own
+    // partial active-order index; that one index serves public and private-visible reads.
     const indices =
-      await db.$queryRaw`SELECT indexname FROM pg_indexes WHERE tablename='EagleAsset' AND indexname IN ('EagleAsset_photo_active_order_idx','EagleAsset_photo_public_active_order_idx')`;
-    assert.equal(
-      indices.length,
-      2,
-      'both private-visible and public chronological order indices are required',
-    );
+      await db.$queryRaw`SELECT indexname FROM pg_indexes WHERE tablename='EagleAsset' AND indexname='EagleAsset_active_library_order_idx'`;
+    assert.equal(indices.length, 1, 'the material active import-order index is required');
     await db.user.createMany({
       data: [
         {
@@ -66,35 +61,18 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
         },
       ],
     });
-    for (const mode of ['PHOTO', 'MATERIAL'])
-      await db.$executeRaw(Prisma.sql`
+    const mode = 'MATERIAL';
+    await db.$executeRaw(Prisma.sql`
       INSERT INTO "EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize",width,height,rating,"isPrivate","originalObjectKey","chronologicalAt","libraryAddedAt","updatedAt")
       SELECT ${ownerId}||'-'||${mode}||'-'||n,${ownerId},${mode}::"LibraryMode",'IMG_'||n,'IMG_'||n,'img_'||n,'image/jpeg','jpg',20000000,6000,4000,
         CASE WHEN n%100=0 THEN 4 ELSE NULL END,n%5=0,'synthetic/'||${mode}||'/'||n,
         timestamp '2020-01-01'+n*interval '1 hour',timestamp '2026-01-01'+n*interval '1 second',now()
       FROM generate_series(1,${rowCount}::int) n`);
-    await db.$executeRaw(Prisma.sql`INSERT INTO "EaglePhotoMetadata" ("assetId","ownerId","libraryMode","assetRevision","processorVersion","cameraModel","lensModel","capturedAt","capturedLocal","analyzedAt")
-      SELECT id,"ownerId","libraryMode",0,'synthetic','Camera '||(length(id)%4),'Lens '||(length(id)%8),"chronologicalAt",to_char("chronologicalAt",'YYYY-MM-DD"T"HH24:MI:SS'),now()
-      FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='PHOTO'`);
     const [labL, labA, labB] = hexColorLab('#ffffff');
     await db.$executeRaw(Prisma.sql`INSERT INTO "EagleAssetColorAnalysis" (id,"ownerId","libraryMode","assetId","assetRevision","processorVersion",status,"isCurrent","updatedAt")
-      SELECT 'color-'||id,"ownerId","libraryMode",id,0,${COLOR_PALETTE_VERSION},'COMPLETED',true,now() FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='PHOTO'`);
+      SELECT 'color-'||id,"ownerId","libraryMode",id,0,${COLOR_PALETTE_VERSION},'COMPLETED',true,now() FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='MATERIAL'`);
     await db.$executeRaw(Prisma.sql`INSERT INTO "EagleAssetColorSwatch" ("ownerId","libraryMode","analysisId",rank,hex,weight,"labL","labA","labB")
       SELECT "ownerId","libraryMode",id,0,'#ffffff',1,${labL},${labA},${labB} FROM "EagleAssetColorAnalysis" WHERE "ownerId"=${ownerId}`);
-    const personId = randomUUID();
-    await db.eaglePhotoPerson.create({
-      data: {
-        id: personId,
-        ownerId,
-        libraryMode: 'PHOTO',
-        name: 'Synthetic',
-        prototype: [1, ...Array(127).fill(0)],
-        modelVersion: 'synthetic',
-      },
-    });
-    await db.$executeRaw(Prisma.sql`INSERT INTO "EaglePhotoFace" (id,"ownerId","libraryMode","assetId","assetRevision","personId","modelVersion",box,embedding,confidence)
-      SELECT 'face-'||id,"ownerId","libraryMode",id,0,${personId},'synthetic',ARRAY[0,0,10,10]::double precision[],array_fill(0.0::double precision,ARRAY[128]),0.9
-      FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='PHOTO' LIMIT 6000`);
     spaceId = randomUUID();
     const folderId = randomUUID(),
       snapshotId = randomUUID();
@@ -114,19 +92,19 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
       data: {
         id: folderId,
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         name: 'Synthetic',
         normalizedName: 'synthetic',
         queryJson: { version: 2, conditions: [], semantic },
       },
     });
     await db.$executeRaw(Prisma.sql`INSERT INTO "EagleAssetEmbedding" (id,"ownerId","libraryMode","assetId","assetRevision","spaceId",status,"isCurrent","updatedAt")
-      SELECT 'embedding-'||id,"ownerId","libraryMode",id,0,${spaceId},'READY',true,now() FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='PHOTO' LIMIT 6000`);
+      SELECT 'embedding-'||id,"ownerId","libraryMode",id,0,${spaceId},'READY',true,now() FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='MATERIAL' LIMIT 6000`);
     await db.eagleSmartFolderSemanticSnapshot.create({
       data: {
         id: snapshotId,
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         folderId,
         intentKey: createHash('sha256')
           .update(JSON.stringify([semantic.text, semantic.breadth, spaceId]))
@@ -143,17 +121,25 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
     );
     await db.$executeRaw(Prisma.sql`INSERT INTO "EagleSmartFolderSemanticMatch" ("ownerId","libraryMode","snapshotId","embeddingId",similarity)
       SELECT "ownerId","libraryMode",${snapshotId},id,0.9 FROM "EagleAssetEmbedding" WHERE "ownerId"=${ownerId} AND "spaceId"=${spaceId}`);
-    await db.$executeRawUnsafe('ANALYZE "EagleAsset"');
+    // Tell the planner about every table the fixture has just filled. Autovacuum reaches each
+    // one about a minute later at an unpredictable moment, and until then it may nest one full
+    // scan of the owner's swatches inside every colour analysis: sixty thousand assets then never
+    // produce a page. This test measures a planner that knows the library.
+    await db.$executeRawUnsafe(
+      'ANALYZE "EagleAsset", "EagleAssetColorAnalysis", "EagleAssetColorSwatch", "EagleAssetEmbedding", "EagleSmartFolderSemanticMatch"',
+    );
+    // The material default page orders by import time (ADDED_AT), not the
+    // retired photo capture-time sort.
     for (const privateVisible of [false, true]) {
       const result = await db.$queryRaw(
-        Prisma.sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT id FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='PHOTO' AND "deletedAt" IS NULL ${privateVisible ? Prisma.empty : Prisma.sql`AND NOT "isPrivate"`} ORDER BY "chronologicalAt" DESC,id DESC LIMIT 41`,
+        Prisma.sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT id FROM "EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='MATERIAL' AND "deletedAt" IS NULL ${privateVisible ? Prisma.empty : Prisma.sql`AND NOT "isPrivate"`} ORDER BY "libraryAddedAt" DESC,id DESC LIMIT 41`,
       );
       const explain = result[0]['QUERY PLAN'][0];
       const scans = [];
       function visit(node) {
         assert.ok(
           !['Sort', 'Incremental Sort'].includes(node['Node Type']),
-          'default photo page must not scan then sort',
+          'default asset page must not scan then sort',
         );
         if (node['Index Name'])
           scans.push({
@@ -165,11 +151,15 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
       }
       visit(explain.Plan);
       assert.ok(
-        scans.some((scan) => scan.index.includes('photo_') && scan.rows * scan.loops <= 410),
+        scans.some(
+          (scan) =>
+            scan.index === 'EagleAsset_active_library_order_idx' && scan.rows * scan.loops <= 410,
+        ),
+        `default material page must read the active import-order index: ${JSON.stringify(scans)}`,
       );
       log(
         JSON.stringify({
-          fixture: 'photo chronological index',
+          fixture: 'import order index',
           privateVisible,
           selectionMs: explain['Execution Time'],
           scans,
@@ -194,12 +184,12 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
     );
     await db.$executeRaw(Prisma.sql`
       INSERT INTO trash_plan_probe."EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize","isPrivate","originalObjectKey","chronologicalAt","libraryAddedAt","updatedAt")
-      SELECT 'probe-active-'||n,${ownerId},'PHOTO','IMG_'||n,'IMG_'||n,'img_'||n,'image/jpeg','jpg',20000000,n%5=0,'synthetic/probe/active/'||n,
+      SELECT 'probe-active-'||n,${ownerId},'MATERIAL','IMG_'||n,'IMG_'||n,'img_'||n,'image/jpeg','jpg',20000000,n%5=0,'synthetic/probe/active/'||n,
         timestamp '2020-01-01'+n*interval '1 hour',timestamp '2026-01-01'+n*interval '1 second',now()
       FROM generate_series(1,120000) n`);
     await db.$executeRaw(Prisma.sql`
       INSERT INTO trash_plan_probe."EagleAsset" (id,"ownerId","libraryMode","originalName","displayName","normalizedDisplayName","mimeType",format,"byteSize","isPrivate","originalObjectKey","chronologicalAt","libraryAddedAt","deletedAt","purgeAfter","updatedAt")
-      SELECT 'probe-trash-'||n,${ownerId},'PHOTO','TRASH_'||n,'TRASH_'||n,'trash_'||n,'image/jpeg','jpg',20000000,n%5=0,'synthetic/probe/trash/'||n,
+      SELECT 'probe-trash-'||n,${ownerId},'MATERIAL','TRASH_'||n,'TRASH_'||n,'trash_'||n,'image/jpeg','jpg',20000000,n%5=0,'synthetic/probe/trash/'||n,
         timestamp '2020-01-01'+n*interval '1 hour',timestamp '2026-01-01'+n*interval '1 second',timestamp '2026-11-01'+n*interval '1 minute',NULL,now()
       FROM generate_series(1,13000) n`);
     await db.$executeRawUnsafe('ANALYZE trash_plan_probe."EagleAsset"');
@@ -208,7 +198,7 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
       WHERE schemaname='trash_plan_probe' AND tablename='EagleAsset'`;
     for (const privateVisible of [false, true]) {
       const result = await db.$queryRaw(
-        Prisma.sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT id FROM trash_plan_probe."EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='PHOTO' AND "deletedAt" IS NOT NULL AND "purgeAfter" IS NULL ${privateVisible ? Prisma.empty : Prisma.sql`AND NOT "isPrivate"`} ORDER BY "deletedAt" DESC,id DESC LIMIT 41`,
+        Prisma.sql`EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT id FROM trash_plan_probe."EagleAsset" WHERE "ownerId"=${ownerId} AND "libraryMode"='MATERIAL' AND "deletedAt" IS NOT NULL AND "purgeAfter" IS NULL ${privateVisible ? Prisma.empty : Prisma.sql`AND NOT "isPrivate"`} ORDER BY "deletedAt" DESC,id DESC LIMIT 41`,
       );
       const explain = result[0]['QUERY PLAN'][0];
       const planText = JSON.stringify(explain.Plan);
@@ -259,14 +249,9 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
     await db.$executeRawUnsafe('DROP SCHEMA trash_plan_probe CASCADE');
     await db.$executeRawUnsafe('ANALYZE "EagleAsset"');
     pool = createLibraryReadPool(process.env.DATABASE_URL);
-    const store = new LibraryReadStore(pool, photoStatisticsFactFieldsSql());
-    for (const libraryMode of ['PHOTO', 'MATERIAL'])
-      await store.synchronize({ ownerId, libraryMode });
+    const store = new LibraryReadStore(pool);
+    await store.synchronize({ ownerId, libraryMode: 'MATERIAL' });
     server = createLibraryReaderServer(store, 'synthetic-reader', 2097152, {
-      statistics: (index, privacy, query) =>
-        readResidentPhotoStatistics(pool, index, privacy, query),
-      facets: (index, privacy) => readResidentPhotoFacets(pool, index, privacy),
-      peopleCounts: residentPersonCounts,
       semanticQuery: (index, ids, read) =>
         withResidentSemanticGraph(index, ids, (graph, view) => read(graph.context, view)),
       smartFolderPage: (index, options, signal) =>
@@ -331,42 +316,14 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
       ],
     };
     const cases = [
-      ['photo-page', '/api/photos/assets?limit=40'],
       ['material-page', '/api/eagle/assets?limit=40'],
-      ['count-all', '/api/photos/assets/filter-count', { query: { version: 2, conditions: [] } }],
-      ['count-rating', '/api/photos/assets/filter-count', { query: rating }],
-      [
-        'count-captured',
-        '/api/photos/assets/filter-count',
-        {
-          query: {
-            version: 2,
-            conditions: [
-              {
-                id: 'capture',
-                match: 'ALL',
-                result: 'MATCH',
-                rules: [
-                  {
-                    id: 'date',
-                    field: 'CAPTURED_AT',
-                    operator: 'BETWEEN',
-                    value: ['2020-01-01', '2020-02-01'],
-                  },
-                ],
-              },
-            ],
-          },
-        },
-      ],
-      ['statistics', '/api/photos/photography/statistics?grain=month&groupBy=camera'],
-      ['facets', '/api/photos/photography/facets'],
-      ['people', '/api/photos/photography/people?view=ALL&projection=cards'],
+      ['count-all', '/api/eagle/assets/filter-count', { query: { version: 2, conditions: [] } }],
+      ['count-rating', '/api/eagle/assets/filter-count', { query: rating }],
       [
         'semantic',
-        `/api/photos/assets?limit=40&smartFolderOrder=RELEVANCE&smartFolderId=${folderId}`,
+        `/api/eagle/assets?limit=40&smartFolderOrder=RELEVANCE&smartFolderId=${folderId}`,
       ],
-      ['color', '/api/photos/assets?limit=40&color=%23ffffff'],
+      ['color', '/api/eagle/assets?limit=40&color=%23ffffff'],
     ];
     const invoke = async (path, body) => {
       const start = performance.now();
@@ -411,14 +368,9 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
           if (n >= 2) samples[mode].push(result.ms);
         }
       const expectedAction = {
-        'photo-page': 'page',
         'material-page': 'page',
         'count-all': 'count',
         'count-rating': 'count',
-        'count-captured': 'count',
-        statistics: 'statistics',
-        facets: 'facets',
-        people: 'peopleCounts',
         semantic: 'smartFolderPage',
         color: 'colorPage',
       }[label];
@@ -449,31 +401,6 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
         }),
       );
     }
-    process.env.EAGLE_READER_ACTIONS = DEFAULT_LIBRARY_READ_ACTIONS;
-    const before = libraryReadObserver.snapshot().actions.facets.attempts;
-    const started = performance.now();
-    const writer = db.eagleAsset.updateMany({
-      where: { ownerId, libraryMode: 'PHOTO', rating: null },
-      data: { rating: 2 },
-    });
-    const [, duringWrite] = await Promise.all([writer, invoke('/api/photos/photography/facets')]);
-    await store.synchronize({ ownerId, libraryMode: 'PHOTO' });
-    process.env.EAGLE_READER_ACTIONS = allActions;
-    const afterWrite = await invoke('/api/photos/photography/facets');
-    assert.deepEqual(
-      afterWrite.data,
-      duringWrite.data,
-      'rating writes do not change photography facets',
-    );
-    assert.equal(libraryReadObserver.snapshot().actions.facets.attempts, before + 2);
-    log(
-      JSON.stringify({
-        fixture: 'reader during and after concurrent bulk write',
-        duringWriteApiMs: duringWrite.ms,
-        afterWriteApiMs: afterWrite.ms,
-        writeAndCatchupMs: performance.now() - started,
-      }),
-    );
     const diagnostic = await fetch(origin + diagnostics, { headers: { cookie } });
     assert.equal(diagnostic.status, 200);
     const metrics = await diagnostic.json();
@@ -490,15 +417,12 @@ test('indexed photo pages and real authenticated HTTP A/B retain identical resul
     // deletion still passes the database's ordinary foreign-key checks.
     await db.eagleSmartFolder.deleteMany({ where: { ownerId } });
     for (const child of [
-      db.eaglePhotoFace,
       db.eagleAssetColorSwatch,
       db.eagleAssetColorAnalysis,
-      db.eaglePhotoMetadata,
       db.eagleAssetEmbedding,
     ])
       await child.deleteMany({ where: { ownerId } });
     await db.eagleAsset.deleteMany({ where: { ownerId: { in: [ownerId, other] } } });
-    await db.eaglePhotoPerson.deleteMany({ where: { ownerId } });
     if (spaceId) await db.eagleEmbeddingSpace.deleteMany({ where: { id: spaceId } });
     await db.eagleLibraryReadState.deleteMany({ where: { ownerId: { in: [ownerId, other] } } });
     await db.user.deleteMany({ where: { id: { in: [ownerId, other] } } });

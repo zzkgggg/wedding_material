@@ -11,8 +11,6 @@ export interface DuplicateFilterMember {
   width: number | null;
   height: number | null;
   format: string;
-  capturedAt: Date | null;
-  capturedLocal: string | null;
   edited: boolean;
 }
 export function matchesDuplicateFilters(rows: DuplicateFilterMember[], filters: DuplicateListDto) {
@@ -32,13 +30,6 @@ export function partitionDuplicateMembers(
       continue;
     const values: Array<string | number | bigint | null | undefined> = [];
     if (filters.sameName === 'true') values.push(row.originalName);
-    if (filters.sameCapturedAt === 'true')
-      values.push(
-        (row.capturedLocal ?? row.capturedAt?.toISOString().replace(/Z$/, ''))?.replace(
-          /(\.\d*?[1-9])0+$|\.0+$/,
-          '$1',
-        ),
-      );
     if (filters.sameDimensions === 'true') {
       if (!row.width || !row.height) continue;
       values.push(row.width, row.height);
@@ -100,10 +91,8 @@ async function readConditionalReview(
         WHERE ${input.protectEdits === 'true'} AND e."ownerId"=${ownerId}
           AND e."libraryMode"=${libraryMode}::"LibraryMode" AND e."baseAssetId" IS NOT NULL
       ) SELECT a.id,a."originalName",a."byteSize",a.width,a.height,a.format,
-        p."capturedAt",p."capturedLocal",(e.id IS NOT NULL) AS edited
+        (e.id IS NOT NULL) AS edited
         FROM "EagleAsset" a LEFT JOIN protected e ON e.id=a.id
-        LEFT JOIN "EaglePhotoMetadata" p ON p."ownerId"=a."ownerId" AND p."libraryMode"=a."libraryMode"
-          AND p."assetId"=a.id AND p."assetRevision"=a."mediaRevision"
         WHERE a."ownerId"=${ownerId} AND a."libraryMode"=${libraryMode}::"LibraryMode"
           AND a.id=ANY(${ids}::text[]) AND a."deletedAt" IS NULL AND a."purgeAfter" IS NULL
           AND NOT a."storageTransferredOut" AND (${includePrivate} OR NOT a."isPrivate")`;
@@ -168,7 +157,6 @@ async function readConditionalReview(
       state.revision,
       input.sameVisual,
       input.sameName,
-      input.sameCapturedAt,
       input.sameDimensions,
       input.sameFormat,
       input.sameBytes,

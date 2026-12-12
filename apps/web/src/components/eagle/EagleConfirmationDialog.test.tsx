@@ -61,7 +61,7 @@ it('can focus the native modal when every action is disabled by its caller', () 
 it('keeps irreversible empty-trash wording and delegates the decision without adding network work', () => {
   const close = vi.fn(),
     confirm = vi.fn();
-  render(<EagleTrashConfirmation mode="PHOTO" onClose={close} onConfirm={confirm} />);
+  render(<EagleTrashConfirmation onClose={close} onConfirm={confirm} />);
   const modal = screen.getByRole('alertdialog', { name: '确认清空回收站' });
   expect(modal).toHaveAccessibleDescription(expect.stringContaining('包括尚未加载的项目'));
   expect(within(modal).getByRole('button', { name: '取消' })).toHaveFocus();

@@ -1,6 +1,8 @@
 # 相机照片与视频格式
 
-素材和照片使用同一份格式策略、上传校验和媒体处理链路。允许导入原文件不等于让浏览器直接解码原文件：RAW 生成 sRGB 图片预览，相机视频生成 H.264／AAC MP4 播放副本，下载仍返回未经转码的原始字节。
+> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
+
+图库使用同一份格式策略、上传校验和媒体处理链路。允许导入原文件不等于让浏览器直接解码原文件：RAW 生成 sRGB 图片预览，相机视频生成 H.264／AAC MP4 播放副本，下载仍返回未经转码的原始字节。
 
 ## 格式范围
 
@@ -12,7 +14,7 @@
 
 视频编码白名单包含 H.264、HEVC、ProRes、DNxHD、MPEG-2、MPEG-4 Part 2、MJPEG、DV、H.263。容器相同不代表所有编码都受支持；ProRes RAW、BRAW、R3D 等视频 RAW 不在本轮范围内。RAW 是否可解码取决于运行环境中的 LibRaw 版本和具体机型／压缩方式，不能仅凭扩展名宣称所有相机均已验证。RAW 的 256／512 缩略图优先使用内嵌相机 JPEG，按其 EXIF 方向（缺失时读取 RAW 方向）归一化，保留内嵌色彩配置并由共用编码器转换到 sRGB。预览缺失、损坏、非 JPEG、最长边不足 512 或超过 64 MiB／5000 万像素预算时回退到显影来源。原件仍须通过 LibRaw 验证；原始尺寸与摄影信息仍读取原片，不以 JPEG 覆盖。普通大图、金字塔和编辑副本继续使用独立显影来源，采用解码器默认亮度策略、相机白平衡和通用 sRGB 输出，不等同于厂商显影软件；视频预览暂未提供完整 HDR 色彩管理。
 
-RAW 的拍摄时间、镜头、GPS 等元数据取决于原文件与 EXIF 解析器支持。普通 TIFF／DNG 等可读字段沿用现有摄影信息模块；不能把生成预览成功视作所有专有 MakerNote 或 CR3 元数据均已支持。本轮不增加视频的人物识别或视频摄影元数据管理。
+RAW 的拍摄时间、镜头、GPS 等元数据取决于原文件与 EXIF 解析器支持。普通 TIFF／DNG 等可读字段沿用现有摄影信息模块；不能把生成预览成功视作所有专有 MakerNote 或 CR3 元数据均已支持。本轮不增加视频摄影元数据管理。
 
 ## 资源限制与安全边界
 
@@ -56,7 +58,7 @@ CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" npm run smoke:camera-
 
 该测试生成自己的 Bayer DNG、TIFF、视频测试图案，经过 API 内容校验、worker 图片解码或视频转码，检查原文件 SHA-256 不变、派生预览和伪装文件拒绝。GitHub Actions 在安装原生测试运行环境后执行同一 smoke。测试 DNG 与视频图案是合成条件，不冒充真实拍摄样本。
 
-`PHOTO_WORKBENCH_CAMERA=1` 启用独立工作台的相机格式验收：七种样本分别通过真实 HTTP 上传到素材和照片，等待 worker 处理，逐一校验原文件哈希、视频 Range 读取、跨模式 404，并将原图和派生对象复制恢复后比较哈希。运行时还须设置 `CAMERA_RAW_PYTHON`，并为生成合成 DNG 安装上述测试依赖。
+`PHOTO_WORKBENCH_CAMERA=1` 启用独立工作台的相机格式验收：七种样本分别通过真实 HTTP 上传到素材库，等待 worker 处理，逐一校验原文件哈希、视频 Range 读取，并将原图和派生对象复制恢复后比较哈希。运行时还须设置 `CAMERA_RAW_PYTHON`，并为生成合成 DNG 安装上述测试依赖。
 
 本机额外下载的 Canon 40D sRAW CR2 样本来自 [rawpy 测试数据](https://github.com/letmaik/rawpy/tree/main/test)，原提供者为 rawsamples.ch，许可见其 [README](https://github.com/letmaik/rawpy/blob/main/test/README.txt)（CC BY-NC-SA 4.0）。样本仅用于本地非商业验证，不随仓库或镜像分发。来源、大小和哈希记录在忽略目录中的 `camera-public-source.json`；可用 `CAMERA_TEST_RAW` 显式传入公开样本运行额外解码测试，默认 CI 不下载第三方照片。
 
@@ -73,7 +75,7 @@ CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" \
   node scripts/testing/camera-device-audit.mjs /path/to/photo.RAF /path/to/photo.NEF /path/to/photo.DNG
 ```
 
-测试只读取本地文件，不上传样本；结果记录在忽略目录 `.omx/artifacts/camera-device-audit.json`。公开 RAF／NEF 测试样本来自 [raw.pixls.us](https://raw.pixls.us/)，每份样本的来源、许可、压缩模式及 SHA-256 记录在本地样本 manifest 中，不随仓库分发照片。小米 DNG 使用本机既有四份 17 Ultra 实拍样本。合成 DNG 的双模式 HTTP 验收还检查显影副本鉴权、PNG 独立副本保存、跨模式拒绝，以及旧 RAW 缺少编辑副本时的扫描修复。
+测试只读取本地文件，不上传样本；结果记录在忽略目录 `.omx/artifacts/camera-device-audit.json`。公开 RAF／NEF 测试样本来自 [raw.pixls.us](https://raw.pixls.us/)，每份样本的来源、许可、压缩模式及 SHA-256 记录在本地样本 manifest 中，不随仓库分发照片。小米 DNG 使用本机既有四份 17 Ultra 实拍样本。合成 DNG 的 HTTP 验收还检查显影副本鉴权、PNG 独立副本保存，以及旧 RAW 缺少编辑副本时的扫描修复。
 
 本次实拍验收覆盖如下，不将机型列表代替实拍结果：
 
@@ -93,7 +95,7 @@ CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" \
 
 API 与 worker 均安装 ExifTool（worker 使用）和 Debian bookworm-backports 的 libheif-examples／libheif-plugin-libde265；上传与预览共用 media-core 的 HEIF 解码，保留 MIME、总像素、大小、超时、进程环境与输出预算，禁止关闭 libheif 安全限制。解码依赖缺失时，worker 重试而非将空摄影信息标记为成功。
 
-已有照片可用 worker 镜像中的 `apps/worker/dist/photo-metadata-refresh.js` 补读。首个参数是明确资源清单文件，每项仅含 assetId、sha256、mediaRevision，最多 100 项且必须属于同一个账号的 PHOTO；默认仅输出计划，附加 `--apply` 才写入。先完成备份与安全目标检查。命令核对当前媒体版本、未删除状态、原片大小与 SHA，在资源行锁内复核并复用原有摄影持久化函数；保留既有像素分析、不覆盖继承了原片拍摄信息的编辑副本、不重新生成缩略图、不全库扫描。它不修改原片、素材、模型或数据库 schema。
+当时的补读工具 `photo-metadata-refresh.js` 只服务照片图库，已随其退役删除；现行图库的摄影信息在上传与处理链路内直接读取原文件，没有单独的补读入口。
 
 ### 群晖本轮发布与真实样本复验
 
@@ -109,7 +111,7 @@ API 与 worker 均安装 ExifTool（worker 使用）和 Debian bookworm-backport
 
 本轮 38 份试导入 RAW 均成功读取内嵌 JPEG；六个代表机型涵盖 GFX100S、X-Pro3、Nikon Z5、D7000 与两款小米 DNG。回归覆盖缺失、损坏、非 JPEG、尺寸／字节预算、过小预览、EXIF／RAW 方向、ICC 保留和输出写入失败；显影来源不会被小预览替换。
 
-既有 RAW 通过 worker 的 `raw-preview-refresh.js` 和同样的精确版本清单重新生成派生图片；默认预演，`--apply` 在账号／PHOTO／原始 RAW／SHA／媒体版本复核和行锁内创建现有 GENERATE_RENDITIONS 任务。任务按显影策略版本去重，重试不新增照片，不更改原件、摄影时间或模式归属。仅重建明确授权的样本，不自动扫描全库。
+当时的 `raw-preview-refresh.js` 重建工具也已随照片图库退役删除；缺编辑副本的旧资源仍可通过处理页“扫描缺失任务”按当前规则补齐。
 
 入库检查 HEIC/HEIF 时只读取原片校验值和同一有界原生工具的主图尺寸、格式及总像素，不展开 RGB；后台生成预览时再解码。视频设置 `EAGLE_VIDEO_TRANSCODING_ENABLED=false` 时仅从原片抽取封面，播放副本保留为暂停的后台版本化任务；封面可以浏览，暂停期间新视频尚不能在网页播放，原片可下载。
 

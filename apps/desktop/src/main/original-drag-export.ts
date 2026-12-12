@@ -13,9 +13,9 @@ const DRAG_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 
 export const ORIGINAL_DRAG_EXPORT_TTL_MS = 60 * 60 * 1_000;
 
-export type OriginalLibraryMode = 'MATERIAL' | 'PHOTO';
+export type OriginalLibraryMode = 'MATERIAL';
 export function parseOriginalLibraryMode(input: unknown): OriginalLibraryMode {
-  if (input !== 'MATERIAL' && input !== 'PHOTO') throw new Error('图库模式无效。');
+  if (input !== 'MATERIAL') throw new Error('图库模式无效。');
   return input;
 }
 type FetchOriginal = (

@@ -4,7 +4,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { EagleService } from './eagle.service';
 
-for (const mode of ['MATERIAL', 'PHOTO'] as const) {
+for (const mode of ['MATERIAL'] as const) {
   test(`${mode} clear uses a bounded budget and rechecks authorization before commit`, async () => {
     let received: { timeout?: number } | undefined;
     const settings: unknown[][] = [];
@@ -88,7 +88,7 @@ test('clear validates its own budget before entering a transaction', async () =>
           },
         } as never,
         undefined,
-        'PHOTO',
+        'MATERIAL',
       );
       await assert.rejects(service.emptyTrashBatch('owner'), /EAGLE_EMPTY_TRASH_TIMEOUT_MS/);
       assert.equal(entered, false);
@@ -107,7 +107,7 @@ test('clear preserves domain/security errors', async () => {
       },
     } as never,
     undefined,
-    'PHOTO',
+    'MATERIAL',
   );
   await assert.rejects(service.emptyTrashBatch('owner'), (error: unknown) => error === failure);
 });

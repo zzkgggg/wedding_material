@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Pool } from 'pg';
 import { LibraryReadStore, readMemoryAssets } from './reader-store';
 
-const scope = { ownerId: 'owner', libraryMode: 'PHOTO' as const };
+const scope = { ownerId: 'owner', libraryMode: 'MATERIAL' as const };
 const asset = (rating: number, isPrivate = false) => ({
   ...scope,
   id: 'a',

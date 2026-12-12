@@ -5,7 +5,6 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { BrowserOrPatOriginGuard } from '../auth/browser-or-pat-origin.guard';
-import { PhotoUploadsController } from '../photos/photo-library.module';
 import { PresignUploadPartsDto } from './eagle-upload.dto';
 import { EagleUploadService } from './eagle-upload.service';
 import { EagleUploadController } from './eagle-upload.controller';
@@ -14,52 +13,50 @@ const sessionId = '11111111-1111-4111-8111-111111111111';
 const otherSessionId = '22222222-2222-4222-8222-222222222222';
 
 test('batch presign reads the session once and signs every requested part', async () => {
-  for (const mode of ['MATERIAL', 'PHOTO'] as const) {
-    const queries: unknown[] = [];
-    const signed: string[] = [];
-    const service = new EagleUploadService(
-      {
-        uploadSession: {
-          findFirst: async (input: unknown) => {
-            queries.push(input);
-            return {
-              id: sessionId,
-              objectKey: 'owner/object.jpg',
-              multipartUploadId: 'upload-1',
-              size: BigInt(40 * 1024 * 1024),
-              partSize: 16 * 1024 * 1024,
-            };
-          },
+  const queries: unknown[] = [];
+  const signed: string[] = [];
+  const service = new EagleUploadService(
+    {
+      uploadSession: {
+        findFirst: async (input: unknown) => {
+          queries.push(input);
+          return {
+            id: sessionId,
+            objectKey: 'owner/object.jpg',
+            multipartUploadId: 'upload-1',
+            size: BigInt(40 * 1024 * 1024),
+            partSize: 16 * 1024 * 1024,
+          };
         },
-      } as never,
-      {
-        presignUploadPart: async (key: string, uploadId: string, partNumber: number) => {
-          signed.push(`${key}:${uploadId}:${partNumber}`);
-          return `url-${partNumber}`;
-        },
-      } as never,
-      {} as never,
-      {} as never,
-      mode,
-    );
-    const result = await service.presignParts('authenticated-owner', sessionId, [3, 1, 3]);
-    assert.deepEqual(queries, [
-      {
-        where: {
-          id: sessionId,
-          uploaderId: 'authenticated-owner',
-          status: 'INITIATED',
-          libraryMode: mode,
-        },
-        include: { eagleState: true },
       },
-    ]);
-    assert.deepEqual(signed, ['owner/object.jpg:upload-1:1', 'owner/object.jpg:upload-1:3']);
-    assert.deepEqual(result.parts, [
-      { partNumber: 1, uploadUrl: 'url-1', expiresInSeconds: 900 },
-      { partNumber: 3, uploadUrl: 'url-3', expiresInSeconds: 900 },
-    ]);
-  }
+    } as never,
+    {
+      presignUploadPart: async (key: string, uploadId: string, partNumber: number) => {
+        signed.push(`${key}:${uploadId}:${partNumber}`);
+        return `url-${partNumber}`;
+      },
+    } as never,
+    {} as never,
+    {} as never,
+    'MATERIAL',
+  );
+  const result = await service.presignParts('authenticated-owner', sessionId, [3, 1, 3]);
+  assert.deepEqual(queries, [
+    {
+      where: {
+        id: sessionId,
+        uploaderId: 'authenticated-owner',
+        status: 'INITIATED',
+        libraryMode: 'MATERIAL',
+      },
+      include: { eagleState: true },
+    },
+  ]);
+  assert.deepEqual(signed, ['owner/object.jpg:upload-1:1', 'owner/object.jpg:upload-1:3']);
+  assert.deepEqual(result.parts, [
+    { partNumber: 1, uploadUrl: 'url-1', expiresInSeconds: 900 },
+    { partNumber: 3, uploadUrl: 'url-3', expiresInSeconds: 900 },
+  ]);
 });
 
 test('invalid part numbers are rejected before any storage signing', async () => {
@@ -193,9 +190,7 @@ test('part-number batch DTO rejects empty, out-of-range and injected payloads', 
   );
 });
 
-test('batch presign keeps same-origin protection in both library modes', () => {
-  for (const controller of [EagleUploadController, PhotoUploadsController]) {
-    const handler = Reflect.get(controller.prototype, 'presignParts') as object;
-    assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOrPatOriginGuard]);
-  }
+test('batch presign keeps same-origin protection on the uploads controller', () => {
+  const handler = Reflect.get(EagleUploadController.prototype, 'presignParts') as object;
+  assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOrPatOriginGuard]);
 });

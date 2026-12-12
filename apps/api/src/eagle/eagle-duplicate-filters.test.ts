@@ -11,17 +11,14 @@ const member = (patch: Partial<DuplicateFilterMember> = {}): DuplicateFilterMemb
   width: 1200,
   height: 800,
   format: 'jpeg',
-  capturedAt: new Date('2020-01-01T00:00:00Z'),
-  capturedLocal: null,
   edited: false,
   ...patch,
 });
-test('duplicate filters compare every member; unknown metadata is not equal evidence', () => {
+test('duplicate filters compare every member; capture time no longer participates', () => {
   const rows = [member(), member({ id: 'two' })];
   assert.equal(
     matchesDuplicateFilters(rows, {
       sameName: 'true',
-      sameCapturedAt: 'true',
       sameDimensions: 'true',
       sameFormat: 'true',
       sameBytes: 'true',
@@ -31,18 +28,11 @@ test('duplicate filters compare every member; unknown metadata is not equal evid
   );
   for (const [field, patch] of [
     ['sameName', { originalName: 'different.jpg' }],
-    ['sameCapturedAt', { capturedAt: null }],
     ['sameDimensions', { width: null }],
     ['sameFormat', { format: 'png' }],
     ['sameBytes', { byteSize: 1001n }],
   ] as const)
     assert.equal(matchesDuplicateFilters([rows[0]!, member(patch)], { [field]: 'true' }), false);
-  assert.equal(
-    matchesDuplicateFilters([member({ capturedAt: null }), member({ capturedAt: null })], {
-      sameCapturedAt: 'true',
-    }),
-    false,
-  );
   assert.equal(
     matchesDuplicateFilters([member(), member({ byteSize: 2000n })], { maxBytes: '2000' }),
     false,
@@ -123,13 +113,6 @@ test('conditions partition matches rather than discarding a whole group; uncheck
   );
   assert.deepEqual(
     partitionDuplicateMembers(
-      [member({ id: 'a', capturedAt: null }), member({ id: 'b', capturedAt: null })],
-      { sameCapturedAt: 'true' },
-    ),
-    [],
-  );
-  assert.deepEqual(
-    partitionDuplicateMembers(
       [member(), member({ id: 'edited', edited: true }), member({ id: 'c' })],
       { protectEdits: 'true' },
     ).map((g) => g.map((r) => r.id)),
@@ -147,17 +130,7 @@ test('visual condition is a validated optional predicate in list and cleanup req
   );
 });
 
-test('capture time comparison treats equivalent fractional precision as equal and zero dimensions as unknown', () => {
-  assert.equal(
-    partitionDuplicateMembers(
-      [
-        member({ id: 'local', capturedLocal: '2020-01-01T00:00:00.1' }),
-        member({ id: 'utc', capturedAt: new Date('2020-01-01T00:00:00.100Z') }),
-      ],
-      { sameCapturedAt: 'true' },
-    ).length,
-    1,
-  );
+test('zero dimensions count as unknown metadata and exclude the member from dimension grouping', () => {
   assert.deepEqual(
     partitionDuplicateMembers([member({ width: 0 }), member({ id: 'two', width: 0 })], {
       sameDimensions: 'true',

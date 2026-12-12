@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 import { checkLibrarySharing, readLibrarySources } from './library-sharing.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const baseline = readLibrarySources(root);
-const page = 'apps/web/src/components/eagle/SekerEaglePage.tsx';
-const card = 'apps/web/src/components/eagle/EagleAssetCard.tsx';
-const photoModule = 'apps/api/src/photos/photo-library.module.ts';
+const schema = 'apps/api/prisma/schema.prisma';
+const executor = 'apps/api/src/asset-operation-executor.ts';
+const registry = 'apps/api/src/eagle/library-capabilities.ts';
+const has = (errors, rule, file) =>
+  errors.some((error) => error.rule === rule && (file === undefined || error.file === file));
 function rejectsMutation(file, mutate, rule) {
   const sources = new Map(baseline);
   const before = sources.get(file);
@@ -17,251 +18,133 @@ function rejectsMutation(file, mutate, rule) {
   sources.set(file, after);
   const errors = checkLibrarySharing(sources);
   if (rule !== 'parse-error')
-    assert.ok(
-      !errors.some((error) => error.rule === 'parse-error'),
-      'mutation must remain valid syntax',
-    );
-  assert.ok(
-    errors.some((error) => error.rule === rule),
-    rule,
-  );
+    assert.ok(!has(errors, 'parse-error'), 'mutation must remain valid syntax');
+  assert.ok(has(errors, rule, file), rule);
+  return errors;
+}
+function rejectsSource(file, source, rule) {
+  const sources = new Map(baseline);
+  sources.set(file, source);
+  const errors = checkLibrarySharing(sources);
+  assert.ok(!has(errors, 'parse-error'), 'fixture must be valid syntax');
+  assert.ok(has(errors, rule, file), rule);
+  return errors;
 }
 
-test('current architecture shares generic paths and permits photography extensions', () => {
+test('the current architecture is one material library', () => {
   assert.deepEqual(checkLibrarySharing(baseline), []);
 });
-test('rejects a second thumbnail renderer even when imported with an alias', () => {
-  rejectsMutation(
-    card,
-    (s) =>
-      s
-        .replace(
-          'import { EagleAssetThumbnail }',
-          'import { EagleAssetThumbnail as ThumbnailAlias }',
-        )
-        .replaceAll('<EagleAssetThumbnail', '<ThumbnailAlias')
-        .replace('<ThumbnailAlias', '<ThumbnailAlias />\n<ThumbnailAlias'),
-    'shared-composition',
-  );
-});
-test('rejects mode-conditional generic rendering', () => {
-  rejectsMutation(
-    card,
-    (s) =>
-      s.replace(
-        /<EagleAssetThumbnail\b[\s\S]*?\/>/,
-        (thumbnail) => `{libraryMode === 'PHOTO' && ${thumbnail}}`,
-      ),
-    'shared-composition',
-  );
-});
-test('rejects photo-specific implementations inside shared layout', () => {
-  rejectsMutation(
-    'apps/web/src/components/eagle/eagle-masonry-layout.ts',
-    (s) => "import { customLayout } from '../photos/custom-layout';\n" + s,
-    'dependency-direction',
-  );
-});
-test('rejects a mode branch inside the common layout algorithm', () => {
-  rejectsMutation(
-    'apps/web/src/components/eagle/eagle-masonry-layout.ts',
-    (s) => s + "\nfunction fork(mode: string) { return mode === 'PHOTO' ? 200 : 300; }",
-    'mode-neutral-core',
-  );
-});
-test('rejects overrides on inherited generic photo routes', () => {
-  rejectsMutation(
-    photoModule,
-    (s) =>
-      s.replace(
-        'PhotosController extends EagleController {}',
-        'PhotosController extends EagleController { listAssets() { return []; } }',
-      ),
-    'inherited-controllers',
-  );
-});
-test('rejects a photo-specific task center route override', () => {
-  rejectsMutation(
-    photoModule,
-    (s) =>
-      s.replace(
-        'PhotoTaskCenterController extends EagleTaskCenterController {}',
-        'PhotoTaskCenterController extends EagleTaskCenterController { overview() { return []; } }',
-      ),
-    'inherited-controllers',
-  );
-});
-test('rejects replacing the shared providers with a photo implementation', () => {
-  rejectsMutation(
-    photoModule,
-    (s) =>
-      s.replace(
-        '    PhotoManagementService,',
-        '    PhotoManagementService,\n    { provide: EagleService, useClass: PhotoAssetService },',
-      ),
-    'shared-providers',
-  );
-});
-test('rejects missing shared composition instead of silently skipping a moved file', () => {
+
+for (const [file, code] of [
+  ['apps/api/src/eagle/new-mode.ts', "const mode = 'PHOTO';"],
+  ['apps/api/src/eagle/new-mode.ts', 'const mode = LibraryMode.PHOTO;'],
+  ['apps/api/src/eagle/new-mode.ts', 'const mode: LibraryMode = `PHOTO`;'],
+  ['apps/worker/src/new-job.ts', "if (job.libraryMode === 'PHOTO') continue;"],
+  ['packages/library-core/src/new-rule.ts', "export const OTHER = 'PHOTO' as const;"],
+  ['apps/web/src/lib/new-api.ts', "fetch('/api/photos/assets')"],
+  ['apps/web/src/lib/new-api.ts', "navigate('/photos')"],
+  ['apps/desktop/src/new-protocol.ts', "if (url.pathname.startsWith('/photos/')) {}"],
+  ['apps/worker/src/new-job.ts', "const base = '/api/photos';"],
+  ['apps/web/src/components/account/new.tsx', "scopes: ['photo:read']"],
+  ['apps/api/src/auth/new-scope.ts', "const scope = 'photo:suggest';"],
+  ['apps/api/src/eagle/new-import.ts', "import { x } from '../photos/x';"],
+  ['apps/web/src/components/eagle/new-import.tsx', "export { x } from '../photos/x';"],
+  ['apps/web/src/components/eagle/new-import.tsx', "const x = () => import('../photos/x');"],
+  ['apps/api/src/eagle/new-import.ts', "const x = require('../photos/x');"],
+  ['apps/web/src/lib/new-api.ts', "import { photoApi } from '../photos/photo-management-api';"],
+]) {
+  test(`rejects the retired photo library in ${file}: ${code}`, () => {
+    const errors = rejectsSource(file, code, 'retired-photo-library');
+    assert.equal(has(errors, 'retired-photo-library'), true);
+  });
+}
+
+test('does not mistake comments, job kinds, kept processor names or captions for the retired mode', () => {
   const sources = new Map(baseline);
-  sources.delete(page);
-  assert.ok(checkLibrarySharing(sources).some((error) => error.rule === 'required-source'));
-});
-test('rejects a missing card target instead of silently skipping the card gate', () => {
-  const sources = new Map(baseline);
-  sources.delete(card);
-  assert.ok(
-    checkLibrarySharing(sources).some(
-      (error) => error.rule === 'required-source' && error.file === card,
-    ),
-  );
-});
-test('reports shared-card violations against the extracted card, not the page', () => {
-  const sources = new Map(baseline);
-  const source = sources.get(card);
-  const mutated = source.replace(
-    "className={`${styles.assetCard} ${selected ? styles.assetCardSelected : ''}`}",
-    "data-mode={libraryMode}\n      className={`${styles.assetCard} ${selected ? styles.assetCardSelected : ''}`}",
-  );
-  assert.notEqual(mutated, source, 'mutation must change the fixture');
-  sources.set(card, mutated);
-  const errors = checkLibrarySharing(sources);
-  assert.ok(
-    errors.some((error) => error.rule === 'shared-card' && error.file === card),
-    'the card violation must be reported against the card',
-  );
-  assert.ok(
-    !errors.some((error) => error.rule === 'shared-card' && error.file === page),
-    'the page must not be blamed for a violation in the extracted card',
-  );
-});
-test('does not mistake comments or ordinary strings for imports or mode branches', () => {
-  const sources = new Map(baseline);
-  const file = 'apps/web/src/components/eagle/eagle-masonry-layout.ts';
   sources.set(
-    file,
-    baseline.get(file) + "\n// import x from '../photos/fake'; if (mode === 'PHOTO') {}\n",
+    'apps/worker/src/new-job.ts',
+    [
+      "// The photo library ('PHOTO') is gone; this job kind stays for historical rows.",
+      "const kind = 'ANALYZE_PHOTO_FACES';",
+      "import { PHOTO_SOURCE_DETAILS_PROCESSOR_VERSION } from '@sekereagle/library-core';",
+      "const version = 'photo-source-details-v1';",
+      'const caption = `a photo caption`;',
+      "const label = '照片';",
+      "const readme = '../PHOTOGRAPHS/notes.md';",
+    ].join('\n'),
   );
   assert.deepEqual(checkLibrarySharing(sources), []);
 });
 
-test('rejects reverse dependencies through re-exports and dynamic imports', () => {
-  for (const edge of ["export { x } from '../photos/x';", "const x = import('../photos/x');"]) {
-    rejectsMutation(
-      'apps/web/src/components/eagle/eagle-masonry-layout.ts',
-      (s) => s + '\n' + edge,
-      'dependency-direction',
-    );
-  }
-});
-test('rejects a forked top-level workspace even if the existing page is retained', () => {
-  rejectsMutation(
-    'apps/web/src/App.tsx',
-    (s) => {
-      const tree = ts.createSourceFile(
-        'App.tsx',
-        s,
-        ts.ScriptTarget.Latest,
-        true,
-        ts.ScriptKind.TSX,
-      );
-      let target;
-      const visit = (node) => {
-        if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(tree) === 'SekerEaglePage')
-          target = node;
-        ts.forEachChild(node, visit);
-      };
-      visit(tree);
-      assert.ok(target, 'shared page must be present');
-      return (
-        s.slice(0, target.getStart(tree)) +
-        "{libraryMode === 'MATERIAL' && " +
-        s.slice(target.getStart(tree), target.end) +
-        '}' +
-        s.slice(target.end)
-      );
-    },
-    'shared-composition',
-  );
-});
-test('rejects missing core imports, a copied photo controller, and a removed provider registry', () => {
-  rejectsMutation(
-    page,
-    (s) => s.replace("from './eagle-masonry-layout'", "from '../photos/layout'"),
-    'shared-composition',
-  );
-  rejectsMutation(
-    photoModule,
-    (s) => s.replace('PhotosController extends EagleController {}', 'PhotosController {}'),
-    'inherited-controllers',
-  );
-  rejectsMutation(
-    photoModule,
-    (s) => s.replace("...libraryProviders('PHOTO'),", ''),
-    'shared-providers',
-  );
-});
-test('rejects malformed source instead of accepting a partial syntax tree', () => {
-  rejectsMutation(page, (s) => s + '\nfunction broken( {', 'parse-error');
-});
-
-test('rejects photo-only overlays inside the shared card', () => {
-  rejectsMutation(
-    card,
-    (s) =>
-      s.replace(
-        '{(selectionMode || batchSelection) && (',
-        "{libraryMode === 'PHOTO' && <time>2024-01-01</time>}\n{(selectionMode || batchSelection) && (",
-      ),
-    'shared-card',
-  );
-});
-
-test('rejects generic rendering guarded by mode aliases and alias chains', () => {
-  for (const declarations of [
-    "const photoFlag = libraryMode === 'PHOTO';",
-    "const photo = libraryMode; const photoFlag = photo === 'PHOTO';",
-    "const first = libraryMode !== 'MATERIAL'; const photoFlag = first;",
-  ]) {
-    rejectsMutation(
-      card,
-      (s) =>
-        s
-          .replace('  return (\n    <button', `  ${declarations}\n  return (\n    <button`)
-          .replace(
-            /<EagleAssetThumbnail\b[\s\S]*?\/>/,
-            (thumbnail) => `{photoFlag && ${thumbnail}}`,
-          ),
-      'shared-composition',
-    );
-  }
-});
-test('rejects common controller subclasses outside the known module', () => {
+test('a non-controller base class is not a subclassed route set', () => {
   const sources = new Map(baseline);
   sources.set(
-    'apps/api/src/photos/extra.controller.ts',
-    'class ExtraController extends EagleController { listAssets() { return []; } }',
+    'apps/api/src/eagle/plain.ts',
+    "import { EventEmitter } from 'node:events';\nexport class Plain extends EventEmitter {}",
   );
-  assert.ok(checkLibrarySharing(sources).some((e) => e.rule === 'inherited-controllers'));
+  assert.deepEqual(checkLibrarySharing(sources), []);
+});
+test('rejects a controller subclass anywhere in the API', () => {
+  for (const code of [
+    'class ExtraController extends EagleController { listAssets() { return []; } }',
+    'export class Extra extends LibraryAgentController {}',
+  ])
+    rejectsSource('apps/api/src/eagle/extra.controller.ts', code, 'inherited-controllers');
 });
 
-test('photo organization remains a photography provider and cannot replace common services', () => {
-  rejectsMutation(
-    photoModule,
-    (s) =>
-      s.replace(
-        '    PhotoAgentService,',
-        '    PhotoAgentService,\n    { provide: EagleService, useClass: PhotoAgentService },',
-      ),
-    'shared-providers',
-  );
+test('rejects a retired photo model coming back through the schema', () => {
+  for (const model of [
+    'EaglePhotoFace',
+    'EaglePhotoAgentEvent',
+    'EagleLibraryTransfer',
+    'EagleAssetTransferFacts',
+  ])
+    rejectsMutation(
+      schema,
+      (source) => source + `\nmodel ${model} {\n  id String @id\n}\n`,
+      'retired-photo-library',
+    );
+});
+test('the database keeps both enum values: existing rows and the cleanup tool still read PHOTO', () => {
+  for (const replacement of [
+    'enum LibraryMode {\n  MATERIAL\n}',
+    'enum LibraryMode {\n  PHOTO\n}',
+    'enum LibraryMode {\n  MATERIAL\n  PHOTO\n  ARCHIVE\n}',
+  ])
+    rejectsMutation(
+      schema,
+      (source) => source.replace('enum LibraryMode {\n  MATERIAL\n  PHOTO\n}', replacement),
+      'library-mode-enum',
+    );
+});
+
+for (const file of [
+  executor,
+  'apps/api/src/eagle/eagle.module.ts',
+  'apps/api/src/eagle/eagle-maintenance.service.ts',
+  'apps/api/src/eagle/eagle-upload-recovery.service.ts',
+  'apps/api/src/eagle/eagle-asset-operations.service.ts',
+  'apps/api/src/eagle/eagle-duplicate-index.ts',
+  'apps/api/src/eagle/agent/library-agent.controller.ts',
+  'apps/api/src/eagle/agent/library-agent-request-kind.ts',
+]) {
+  test(`rejects a missing guarded source instead of silently skipping it: ${file}`, () => {
+    const sources = new Map(baseline);
+    sources.delete(file);
+    assert.ok(has(checkLibrarySharing(sources), 'required-source', file));
+  });
+}
+test('rejects a missing schema instead of passing without it', () => {
+  const sources = new Map(baseline);
+  sources.delete(schema);
+  assert.ok(has(checkLibrarySharing(sources), 'required-source', schema));
 });
 
 for (const file of ['apps/web/src/App.tsx', 'packages/library-core/src/index.ts']) {
   test(`rejects backend persistence import from ${file}`, () => {
     rejectsMutation(
       file,
-      (s) => "import { syncAssetPrivacy } from '@sekereagle/library-persistence';\n" + s,
+      (source) => "import { syncAssetPrivacy } from '@sekereagle/library-persistence';\n" + source,
       'server-persistence-boundary',
     );
   });
@@ -269,69 +152,15 @@ for (const file of ['apps/web/src/App.tsx', 'packages/library-core/src/index.ts'
 test('rejects dynamic Prisma import from browser code', () => {
   rejectsMutation(
     'apps/web/src/App.tsx',
-    (s) => "const db = import('@prisma/client');\n" + s,
+    (source) => "const db = import('@prisma/client');\n" + source,
     'server-persistence-boundary',
   );
 });
-
-test('map aggregation is a named photography extension, never an alternative generic asset service', () => {
-  rejectsMutation(
-    photoModule,
-    (s) =>
-      s.replace(
-        '    PhotoMapService,',
-        '    PhotoMapService,\n    { provide: EagleService, useClass: PhotoMapService },',
-      ),
-    'shared-providers',
-  );
-  rejectsMutation(
-    photoModule,
-    (s) => s.replace('    PhotoMapService,', '    ArbitraryMapProvider,'),
-    'shared-providers',
-  );
-});
-
-test('statistics remains a named photography extension and cannot replace common services', () => {
-  rejectsMutation(
-    photoModule,
-    (s) =>
-      s.replace(
-        '    PhotoStatisticsService,',
-        '    PhotoStatisticsService,\n    { provide: EagleService, useClass: PhotoStatisticsService },',
-      ),
-    'shared-providers',
-  );
-  rejectsMutation(
-    photoModule,
-    (s) => s.replace('    PhotoStatisticsService,', '    ArbitraryStatisticsProvider,'),
-    'shared-providers',
-  );
-});
-
 test('rejects a browser-only pixel kernel replacing the shared server renderer', () => {
   rejectsMutation(
     'apps/web/src/components/media/photo-editor/photo-editor-photon.ts',
     () => 'export function processPhotoPixels() { return new Uint8Array(); }',
     'shared-photo-render',
-  );
-});
-
-test('rejects a lazy workspace sourced from a different implementation', () => {
-  rejectsMutation(
-    'apps/web/src/App.tsx',
-    (s) =>
-      s.replace(
-        "import('./components/eagle/SekerEaglePage')",
-        "import('./components/photos/PhotoPage')",
-      ),
-    'shared-composition',
-  );
-});
-test('rejects lazy mapping of a different component from the same module', () => {
-  rejectsMutation(
-    'apps/web/src/App.tsx',
-    (s) => s.replace('default: module.SekerEaglePage', 'default: module.PhotoPage'),
-    'shared-composition',
   );
 });
 
@@ -351,68 +180,84 @@ for (const [file, source] of [
   ],
 ]) {
   test(`rejects runtime dependency leaks in ${file}`, () => {
-    const sources = new Map(baseline);
-    sources.set(file, source);
-    assert.ok(checkLibrarySharing(sources).some((error) => error.rule === 'runtime-boundary'));
+    rejectsSource(file, source, 'runtime-boundary');
   });
 }
 
-test('rejects an Injectable without a capability owner even when both modes could register it', () => {
-  const sources = new Map(baseline);
-  sources.set(
+test('rejects an Injectable without a capability owner', () => {
+  rejectsSource(
     'apps/api/src/eagle/new-unowned.service.ts',
     '@Injectable() export class UnownedService {}',
+    'capability-ownership',
   );
-  assert.ok(checkLibrarySharing(sources).some((error) => error.rule === 'capability-ownership'));
 });
-
-test('rejects optional mode injection rather than permitting silent MATERIAL fallback', () => {
+test('rejects optional mode injection rather than permitting a silent fallback', () => {
   rejectsMutation(
     'apps/api/src/eagle/eagle-image-search.service.ts',
-    (s) => s.replace('@Inject(LIBRARY_MODE)', '@Optional() @Inject(LIBRARY_MODE)'),
+    (source) => source.replace('@Inject(LIBRARY_MODE)', '@Optional() @Inject(LIBRARY_MODE)'),
     'mode-assembly',
   );
 });
-
-test('rejects duplicate provider and table ownership in the shared capability registry', () => {
-  const file = 'apps/api/src/eagle/library-capabilities.ts';
+test('rejects a capability that serves another mode or none', () => {
+  const errors = rejectsMutation(
+    registry,
+    (source) => source.replace("modes: ['MATERIAL'],", "modes: ['MATERIAL', 'PHOTO'],"),
+    'capability-ownership',
+  );
+  assert.ok(has(errors, 'retired-photo-library', registry));
+  const none = rejectsMutation(
+    registry,
+    (source) => source.replace("modes: ['MATERIAL'],", 'modes: [],'),
+    'capability-ownership',
+  );
+  assert.ok(!has(none, 'retired-photo-library', registry));
+});
+test('rejects duplicate provider and table ownership in the capability registry', () => {
   rejectsMutation(
-    file,
-    (s) =>
-      s.replace(
+    registry,
+    (source) =>
+      source.replace(
         /providers: \[\s*EagleImageSearchService/u,
         'providers: [EagleService, EagleImageSearchService',
       ),
     'capability-ownership',
   );
   rejectsMutation(
-    file,
-    (s) =>
-      s.replace(
-        "tables: ['EagleLibraryTransfer']",
-        "tables: ['EagleLibraryTransfer', 'EagleAsset']",
+    registry,
+    (source) =>
+      source.replace(
+        "tables: ['EagleAssetOperation', 'EagleAssetOperationItem']",
+        "tables: ['EagleAssetOperation', 'EagleAssetOperationItem', 'EagleAsset']",
       ),
     'capability-ownership',
   );
 });
-
+test('rejects removing a persisted model from its registered capability', () => {
+  // The unowned model is reported against the schema, not against the registry.
+  const sources = new Map(baseline);
+  const before = sources.get(registry);
+  const after = before.replace(
+    "tables: ['EagleAssetOperation', 'EagleAssetOperationItem']",
+    "tables: ['EagleAssetOperation']",
+  );
+  assert.notEqual(after, before, 'mutation must change the fixture');
+  sources.set(registry, after);
+  assert.ok(
+    checkLibrarySharing(sources).some(
+      (error) =>
+        error.rule === 'capability-ownership' && error.message.includes('EagleAssetOperationItem'),
+    ),
+  );
+});
 for (const name of ['EagleUnownedFeature', 'EaglePhotoUnownedFeature', 'UnownedSession']) {
   test(`rejects a new persisted model without an owner: ${name}`, () => {
     rejectsMutation(
-      'apps/api/prisma/schema.prisma',
-      (s) => s + `\nmodel ${name} {\n id String @id\n}\n`,
+      schema,
+      (source) => source + `\nmodel ${name} {\n id String @id\n}\n`,
       'capability-ownership',
     );
   });
 }
-
-test('rejects removing a persisted model from its registered capability', () => {
-  rejectsMutation(
-    'apps/api/src/eagle/library-capabilities.ts',
-    (s) => s.replace("tables: ['EagleLibraryTransfer']", 'tables: []'),
-    'capability-ownership',
-  );
-});
 
 test('database batching forbids raw work targets in the covered persistence paths', () => {
   for (const file of [
@@ -441,16 +286,27 @@ test('database batching gate permits preview decoder slots and unrelated protoco
       '\nfunction preview(rows: unknown[]) { for (let offset=0; offset<rows.length; offset+=2) { rows.slice(offset, offset+2); } }',
     ],
     [
-      'apps/api/src/eagle/eagle-transfer-pyramid.ts',
+      'apps/api/src/eagle/eagle-trash-purge.ts',
       '\nfunction objectProtocol(rows: unknown[]) { return rows.slice(0, 500); }',
     ],
   ]) {
     const sources = new Map(baseline);
     sources.set(file, sources.get(file) + source);
-    assert.ok(
-      !checkLibrarySharing(sources).some((error) => error.rule === 'database-batch-budget'),
-    );
+    assert.ok(!has(checkLibrarySharing(sources), 'database-batch-budget'));
   }
+});
+test('database batching rejects the imported legacy target and its local alias', () => {
+  for (const code of [
+    'return rows.slice(0, LEGACY_DB_TARGET);',
+    'const width = LEGACY_DB_TARGET; return rows.slice(0, width);',
+  ])
+    rejectsMutation(
+      'apps/api/src/eagle/eagle-duplicate-index.ts',
+      (before) =>
+        before +
+        `\nimport { OPERATION_DB_BATCH_SIZE as LEGACY_DB_TARGET } from './eagle-operation-settings';\nfunction legacy(rows: unknown[]) { ${code} }`,
+      'database-batch-budget',
+    );
 });
 
 test('maintenance and upload recovery cannot restart themselves through API lifecycle hooks', () => {
@@ -480,32 +336,29 @@ test('maintenance and upload recovery cannot restart themselves through API life
     );
   }
 });
-test('operations host must explicitly assemble recovery in both modes and maintenance before starting', () => {
-  const file = 'apps/api/src/asset-operation-executor.ts';
+test('operations host must assemble the one library and its maintenance before starting', () => {
+  rejectsMutation(
+    executor,
+    (source) => source.replaceAll('createAssetOperationBackground', 'other'),
+    'operations-background-host',
+  );
   for (const mutate of [
     (source) => source.replace('new EagleMaintenanceService(prisma, imports)', 'undefined'),
     (source) => source.replace('new EagleUploadRecoveryService(', 'new OtherRecoveryService('),
     (source) => source.replace('new AssetOperationBackground(', 'new OtherBackground('),
     (source) => source.replace('    background.start();', ''),
+    // The per-library upload services lose their only key.
     (source) =>
       source.replace(
-        "  const recoveries = (['MATERIAL', 'PHOTO'] as const)",
-        "  const recoveries = (['MATERIAL'] as const)",
+        '    MATERIAL: new EagleUploadService(',
+        '    upload: new EagleUploadService(',
+      ),
+    // A second library is assembled again.
+    (source) =>
+      source.replace(
+        "    MATERIAL: new EagleUploadService(prisma, storage, capabilities, inspection, 'MATERIAL'),",
+        "    MATERIAL: new EagleUploadService(prisma, storage, capabilities, inspection, 'MATERIAL'),\n    ARCHIVE: new EagleUploadService(prisma, storage, capabilities, inspection, 'MATERIAL'),",
       ),
   ])
-    rejectsMutation(file, mutate, 'operations-background-host');
-});
-
-test('database batching rejects the imported legacy target and its local alias', () => {
-  for (const code of [
-    'return rows.slice(0, LEGACY_DB_TARGET);',
-    'const width = LEGACY_DB_TARGET; return rows.slice(0, width);',
-  ])
-    rejectsMutation(
-      'apps/api/src/eagle/eagle-duplicate-index.ts',
-      (before) =>
-        before +
-        `\nimport { OPERATION_DB_BATCH_SIZE as LEGACY_DB_TARGET } from './eagle-operation-settings';\nfunction legacy(rows: unknown[]) { ${code} }`,
-      'database-batch-budget',
-    );
+    rejectsMutation(executor, mutate, 'operations-background-host');
 });

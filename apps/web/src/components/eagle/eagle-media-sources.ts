@@ -10,9 +10,7 @@ const IMAGE_PYRAMID_PIXEL_THRESHOLD = 16_000_000;
 
 export function getEaglePreviewContentUrl(asset: EagleAssetListItem): string | null {
   const selected = selectEagleBrowseRendition(asset);
-  return selected
-    ? getEagleRenditionContentUrl(asset.id, selected.id, selected.kind, asset.libraryMode)
-    : null;
+  return selected ? getEagleRenditionContentUrl(asset.id, selected.id, selected.kind) : null;
 }
 
 /** True when browsing shows a downscaled preview rather than the asset's pixel size. */
@@ -25,7 +23,7 @@ export function eaglePreviewIsLimited(asset: EagleAssetListItem): boolean {
 /** Browser-readable source loaded only after the viewer zooms in. */
 export function getEagleViewerHighResolutionUrl(asset: EagleAssetListItem): string | null {
   if (['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType))
-    return getEagleAssetContentUrl(asset.id, asset.libraryMode);
+    return getEagleAssetContentUrl(asset.id);
   if (isCameraRawMime(asset.mimeType)) return getEagleEditContentUrl(asset);
   return null;
 }
@@ -35,7 +33,7 @@ export function getEagleViewerHighResolutionUrl(asset: EagleAssetListItem): stri
 export function getEagleEditContentUrl(asset: EagleAssetListItem): string | null {
   if (asset.lifecycleStatus !== 'READY' || asset.deletedAt) return null;
   if (['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType))
-    return getEagleAssetContentUrl(asset.id, asset.libraryMode);
+    return getEagleAssetContentUrl(asset.id);
   if (isCameraHeifMime(asset.mimeType)) return getEaglePreviewContentUrl(asset);
   if (!isCameraRawMime(asset.mimeType)) return null;
   const edit = asset.renditions.find(
@@ -45,7 +43,7 @@ export function getEagleEditContentUrl(asset: EagleAssetListItem): string | null
       row.variant === 'edit' &&
       row.mimeType === 'image/webp',
   );
-  return edit ? getEagleRenditionContentUrl(asset.id, edit.id, edit.kind, asset.libraryMode) : null;
+  return edit ? getEagleRenditionContentUrl(asset.id, edit.id, edit.kind) : null;
 }
 
 export function createEagleTileSource(descriptor: EaglePyramidDescriptor) {
@@ -94,7 +92,7 @@ export function getEagleVideoContentUrl(asset: EagleAssetListItem): string | nul
   if (playback)
     return libraryApiPath(
       `/api/eagle/assets/${encodeURIComponent(asset.id)}/renditions/${encodeURIComponent(playback.id)}`,
-      asset.libraryMode ?? 'MATERIAL',
+      'MATERIAL',
     );
   if (
     asset.renditions.some(
@@ -107,7 +105,7 @@ export function getEagleVideoContentUrl(asset: EagleAssetListItem): string | nul
     return null;
   // Existing H.264-only MP4 assets predate explicit video poster variants.
   return asset.mimeType === 'video/mp4' && asset.lifecycleStatus === 'READY'
-    ? getEagleAssetContentUrl(asset.id, asset.libraryMode)
+    ? getEagleAssetContentUrl(asset.id)
     : null;
 }
 
@@ -123,7 +121,7 @@ export function getEagleLivePhotoContentUrl(asset: EagleAssetListItem): string |
   return motion
     ? libraryApiPath(
         `/api/eagle/assets/${encodeURIComponent(motion.assetId)}/renditions/${encodeURIComponent(motion.renditionId)}`,
-        asset.libraryMode ?? 'MATERIAL',
+        'MATERIAL',
       )
     : null;
 }

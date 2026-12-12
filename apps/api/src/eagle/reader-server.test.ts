@@ -5,7 +5,7 @@ import { createLibraryReaderServer } from './reader-server';
 import { LibraryMemoryIndex } from './reader-index';
 
 test('reader cannot start with missing identity or an invalid body byte budget', () => {
-  const store = { read: async () => new LibraryMemoryIndex('owner', 'PHOTO') };
+  const store = { read: async () => new LibraryMemoryIndex('owner', 'MATERIAL') };
   assert.throws(() => createLibraryReaderServer(store, ''), /identity/);
   for (const bytes of [0, -1, NaN, 1.5])
     assert.throws(() => createLibraryReaderServer(store, 'identity', bytes), /budget/);
@@ -32,7 +32,7 @@ test('internal reader authenticates before reading and validates scope, page and
   assert.ok(address && typeof address === 'object');
   const url = `http://127.0.0.1:${address.port}/query`;
   const query = {
-    scope: { ownerId: 'owner', libraryMode: 'PHOTO' },
+    scope: { ownerId: 'owner', libraryMode: 'MATERIAL' },
     where: {},
     action: 'page',
     date: 'chronologicalAt',
@@ -81,7 +81,7 @@ test('internal reader authenticates before reading and validates scope, page and
 });
 
 test('semantic reader dispatches one complete page without exposing private service data', async () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace('7', []);
   const positions = [
     {
@@ -108,7 +108,7 @@ test('semantic reader dispatches one complete page without exposing private serv
       method: 'POST',
       headers: { authorization: 'Bearer semantic-test', 'content-type': 'application/json' },
       body: JSON.stringify({
-        scope: { ownerId: 'owner', libraryMode: 'PHOTO' },
+        scope: { ownerId: 'owner', libraryMode: 'MATERIAL' },
         where: {},
         action: 'smartFolderPage',
         semantic: {
@@ -129,14 +129,13 @@ test('semantic reader dispatches one complete page without exposing private serv
   }
 });
 
-test('photo facets capability is explicitly owned by the photo handler', () => {
+test('unknown reader capabilities are rejected by the handler type rather than ignored', () => {
+  // The facets/statistics/peopleCounts handlers were photo-only and no longer exist;
+  // passing one must be a compile-time error, and unknown actions stay a runtime 400.
   const server = createLibraryReaderServer(
-    { read: async () => new LibraryMemoryIndex('owner', 'PHOTO') },
+    { read: async () => new LibraryMemoryIndex('owner', 'MATERIAL') },
     'test',
     1024,
-    {
-      facets: async () => ({ cameras: [], lenses: [] }),
-    },
   );
   server.close();
 });

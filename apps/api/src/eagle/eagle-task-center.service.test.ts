@@ -44,7 +44,7 @@ test('task center groups facts without returning raw errors, names or global wor
       eagleProcessingSetting: { findUnique: async () => null },
       eagleTaskPolicy: { findMany: async () => [] },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.overview('owner-a', false);
   assert.equal(result.groups.find((group) => group.id === 'BROWSE')?.queued, 3);
@@ -55,7 +55,7 @@ test('task center groups facts without returning raw errors, names or global wor
   assert.equal(result.worker, 'ONLINE');
   assert.equal(queries.length, 1);
   assert.ok(queries[0]!.values.includes('owner-a'));
-  assert.ok(queries[0]!.values.includes('PHOTO'));
+  assert.ok(queries[0]!.values.includes('MATERIAL'));
   assert.ok(queries[0]!.values.includes(false));
   assert.match(queries[0]!.sql, /mediaRevision/);
   assert.match(queries[0]!.sql, /isPrivate/);
@@ -70,12 +70,7 @@ test('ordinary owners may change their own schedule, and DTO rejects malformed w
       return {};
     },
   };
-  const controller = new EagleTaskCenterController(
-    {} as never,
-    processing as never,
-    undefined,
-    'PHOTO',
-  );
+  const controller = new EagleTaskCenterController({} as never, processing as never, undefined);
   const input = Object.assign(new UpdateEagleProcessingSettingsDto(), {
     mode: 'ALWAYS',
     nightStart: '23:00',
@@ -99,11 +94,15 @@ test('per-work pause and priority settings are bound to the authenticated owner 
         },
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await service.policy('owner-a', { family: 'EMBEDDING', paused: true, priority: 1 });
   assert.deepEqual((write as { where: unknown }).where, {
-    ownerId_libraryMode_family: { ownerId: 'owner-a', libraryMode: 'PHOTO', family: 'EMBEDDING' },
+    ownerId_libraryMode_family: {
+      ownerId: 'owner-a',
+      libraryMode: 'MATERIAL',
+      family: 'EMBEDDING',
+    },
   });
 });
 
@@ -237,7 +236,7 @@ test('retry preserves saved indexing progress and only resets failed work in its
   }
   for (const family of ['BROWSE', 'DETAILS', 'VIDEO', 'EMBEDDING'] as const)
     assert.deepEqual(await service.retry('owner', family), { retried: 2 });
-  for (const family of ['APPROVALS', 'CLEANUP', 'UPLOADS', 'IMPORTS', 'PHOTO_MAP'] as const)
+  for (const family of ['APPROVALS', 'CLEANUP', 'UPLOADS', 'IMPORTS'] as const)
     await assert.rejects(service.retry('owner', family), { status: 404 });
 });
 
@@ -280,7 +279,6 @@ test('schedule explanations use the actual intersection and deployment-specific 
     ['VIDEO', 'video'],
     ['SMART_FOLDERS', 'smartFolders'],
     ['TAG_INDEX', 'tagBuilds'],
-    ['PHOTO_MAP', 'photoMap'],
   ])
     assert.equal(
       (await overview(family!, { mode: 'ALWAYS' }, { ...cap, [field!]: false }))?.reason,
@@ -403,7 +401,7 @@ test('reports embedding health even when every vector task is already processing
         eagleProcessingSetting: { findUnique: async () => ({ mode: 'ALWAYS' }) },
         eagleTaskPolicy: { findMany: async () => [] },
       } as never,
-      'PHOTO',
+      'MATERIAL',
     );
     const result = await service.overview('owner-a');
     assert.equal((result as { embedding?: string }).embedding, expected);
@@ -443,7 +441,7 @@ test('API publishes authoritative state without confusing partially blocked grou
       eagleProcessingSetting: { findUnique: async () => ({ mode: 'ALWAYS' }) },
       eagleTaskPolicy: { findMany: async () => [] },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.overview('owner-a');
   assert.deepEqual((result.groups[0] as unknown as { presentation: unknown }).presentation, {
@@ -455,7 +453,7 @@ test('API publishes authoritative state without confusing partially blocked grou
 
 test('live polling excludes completed history before aggregating media jobs', async () => {
   const { taskCenterQuery } = await import('./task-center-query');
-  assert.match(taskCenterQuery('owner-a', 'PHOTO', false).sql, /AND j\.status<>'COMPLETED'/);
+  assert.match(taskCenterQuery('owner-a', 'MATERIAL', false).sql, /AND j\.status<>'COMPLETED'/);
 });
 
 test('transition history is bounded, current-version and private/owner/mode scoped', async () => {
@@ -467,11 +465,11 @@ test('transition history is bounded, current-version and private/owner/mode scop
         return [];
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   assert.deepEqual(await service.events('owner-a', 'EMBEDDING', false), []);
   assert.ok(captured?.values.includes('owner-a'));
-  assert.ok(captured?.values.includes('PHOTO'));
+  assert.ok(captured?.values.includes('MATERIAL'));
   assert.ok(captured?.values.includes(false));
   assert.match(captured!.sql, /mediaRevision/);
   assert.match(captured!.sql, /LIMIT 30/);
@@ -523,135 +521,11 @@ test('overview carries the latest visible source activity and authoritative mana
       eagleProcessingSetting: { findUnique: async () => ({ mode: 'ALWAYS' }) },
       eagleTaskPolicy: { findMany: async () => [] },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.overview('owner');
   assert.equal(result.groups[0]?.lastActivityAt, '2026-10-26T01:00:00.000Z');
   assert.equal(result.groups[0]?.management?.execution, 'ALWAYS');
-});
-
-for (const faces of [true, false])
-  test(`photo task center computes scan availability before any face job exists: ${faces}`, async () => {
-    const service = new EagleTaskCenterService(
-      {
-        $queryRaw: async () => [
-          {
-            family: 'FACES',
-            step: 'ANALYZE_PHOTO_FACES',
-            version: 'v1',
-            status: 'UNSCANNED',
-            reason: 'QUEUED',
-            count: 1201n,
-            nextAt: null,
-          },
-        ],
-        eagleProcessingWorkerHeartbeat: {
-          findMany: async () => [{ capabilities: { background: true, jobKinds: null, faces } }],
-        },
-        eagleProcessingSetting: { findUnique: async () => null },
-        eagleTaskPolicy: { findMany: async () => [] },
-      } as never,
-      'PHOTO',
-    );
-    const result = await service.overview('owner', false);
-    const face = result.groups.find((group) => group.id === 'FACES');
-    assert.equal(face?.unscanned, 1201);
-    assert.equal(face?.availability, faces ? 'ENABLED' : 'DISABLED');
-    assert.equal(face?.management?.canStart, faces);
-    assert.equal(face?.presentation?.status, 'UNSCANNED');
-    assert.equal(face?.queued, 0);
-    assert.equal(face?.completed, 0);
-  });
-
-test('scan start derives owner and private visibility from principal and requires browser Origin', async () => {
-  const { StartTaskFamilyDto } = await import('./eagle-task-center.controller');
-  const calls: unknown[] = [];
-  const controller = new EagleTaskCenterController(
-    {
-      start: async (...args: unknown[]) => {
-        calls.push(args);
-        return { queued: 0 };
-      },
-    } as never,
-    {} as never,
-    { enqueueCommand: (...args: unknown[]) => calls.push(args) } as never,
-    'PHOTO',
-  );
-  const { StartTaskFamilyDto: StartDto } = await import('./eagle-task-center.controller');
-  assert.ok(
-    (
-      await validate(Object.assign(new StartDto(), { family: 'FACES', ownerId: 'other' }), {
-        whitelist: true,
-        forbidNonWhitelisted: true,
-      })
-    ).length,
-  );
-  const handler = Object.getOwnPropertyDescriptor(EagleTaskCenterController.prototype, 'start')!
-    .value as object;
-  assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOriginGuard]);
-  await controller.start({ sub: 'owner-a', canViewPrivate: false } as never, { family: 'FACES' });
-  assert.deepEqual(calls, [
-    [
-      { sub: 'owner-a', canViewPrivate: false },
-      { type: 'PHOTO_PEOPLE_SCAN', payload: {} },
-    ],
-  ]);
-  assert.equal(
-    (await validate(Object.assign(new StartTaskFamilyDto(), { family: 'FACES' }))).length,
-    0,
-  );
-  assert.ok(
-    (await validate(Object.assign(new StartTaskFamilyDto(), { family: 'EMBEDDING' }))).length,
-  );
-});
-
-test('scan start refuses material mode, unsupported families and unconfigured runtime without writes', async () => {
-  for (const [mode, family] of [
-    ['MATERIAL', 'FACES'],
-    ['PHOTO', 'COLOR'],
-  ] as const) {
-    await assert.rejects(new EagleTaskCenterService({} as never, mode).start('owner', family), {
-      status: 404,
-    });
-  }
-  const previous = process.env.PHOTO_FACE_PYTHON;
-  delete process.env.PHOTO_FACE_PYTHON;
-  try {
-    await assert.rejects(new EagleTaskCenterService({} as never, 'PHOTO').start('owner', 'FACES'), {
-      status: 400,
-    });
-  } finally {
-    if (previous !== undefined) process.env.PHOTO_FACE_PYTHON = previous;
-  }
-});
-
-test('missing face runtime disables face execution without hiding unscanned coverage', async () => {
-  const service = new EagleTaskCenterService(
-    {
-      $queryRaw: async () => [
-        {
-          family: 'FACES',
-          step: 'ANALYZE_PHOTO_FACES',
-          version: 'v1',
-          status: 'UNSCANNED',
-          reason: 'QUEUED',
-          count: 2n,
-          nextAt: null,
-        },
-      ],
-      eagleProcessingWorkerHeartbeat: {
-        findMany: async () => [
-          { capabilities: { background: true, jobKinds: null, faces: false } },
-        ],
-      },
-      eagleProcessingSetting: { findUnique: async () => null },
-      eagleTaskPolicy: { findMany: async () => [] },
-    } as never,
-    'PHOTO',
-  );
-  const group = (await service.overview('owner')).groups[0]!;
-  assert.equal(group.availability, 'DISABLED');
-  assert.equal(group.unscanned, 2);
 });
 
 test('only admin task overview exposes sanitized machine capacity', async () => {
@@ -697,7 +571,6 @@ test('controller includes fleet summary only for an administrator active overvie
     } as never,
     {} as never,
     undefined,
-    'PHOTO',
   );
   for (const role of ['ADMIN', 'USER'] as const) {
     const principal = { sub: 'owner', canViewPrivate: false, role } as Parameters<

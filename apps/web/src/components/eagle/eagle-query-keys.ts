@@ -5,10 +5,11 @@ import {
   isEagleQuery,
   isEagleTaskCenterKey,
 } from '../../lib/eagle-query-key-shape';
+import type { LibraryMode } from '../../lib/library-api-scope';
 
 export function createEagleQueryKeys(
   ownerId: string | null,
-  libraryMode: 'MATERIAL' | 'PHOTO' = 'MATERIAL',
+  libraryMode: LibraryMode = 'MATERIAL',
 ) {
   const root = ['eagle', ownerId, libraryMode] as const;
   return {
@@ -17,41 +18,14 @@ export function createEagleQueryKeys(
     root,
     vectorSummary: [...root, 'vector-summary'] as const,
     pyramid: (assetId: string) => [...root, 'pyramid', assetId] as const,
-    photoStatistics: (visible: boolean, input: object) =>
-      [...root, 'statistics', visible, input] as const,
-    photoAgent: (visible: boolean) => [...root, 'agent', visible] as const,
-    photoAgentTasks: (visible: boolean) => [...root, 'agent', visible, 'tasks'] as const,
-    photoAgentTask: (visible: boolean, id: string) =>
-      [...root, 'agent', visible, 'task', id] as const,
-    photoAgentHistory: (visible: boolean, id: string) =>
+    agent: (visible: boolean) => [...root, 'agent', visible] as const,
+    agentRequests: (visible: boolean) => [...root, 'agent', visible, 'requests'] as const,
+    agentRequest: (visible: boolean, id: string) =>
+      [...root, 'agent', visible, 'request', id] as const,
+    agentRequestHistory: (visible: boolean, id: string) =>
       [...root, 'agent', visible, 'history', id] as const,
-    photoAgentInstructions: [...root, 'agent', 'instructions'] as const,
-    photoPeople: [...root, 'people'] as const,
-    photoPeopleDirectory: (visible: boolean, view: 'ALL' | 'NAMED' | 'UNNAMED', search = '') =>
-      [
-        ...root,
-        'people',
-        visible,
-        view,
-        view === 'ALL' ? 'cards-ranked-v2' : 'cards',
-        ...(search ? [search] : []),
-      ] as const,
-    photoPeopleMergeTargetRoot: [...root, 'people-merge-targets'] as const,
-    photoPeopleSummary: [...root, 'people-summary'] as const,
-    photoPeopleSummaryScope: (visible: boolean) => [...root, 'people-summary', visible] as const,
-    photoPeopleOptions: (visible: boolean) => [...root, 'people', 'options', visible] as const,
-    photoPeopleMergeTargets: (visible: boolean, revision: string, search = '') =>
-      [...root, 'people-merge-targets', visible, revision, ...(search ? [search] : [])] as const,
-    photoPersonReview: [...root, 'person-review'] as const,
-    photoPersonReviewScope: (visible: boolean, revision?: string) =>
-      [...root, 'person-review', visible, revision, 'count-first-v3'] as const,
-    photoPersonFaces: [...root, 'person-faces'] as const,
-    photoPersonFaceList: (visible: boolean, id: string) =>
-      [...root, 'person-faces', visible, id] as const,
-    photoFacets: (visible: boolean) => [...root, 'photography-facets', visible] as const,
-    photoMap: (visible: boolean, viewport: object) => [...root, 'map', visible, viewport] as const,
-    photoMapPhotos: (visible: boolean, cell: string, cursor?: string) =>
-      [...root, 'map-photos', visible, cell, cursor] as const,
+    agentInstructions: [...root, 'agent', 'instructions'] as const,
+    agentKinds: [...root, 'agent', 'kinds'] as const,
     photoStackAsset: (id: string) => [...root, 'stack-asset', id] as const,
     assets: [...root, 'assets'] as const,
     libraryCounts: [...root, 'assets', 'library-count'] as const,
@@ -86,49 +60,10 @@ export function isEagleAssetDetailKey(key: readonly unknown[], ownerId: string, 
   );
 }
 
-/** Privacy position belongs to each resource's key protocol, never its consumers. */
-export function photoQueryVisibility(
-  key: readonly unknown[],
-  ownerId: string | null,
-): boolean | undefined {
-  if (key[0] !== 'eagle' || key[1] !== ownerId || key[2] !== 'PHOTO') return undefined;
-  const visibility = key[3] === 'people' && key[4] === 'options' ? key[5] : key[4];
-  return typeof visibility === 'boolean' ? visibility : undefined;
-}
-const photoPrivacyProjections = new Set([
-  'people',
-  'people-merge-targets',
-  'people-summary',
-  'person-review',
-  'person-faces',
-  'agent',
-  'map',
-  'map-photos',
-  'statistics',
-  'photography-facets',
-  'timeline',
-]);
-/** Only data projections with an explicit visibility scope; instruction drafts are excluded. */
-export function isPhotoPrivacyProjection(key: readonly unknown[], ownerId: string) {
-  return (
-    isEagleQuery(key, ownerId, 'PHOTO') &&
-    photoPrivacyProjections.has(String(key[3])) &&
-    photoQueryVisibility(key, ownerId) !== undefined
-  );
-}
-
-export function isPhotoPeopleProjection(key: readonly unknown[], ownerId: string | null) {
-  return (
-    key[0] === 'eagle' &&
-    key[1] === ownerId &&
-    key[2] === 'PHOTO' &&
-    (key[3] === 'people' || key[3] === 'people-merge-targets') &&
-    photoQueryVisibility(key, ownerId) !== undefined
-  );
-}
 export function isEagleOperationKey(key: readonly unknown[], ownerId: string, mode: string) {
   return isEagleQuery(key, ownerId, mode) && key[3] === 'operations';
 }
+
 export function isEagleAssetListKey(
   key: readonly unknown[],
   ownerId: string,

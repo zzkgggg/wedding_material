@@ -10,6 +10,7 @@ import { PrismaClient } from '@prisma/client';
 import { assertSafeRuntimeTarget } from '../../packages/config/dist/index.js';
 import { EagleService } from '../../apps/api/dist/eagle/eagle.service.js';
 import { EagleAssetOperationService } from '../../apps/api/dist/eagle/eagle-asset-operations.service.js';
+import { OPERATION_EMPTY_TRASH_BATCH_SIZE } from '../../apps/api/dist/eagle/eagle-operation-settings.js';
 assertSafeRuntimeTarget({
   databaseUrl: process.env.DATABASE_URL,
   s3Endpoint: process.env.S3_ENDPOINT,
@@ -63,7 +64,7 @@ async function fixture(mode) {
     },
   };
 }
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode} direct clear survives a real lock wait beyond five seconds and commits once`, async () => {
     const f = await fixture(mode);
     const release = delay(6500).then(() => f.locker.query('COMMIT'));
@@ -92,9 +93,11 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
       canViewPrivate: false,
       privacyVisibleUntil: null,
     };
-    const operations = new EagleAssetOperationService(db, {}, f.service, mode);
+    const operations = new EagleAssetOperationService(db, f.service, mode);
     // Test-only release prevents a broken DB cancellation policy hanging this regression.
-    const release = delay(3000).then(() => f.locker.query('COMMIT'));
+    // The executor retries a busy step up to three times (~5.3s at a 1s budget);
+    // the lock must outlast every attempt so the step really fails and rolls back.
+    const release = delay(6500).then(() => f.locker.query('COMMIT'));
     try {
       process.env.EAGLE_EMPTY_TRASH_TIMEOUT_MS = '1000';
       const command = await operations.enqueue(principal, {
@@ -139,7 +142,7 @@ for (const mode of ['MATERIAL', 'PHOTO']) {
   });
 }
 
-for (const mode of ['MATERIAL', 'PHOTO'])
+for (const mode of ['MATERIAL'])
   test(`${mode} authorization revoked after the set write rolls back assets, jobs and events`, async () => {
     const f = await fixture(mode);
     await f.locker.query('COMMIT');
@@ -164,7 +167,7 @@ for (const mode of ['MATERIAL', 'PHOTO'])
     }
   });
 
-for (const mode of ['MATERIAL', 'PHOTO'])
+for (const mode of ['MATERIAL'])
   test(`${mode} a clear command checkpoints bounded batches and retry retains already committed work`, async () => {
     const f = await fixture(mode);
     await f.locker.query('COMMIT');
@@ -172,8 +175,10 @@ for (const mode of ['MATERIAL', 'PHOTO'])
     let release;
     try {
       const base = await db.eagleAsset.findUniqueOrThrow({ where: { id: f.id } });
+      // One full bounded batch plus the fixture asset: the first tick commits
+      // exactly one batch and leaves a single unmarked row behind as the checkpoint.
       await db.eagleAsset.createMany({
-        data: Array.from({ length: 512 }, (_, n) => ({
+        data: Array.from({ length: OPERATION_EMPTY_TRASH_BATCH_SIZE }, (_, n) => ({
           id: randomUUID(),
           ownerId: f.ownerId,
           libraryMode: mode,
@@ -193,7 +198,7 @@ for (const mode of ['MATERIAL', 'PHOTO'])
         canViewPrivate: false,
         privacyVisibleUntil: null,
       };
-      const make = () => new EagleAssetOperationService(db, {}, f.service, mode);
+      const make = () => new EagleAssetOperationService(db, f.service, mode);
       const command = await make().enqueue(principal, {
         operationId: randomUUID(),
         kind: 'EMPTY_TRASH',
@@ -202,7 +207,7 @@ for (const mode of ['MATERIAL', 'PHOTO'])
       await make().tick();
       assert.equal(
         await db.eagleAsset.count({ where: { ownerId: f.ownerId, purgeAfter: { not: null } } }),
-        512,
+        OPERATION_EMPTY_TRASH_BATCH_SIZE,
       );
       const progress = (await make().list(f.ownerId))[0];
       assert.equal(progress.completed, 0, 'one committed batch is not the complete cutoff command');
@@ -227,20 +232,31 @@ for (const mode of ['MATERIAL', 'PHOTO'])
       });
       await f.locker.query('BEGIN');
       await f.locker.query('SELECT id FROM "EagleAsset" WHERE id=$1 FOR UPDATE', [remaining.id]);
-      release = delay(3000).then(() => f.locker.query('COMMIT'));
+      // The executor retries a busy step up to three times (~5.3s at a 1s budget);
+      // the lock must outlast every attempt so the step really fails and rolls back.
+      release = delay(6500).then(() => f.locker.query('COMMIT'));
       process.env.EAGLE_EMPTY_TRASH_TIMEOUT_MS = '1000';
       await make().tick();
       const failed = (await make().list(f.ownerId))[0];
       assert.equal(failed.failed, 1);
       assert.deepEqual(failed.errors, [{ code: 'TRANSACTION_TIMEOUT', count: 1 }]);
-      assert.equal(await db.eagleAssetProcessingJob.count({ where: { ownerId: f.ownerId } }), 512);
+      assert.equal(
+        await db.eagleAssetProcessingJob.count({ where: { ownerId: f.ownerId } }),
+        OPERATION_EMPTY_TRASH_BATCH_SIZE,
+      );
       await release;
       await make().retry(principal, command.id);
       await make().tick();
       await make().tick();
       assert.equal((await make().list(f.ownerId))[0].completed, 1);
-      assert.equal(await db.eagleAssetProcessingJob.count({ where: { ownerId: f.ownerId } }), 513);
-      assert.equal(await db.eagleMediaJobEvent.count({ where: { ownerId: f.ownerId } }), 513);
+      assert.equal(
+        await db.eagleAssetProcessingJob.count({ where: { ownerId: f.ownerId } }),
+        OPERATION_EMPTY_TRASH_BATCH_SIZE + 1,
+      );
+      assert.equal(
+        await db.eagleMediaJobEvent.count({ where: { ownerId: f.ownerId } }),
+        OPERATION_EMPTY_TRASH_BATCH_SIZE + 1,
+      );
       assert.equal(
         (await db.eagleAsset.findUniqueOrThrow({ where: { id: later.id } })).purgeAfter,
         null,
@@ -253,13 +269,15 @@ for (const mode of ['MATERIAL', 'PHOTO'])
     }
   });
 
-for (const mode of ['MATERIAL', 'PHOTO'])
+for (const mode of ['MATERIAL'])
   test(`${mode} clear reports admission, all bounded execution steps and sampled progress separately`, async () => {
     const f = await fixture(mode);
     await f.locker.query('COMMIT');
     try {
+      // One full bounded batch plus the fixture asset: the command drains in
+      // exactly three ticks (batch, remainder, empty proof-of-drain step).
       await db.eagleAsset.createMany({
-        data: Array.from({ length: 512 }, (_, n) => ({
+        data: Array.from({ length: OPERATION_EMPTY_TRASH_BATCH_SIZE }, (_, n) => ({
           id: randomUUID(),
           ownerId: f.ownerId,
           libraryMode: mode,
@@ -279,7 +297,7 @@ for (const mode of ['MATERIAL', 'PHOTO'])
         canViewPrivate: false,
         privacyVisibleUntil: null,
       };
-      const operations = new EagleAssetOperationService(db, {}, f.service, mode);
+      const operations = new EagleAssetOperationService(db, f.service, mode);
       const count = (events) => ({
         sql: events.length,
         transactions: events.filter((row) => row.query === 'BEGIN').length,
@@ -308,12 +326,15 @@ for (const mode of ['MATERIAL', 'PHOTO'])
         assert.equal(status.completed, step === 2 ? 1 : 0);
         assert.equal(status.failed, 0);
       }
-      assert.equal(await db.eagleAssetProcessingJob.count({ where: { ownerId: f.ownerId } }), 513);
+      assert.equal(
+        await db.eagleAssetProcessingJob.count({ where: { ownerId: f.ownerId } }),
+        OPERATION_EMPTY_TRASH_BATCH_SIZE + 1,
+      );
       console.log(
         JSON.stringify({
           benchmark: 'empty-trash-command',
           mode,
-          assets: 513,
+          assets: OPERATION_EMPTY_TRASH_BATCH_SIZE + 1,
           admission,
           execution,
           progress,

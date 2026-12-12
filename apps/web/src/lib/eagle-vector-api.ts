@@ -2,7 +2,7 @@ import type { OperationResponse } from './accepted-operation';
 import { libraryApiPath, type LibraryMode } from './library-api-scope';
 import { request as requestJson } from './api-client';
 
-import { createEagleApi, getEagleRenditionContentUrl as defaultRenditionUrl } from './eagle-api';
+import { getEagleRenditionContentUrl as defaultRenditionUrl } from './eagle-api';
 
 export interface EagleVectorSummary {
   model: string;
@@ -114,10 +114,9 @@ export interface EagleTagDistanceAsset {
   asset: EagleVectorAssetPreview;
 }
 export function createEagleVectorApi(libraryMode: LibraryMode = 'MATERIAL') {
+  // Kept as a wrapper so test doubles that stub the eagle-api module do not need this export.
   const getEagleRenditionContentUrl = (...args: Parameters<typeof defaultRenditionUrl>) =>
-    libraryMode === 'PHOTO'
-      ? createEagleApi(libraryMode).getEagleRenditionContentUrl(...args)
-      : defaultRenditionUrl(...args);
+    defaultRenditionUrl(...args);
 
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     return requestJson<T>(

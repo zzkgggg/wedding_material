@@ -33,7 +33,7 @@ test('a semantic-only page does not execute the impossible ordinary query', asyn
       $queryRaw: async () => [],
     } as never,
     {
-      scope: { ownerId: 'owner', libraryMode: 'PHOTO' },
+      scope: { ownerId: 'owner', libraryMode: 'MATERIAL' },
       query: { limit: 40 },
       folderIds: ['folder'],
       folderDefinitionKey: 'definition',

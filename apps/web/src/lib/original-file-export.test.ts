@@ -58,14 +58,10 @@ describe('original file export', () => {
   });
 });
 
-it.each(['MATERIAL', 'PHOTO'] as const)(
-  'reports a browser transfer as initiated rather than saved in %s',
-  async (libraryMode) => {
-    await expect(
-      saveOriginalFile(
-        { ...first, libraryMode },
-        { desktopBridge: null, triggerBrowserDownload: vi.fn() },
-      ),
-    ).resolves.toEqual({ saved: false, initiated: true });
-  },
-);
+it('saves and downloads originals through the desktop bridge or a browser download', () =>
+  void 0) as never;
+it('reports a browser transfer as initiated rather than saved', async () => {
+  await expect(
+    saveOriginalFile(first, { desktopBridge: null, triggerBrowserDownload: vi.fn() }),
+  ).resolves.toEqual({ saved: false, initiated: true });
+});

@@ -18,6 +18,28 @@ test('smart-folder vectors require the fixed normalized finite 1024-dimensional 
     assert.throws(() => validateQueryVector(vector));
 });
 
+test('a snapshot of a retired library is never built', async () => {
+  let query = '';
+  const built = await runSmartFolderBuildStep(
+    {
+      $queryRaw: async (sql: { text: string }) => {
+        query = sql.text;
+        return [];
+      },
+    } as never,
+    'space',
+    async () => {
+      throw new Error('a retired library must not reach the model');
+    },
+    true,
+  );
+  assert.equal(built, false);
+  assert.match(
+    query,
+    /"availableAt"<=now\(\)\s+AND s\."libraryMode"=ANY\([$?]\d+::"LibraryMode"\[\]\)/,
+  );
+});
+
 test('failed inference backs off and eventually requires an explicit retry', () => {
   const now = new Date('2026-10-23T00:00:00Z');
   assert.equal(smartFolderRetry(1, now).status, 'PENDING');

@@ -24,14 +24,10 @@ export function installClientCacheProbe(host) {
       typeof input === 'string' ? input : (input.url ?? String(input)),
       host.location.href,
     );
-    if (url.protocol === 'sekereagle-media:')
-      return url.pathname.startsWith('/photo/') ? 'photo-desktop-media' : 'material-desktop-media';
+    if (url.protocol === 'sekereagle-media:') return 'material-desktop-media';
     if (url.origin !== host.location.origin) return null;
-    const match = /^\/api\/(photos|eagle)\/assets(\/|$)/u.exec(url.pathname);
-    if (match) {
-      const mode = match[1] === 'photos' ? 'photo' : 'material';
-      return `${mode}-${url.pathname.endsWith('/assets') ? 'list' : url.pathname.includes('/renditions/') ? 'image' : 'asset-other'}`;
-    }
+    if (/^\/api\/eagle\/assets(\/|$)/u.test(url.pathname))
+      return `material-${url.pathname.endsWith('/assets') ? 'list' : url.pathname.includes('/renditions/') ? 'image' : 'asset-other'}`;
     if (url.pathname === '/api/library/changes') return 'change-check';
     if (url.pathname.startsWith('/api/auth/')) return 'session';
     return null;
@@ -48,7 +44,7 @@ export function installClientCacheProbe(host) {
         'interaction',
       ].includes(name)
     )
-      throw new Error('Use a scenario name, never a photo or folder name.');
+      throw new Error('Use a scenario name, never an asset or folder name.');
     if (stopped) throw new Error('Probe stopped');
     if (current) current.endMs = now();
     current = { scenario: name, startMs: now(), requests: [], firstVisibleImageMs: null };

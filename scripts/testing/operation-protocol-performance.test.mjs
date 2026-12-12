@@ -102,7 +102,7 @@ async function unknownKindDatabase() {
 
   return scoped;
 }
-for (const mode of ['MATERIAL', 'PHOTO'])
+for (const mode of ['MATERIAL'])
   test(`${mode}: a persisted unknown kind fails without a resource transaction or asset write`, async () => {
     const { ownerId, asset } = await fixture(mode);
     const scoped = await unknownKindDatabase();

@@ -54,19 +54,6 @@ export function normalizeEmbedding(vector: readonly number[]): number[] {
   return vector.map((value) => value / norm);
 }
 
-/** Gradual prototype update used when a new face is confirmed. */
-export function blendPrototype(
-  prototype: readonly number[],
-  embedding: readonly number[],
-  blend: number,
-): number[] {
-  if (!prototype.length || prototype.length !== embedding.length)
-    return normalizeEmbedding(embedding);
-  return normalizeEmbedding(
-    prototype.map((value, index) => value * (1 - blend) + embedding[index]! * blend),
-  );
-}
-
 /** Mean of same-dimensional prototypes, normalized; merging and top-N refresh share it. */
 export function meanPrototype(vectors: readonly (readonly number[])[], dimensions = 128): number[] {
   const usable = vectors.filter(

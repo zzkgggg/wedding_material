@@ -3,9 +3,9 @@ import test from 'node:test';
 import { visibleAssetWhere } from './library-values';
 
 test('visible asset variants keep owner, mode and privacy explicit', () => {
-  assert.deepEqual(visibleAssetWhere('owner', 'PHOTO', false), {
+  assert.deepEqual(visibleAssetWhere('owner', 'MATERIAL', false), {
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     isPrivate: false,
     deletedAt: null,
   });
@@ -14,9 +14,9 @@ test('visible asset variants keep owner, mode and privacy explicit', () => {
     libraryMode: 'MATERIAL',
     purgeAfter: null,
   });
-  assert.deepEqual(visibleAssetWhere('owner', 'PHOTO', false, 'trash'), {
+  assert.deepEqual(visibleAssetWhere('owner', 'MATERIAL', false, 'trash'), {
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     isPrivate: false,
     deletedAt: { not: null },
     purgeAfter: null,
@@ -24,9 +24,9 @@ test('visible asset variants keep owner, mode and privacy explicit', () => {
 });
 
 test('frozen task scope keeps transferred members visible', () => {
-  assert.deepEqual(visibleAssetWhere('owner', 'PHOTO', false, 'frozen-task'), {
+  assert.deepEqual(visibleAssetWhere('owner', 'MATERIAL', false, 'frozen-task'), {
     ownerId: 'owner',
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
     isPrivate: false,
     OR: [{ purgeAfter: null }, { transferredAt: { not: null } }],
   });

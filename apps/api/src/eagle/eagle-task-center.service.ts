@@ -1,11 +1,10 @@
 import { runLibraryTransaction } from './eagle-library-command';
-import { Inject, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type LibraryMode } from '@prisma/client';
 import {
   mediaTaskFamilySql,
   mediaBlocksAssetReadySql,
   lockOwnerPrivacyProjection,
-  queuePhotoFaceScan,
 } from '@sekereagle/library-persistence';
 import {
   DEFAULT_BACKGROUND_SCHEDULE,
@@ -60,14 +59,6 @@ export class EagleTaskCenterService {
       update: { paused, priority },
       select: { family: true, paused: true, priority: true },
     });
-  }
-
-  async start(ownerId: string, family: TaskFamily, includePrivate = false) {
-    if (this.libraryMode !== 'PHOTO' || family !== 'FACES')
-      throw new NotFoundException('没有可启动的扫描任务。');
-    if (!process.env.PHOTO_FACE_PYTHON || !process.env.PHOTO_FACE_MODEL_DIR)
-      throw new BadRequestException('本地人物模型尚未配置。');
-    return queuePhotoFaceScan(this.prisma, ownerId, includePrivate);
   }
 
   async retry(

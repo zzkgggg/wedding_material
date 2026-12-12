@@ -156,7 +156,7 @@ test('date-ordered mobile searches do not sort and aggregate every matching vect
       },
     } as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await service.rankPage(
     'owner',
@@ -262,7 +262,7 @@ test('empty eligibility stays empty and explicit private trash reads retain thei
       },
     } as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const context = { status: 'READY' as const, spaceId: space.id, vector: '[1,0]' };
   assert.deepEqual(

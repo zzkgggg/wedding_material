@@ -21,5 +21,3 @@ function renderWorkspace(ui: ReactNode, options: RenderOptions | undefined, mode
 }
 export const renderInWorkspace = (ui: ReactNode, options?: RenderOptions) =>
   renderWorkspace(ui, options, 'MATERIAL');
-export const renderInPhotoWorkspace = (ui: ReactNode, options?: RenderOptions) =>
-  renderWorkspace(ui, options, 'PHOTO');

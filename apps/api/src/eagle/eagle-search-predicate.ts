@@ -53,9 +53,6 @@ export const searchPredicateModels: Readonly<Record<string, Model>> = {
     'id ownerId libraryMode deletedAt purgeAfter isPrivate format rating width height byteSize durationMs aspectRatio libraryAddedAt chronologicalAt updatedAt normalizedDisplayName originalName mimeType mediaRevision',
     {
       annotation: one('annotation'),
-      photoMetadata: one('metadata'),
-      photoLocation: one('location'),
-      photoFaces: relation('face'),
       manualTagLinks: relation('manualLink'),
       colorAnalyses: relation('analysis'),
       embeddings: relation('embedding'),
@@ -63,12 +60,6 @@ export const searchPredicateModels: Readonly<Record<string, Model>> = {
     },
   ),
   annotation: model('EagleAssetAnnotation', 'ownerId libraryMode assetId description sourceUrl'),
-  metadata: model(
-    'EaglePhotoMetadata',
-    'ownerId libraryMode assetId cameraModel lensModel capturedAt latitude longitude',
-  ),
-  location: model('EaglePhotoLocation', 'ownerId libraryMode assetId name'),
-  face: model('EaglePhotoFace', 'ownerId libraryMode assetId personId isCurrent'),
   manualLink: model('EagleAssetManualTag', 'ownerId libraryMode assetId tagId', {
     tag: one('tag', 'tagId', 'id'),
   }),
@@ -185,6 +176,8 @@ function scalar(
 export function compileSearchPredicate(
   where: AssetSearchWhere,
   colorScores?: ReadonlyMap<string, Prisma.Sql>,
+  /** Table alias that stands for the asset; a query that already joins the asset row passes its own. */
+  alias = 'asset',
 ): Prisma.Sql {
   let sequence = 0;
   const visit = (name: string, alias: string, input: unknown, preserveNull = false): Prisma.Sql => {
@@ -256,7 +249,7 @@ export function compileSearchPredicate(
     }
     return combine(parts, 'AND');
   };
-  return visit('asset', 'asset', where);
+  return visit('asset', alias, where);
 }
 
 export const literalSearchPattern = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;

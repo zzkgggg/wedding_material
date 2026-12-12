@@ -19,7 +19,7 @@ async function asset(db, owner, input) {
     data: {
       id,
       ownerId: owner,
-      libraryMode: input.libraryMode ?? 'PHOTO',
+      libraryMode: input.libraryMode ?? 'MATERIAL',
       originalName: 'batch.jpg',
       displayName: 'batch',
       normalizedDisplayName: 'batch',
@@ -44,31 +44,33 @@ test('batch content checks match owner, mode and size and report private-only ma
     });
     const publicHash = 'a'.repeat(64);
     const privateHash = 'b'.repeat(64);
-    const materialHash = 'c'.repeat(64);
+    const legacyPhotoHash = 'c'.repeat(64);
     await asset(db, owner, { sha256: publicHash, size: 100 });
     await asset(db, owner, { sha256: publicHash, size: 100, isPrivate: true });
     await asset(db, owner, { sha256: publicHash, size: 200 });
     await asset(db, owner, { sha256: privateHash, size: 100, isPrivate: true });
-    await asset(db, owner, { sha256: materialHash, size: 100, libraryMode: 'MATERIAL' });
+    // The DB enum keeps PHOTO for rows that predate the library retirement;
+    // the material library must never match those legacy rows by hash.
+    await asset(db, owner, { sha256: legacyPhotoHash, size: 100, libraryMode: 'PHOTO' });
 
-    const photos = new EagleUploadService(db, {}, {}, {}, 'PHOTO');
+    const uploads = new EagleUploadService(db, {}, {}, {}, 'MATERIAL');
     const items = [
       { contentSha256: 'A'.repeat(64), size: 100 },
       { contentSha256: publicHash, size: 200 },
       { contentSha256: privateHash, size: 100 },
-      { contentSha256: materialHash, size: 100 },
+      { contentSha256: legacyPhotoHash, size: 100 },
       { contentSha256: 'd'.repeat(64), size: 100 },
     ];
 
-    assert.deepEqual(await photos.checkContentBatch(owner, items, true), {
+    assert.deepEqual(await uploads.checkContentBatch(owner, items, true), {
       exists: [true, true, true, false, false],
       privateMatches: [false, false, true, false, false],
     });
-    assert.deepEqual(await photos.checkContentBatch(owner, items), {
+    assert.deepEqual(await uploads.checkContentBatch(owner, items), {
       exists: [true, true, false, false, false],
       privateMatches: [false, false, false, false, false],
     });
-    assert.deepEqual(await photos.checkContentBatch(randomUUID(), items, true), {
+    assert.deepEqual(await uploads.checkContentBatch(randomUUID(), items, true), {
       exists: [false, false, false, false, false],
       privateMatches: [false, false, false, false, false],
     });

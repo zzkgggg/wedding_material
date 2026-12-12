@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,22 +30,20 @@ describe('mode-scoped desktop media cache', () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it('round trips an explicit mode, separates keys/namespaces, and preserves legacy material keys', () => {
-    const photo = parseDesktopMediaUrl(scopedUrl('photo'));
+  it('round trips the material scope and preserves legacy unscoped material keys', () => {
     const material = parseDesktopMediaUrl(scopedUrl('material'));
     const legacy = parseDesktopMediaUrl(
       `sekereagle-media://rendition/thumbnail/${assetId}/${renditionId}`,
     );
-    expect(photo.libraryMode).toBe('PHOTO');
-    expect(createDesktopMediaUrl(photo)).toBe(scopedUrl('photo'));
-    expect(buildCacheIdentity('owner', deploymentId, photo)).not.toBe(
-      buildCacheIdentity('owner', deploymentId, material),
-    );
+    expect(material.libraryMode).toBe('MATERIAL');
+    expect(createDesktopMediaUrl(material)).toBe(scopedUrl('material'));
     expect(buildCacheIdentity('owner', deploymentId, material)).toBe(
       buildCacheIdentity('owner', deploymentId, legacy),
     );
-    expect(buildNamespaceId('owner', deploymentId, 'PHOTO')).not.toBe(
-      buildNamespaceId('owner', deploymentId, 'MATERIAL'),
+    // The retired photo scope shares the material namespace now; one library owns the cache.
+    expect(() => parseDesktopMediaUrl(scopedUrl('photo'))).toThrow();
+    expect(buildNamespaceId('owner', deploymentId, 'MATERIAL')).toBe(
+      buildNamespaceId('owner', deploymentId),
     );
   });
 
@@ -53,32 +51,10 @@ describe('mode-scoped desktop media cache', () => {
     expect(() => parseDesktopMediaUrl(scopedUrl(mode))).toThrow();
   });
 
-  it('never serves material bytes to a photo request with the same media IDs', async () => {
-    const upstream = vi.fn(async (url: string) =>
-      eligible(url.startsWith('/api/photos/') ? 'photo' : 'material'),
-    );
-    const controller = makeController(upstream);
-    for (const [mode, bytes] of [
-      ['material', 'material'],
-      ['photo', 'photo'],
-    ] as const) {
-      const result = await controller.resolve(scopedUrl(mode));
-      expect(result.source).toBe('cache');
-      if (result.source !== 'cache') throw new Error('Expected cached media');
-      expect(await readFile(result.filePath, 'utf8')).toBe(bytes);
-      await engine.release(result.leaseId);
-    }
-    expect(upstream.mock.calls.map(([url]) => url)).toEqual([
-      `/api/eagle/assets/${assetId}/renditions/${renditionId}`,
-      `/api/photos/assets/${assetId}/renditions/${renditionId}`,
-    ]);
-    expect(engine.getStats().entryCount).toBe(2);
-  });
-
   it('counts one network miss and one optimistic local hit, without counting internal file acquisitions', async () => {
     const upstream = vi
       .fn()
-      .mockResolvedValueOnce(eligible('photo'))
+      .mockResolvedValueOnce(eligible('material'))
       .mockResolvedValueOnce(
         new Response(null, {
           status: 304,
@@ -86,8 +62,8 @@ describe('mode-scoped desktop media cache', () => {
         }),
       );
     const controller = makeController(upstream);
-    const namespace = buildNamespaceId('owner', deploymentId, 'PHOTO');
-    const first = await controller.resolve(scopedUrl('photo'));
+    const namespace = buildNamespaceId('owner', deploymentId, 'MATERIAL');
+    const first = await controller.resolve(scopedUrl('material'));
     if (first.source !== 'cache') throw new Error('Expected cache');
     await engine.release(first.leaseId);
     expect(controller.getRequestStats(namespace)).toMatchObject({
@@ -96,7 +72,7 @@ describe('mode-scoped desktop media cache', () => {
       missCount: 1,
       savedBytes: 0,
     });
-    const second = await controller.resolve(scopedUrl('photo'));
+    const second = await controller.resolve(scopedUrl('material'));
     expect(second).toMatchObject({ source: 'cache', cacheResult: 'OPTIMISTIC' });
     if (second.source !== 'cache') throw new Error('Expected cache');
     await engine.release(second.leaseId);
@@ -105,31 +81,31 @@ describe('mode-scoped desktop media cache', () => {
       localHitCount: 1,
       revalidatedHitCount: 0,
       missCount: 1,
-      savedBytes: 5,
+      savedBytes: 8,
     });
   });
 
-  it('does not store private photo responses and withdraws an optimistic photo after a 404', async () => {
+  it('does not store private responses and withdraws an optimistic entry after a 404', async () => {
     const privateResponse = new Response('private', {
       headers: { 'content-type': 'image/webp', 'content-length': '7' },
     });
     const upstream = vi
       .fn()
       .mockResolvedValueOnce(privateResponse)
-      .mockResolvedValueOnce(eligible('photo'))
+      .mockResolvedValueOnce(eligible('material'))
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(null, { status: 404 }));
     const controller = makeController(upstream);
-    expect((await controller.resolve(scopedUrl('photo'))).source).toBe('upstream');
+    expect((await controller.resolve(scopedUrl('material'))).source).toBe('upstream');
     expect(engine.getStats().entryCount).toBe(0);
-    const cached = await controller.resolve(scopedUrl('photo'));
+    const cached = await controller.resolve(scopedUrl('material'));
     if (cached.source !== 'cache') throw new Error('Expected cache');
     await engine.release(cached.leaseId);
-    const revoked = await controller.resolve(scopedUrl('photo'));
+    const revoked = await controller.resolve(scopedUrl('material'));
     expect(revoked).toMatchObject({ source: 'cache', cacheResult: 'OPTIMISTIC' });
     if (revoked.source === 'cache') engine.release(revoked.leaseId);
     await vi.waitFor(() => expect(engine.getStats().entryCount).toBe(0));
-    const after = await controller.resolve(scopedUrl('photo'));
+    const after = await controller.resolve(scopedUrl('material'));
     expect(after.source).toBe('upstream');
     if (after.source === 'upstream') expect(after.response.status).toBe(404);
   });
@@ -137,14 +113,14 @@ describe('mode-scoped desktop media cache', () => {
   it('serves a file cached through one origin to another origin without a download', async () => {
     const firstOrigin = vi.fn(async () => eligible('shared'));
     const first = makeController(firstOrigin, () => true);
-    const cached = await first.resolve(scopedUrl('photo'));
+    const cached = await first.resolve(scopedUrl('material'));
     if (cached.source !== 'cache') throw new Error('Expected cache');
     expect(cached.cacheResult).toBe('MISS');
     await engine.release(cached.leaseId);
 
     const secondOrigin = vi.fn(async () => eligible('other'));
     const second = makeController(secondOrigin, () => true);
-    const reused = await second.resolve(scopedUrl('photo'));
+    const reused = await second.resolve(scopedUrl('material'));
     expect(reused).toMatchObject({ source: 'cache', cacheResult: 'LOCAL' });
     if (reused.source === 'cache') engine.release(reused.leaseId);
     expect(secondOrigin).not.toHaveBeenCalled();

@@ -8,7 +8,7 @@ test('semantic preview reports unavailability rather than counting the entire li
   const service = new EagleService(
     { eagleSmartFolderSemanticSnapshot: { findFirst: async () => null } } as never,
     { prepare: async () => ({ status: 'UNAVAILABLE' }) } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   assert.deepEqual(await service.countAssets('owner', query), {
     count: null,
@@ -45,18 +45,18 @@ test('semantic preview rechecks media revision, privacy, owner and mode when hyd
     {
       prepare: async () => ({ status: 'READY', spaceId: 'fixed-space', vector: '[1,0]' }),
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const result = await service.countAssets('owner', query, false);
   assert.deepEqual(result, { count: null, semanticStatus: 'READY', previewItems: [] });
   const sampleScope = calls[0]!.where as Record<string, unknown>;
   assert.equal(sampleScope.ownerId, 'owner');
-  assert.equal(sampleScope.libraryMode, 'PHOTO');
+  assert.equal(sampleScope.libraryMode, 'MATERIAL');
   assert.equal(sampleScope.isPrivate, false);
   assert.equal(sampleScope.deletedAt, null);
   const where = calls.at(-1)!.where as Record<string, unknown>;
   assert.equal(where.ownerId, 'owner');
-  assert.equal(where.libraryMode, 'PHOTO');
+  assert.equal(where.libraryMode, 'MATERIAL');
   assert.equal(where.isPrivate, false);
   assert.equal(where.deletedAt, null);
   assert.match(JSON.stringify(where), /"mediaRevision":3/);
@@ -65,7 +65,7 @@ test('semantic preview rechecks media revision, privacy, owner and mode when hyd
   assert.match(sql, /NOT a\."isPrivate"/);
   assert.match(sql, /LIMIT 100/);
   assert.ok(raw[0]!.values.includes('owner'));
-  assert.ok(raw[0]!.values.includes('PHOTO'));
+  assert.ok(raw[0]!.values.includes('MATERIAL'));
 });
 
 test('saved semantic folders read scoped cached memberships and never request query inference', async () => {
@@ -91,14 +91,14 @@ test('saved semantic folders read scoped cached memberships and never request qu
         throw new Error('Unexpected inference');
       },
     } as never,
-    'PHOTO',
+    'MATERIAL',
   );
   await service.listAssets('owner', { smartFolderId: 'folder', limit: 30 });
   const where = JSON.stringify(calls[0]!.where);
   assert.match(where, /"folderId":"folder"/);
   assert.match(where, /"folderId":"child"/);
   assert.match(where, /"isActive":true/);
-  assert.match(where, /"libraryMode":"PHOTO"/);
+  assert.match(where, /"libraryMode":"MATERIAL"/);
   assert.match(where, /"ownerId":"owner"/);
   assert.match(where, /"isPrivate":false/);
 });

@@ -1,4 +1,3 @@
-import type { memoryStatisticsSummary, memoryPhotoFacets } from './reader-protocol';
 import { residentColorPage } from './reader-color';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
@@ -10,31 +9,16 @@ import type { ResidentSmartFolderOptions } from './reader-semantic';
 import type { ImageSearchPosition } from './eagle-image-search.service';
 import { semanticFolderIds } from './reader-semantic';
 import type { MemorySearchContext } from './reader-predicate';
-import {
-  memorySemanticOptions,
-  memoryStatisticsQuery,
-  memoryColorOptions,
-} from './reader-protocol';
+import { memorySemanticOptions, memoryColorOptions } from './reader-protocol';
 
 const querySchema = z
   .object({
-    scope: z
-      .object({ ownerId: z.string().min(1), libraryMode: z.enum(['MATERIAL', 'PHOTO']) })
-      .strict(),
+    scope: z.object({ ownerId: z.string().min(1), libraryMode: z.literal('MATERIAL') }).strict(),
     where: z.record(z.string(), z.unknown()),
-    action: z.enum([
-      'page',
-      'count',
-      'statistics',
-      'peopleCounts',
-      'smartFolderPage',
-      'facets',
-      'colorPage',
-    ]),
+    action: z.enum(['page', 'count', 'smartFolderPage', 'colorPage']),
     semantic: memorySemanticOptions.optional(),
     colorPage: memoryColorOptions.optional(),
     includePrivate: z.boolean().default(false),
-    statistics: memoryStatisticsQuery.optional(),
     date: z.enum(['libraryAddedAt', 'chronologicalAt']).default('libraryAddedAt'),
     direction: z.enum(['asc', 'desc']).default('desc'),
     take: z.number().int().nonnegative().safe().default(0),
@@ -59,10 +43,6 @@ async function body(request: IncomingMessage, maxBytes: number) {
 }
 
 export interface LibraryReadHandlers {
-  facets?: (
-    index: LibraryMemoryIndex,
-    includePrivate: boolean,
-  ) => Promise<z.infer<typeof memoryPhotoFacets>>;
   semanticQuery?: <T>(
     index: LibraryMemoryIndex,
     folderIds: string[],
@@ -76,15 +56,6 @@ export interface LibraryReadHandlers {
   ) =>
     | { revision: string; positions: ImageSearchPosition[] }
     | Promise<{ revision: string; positions: ImageSearchPosition[] }>;
-  statistics?: (
-    index: LibraryMemoryIndex,
-    includePrivate: boolean,
-    query: z.infer<typeof memoryStatisticsQuery>,
-  ) => Promise<z.infer<typeof memoryStatisticsSummary>>;
-  peopleCounts?: (
-    index: LibraryMemoryIndex,
-    includePrivate: boolean,
-  ) => Array<{ id: string; photos: number }>;
 }
 /** Internal service only; public owner/mode and authentication remain the API's responsibility. */
 export function createLibraryReaderServer(
@@ -136,7 +107,6 @@ export function createLibraryReaderServer(
       const query = parsed.data;
       const index = await store.read(query.scope, cancellation.signal);
       cancellation.signal.throwIfAborted();
-      const revision = index.revision;
       const where = query.where as AssetSearchWhere;
       if (query.action === 'colorPage') {
         if (!query.colorPage) {
@@ -168,33 +138,6 @@ export function createLibraryReaderServer(
           200,
           await handlers.smartFolderPage(index, { ...query.semantic, where }, cancellation.signal),
         );
-        return;
-      }
-      if (query.action === 'facets') {
-        if (!handlers.facets || query.scope.libraryMode !== 'PHOTO') {
-          send(503, { error: 'Reader capability unavailable' });
-          return;
-        }
-        send(200, { revision, facets: await handlers.facets(index, query.includePrivate) });
-        return;
-      }
-      if (query.action === 'statistics') {
-        if (!handlers.statistics || !query.statistics || query.scope.libraryMode !== 'PHOTO') {
-          send(503, { error: 'Reader capability unavailable' });
-          return;
-        }
-        send(200, {
-          revision,
-          summary: await handlers.statistics(index, query.includePrivate, query.statistics),
-        });
-        return;
-      }
-      if (query.action === 'peopleCounts') {
-        if (!handlers.peopleCounts || query.scope.libraryMode !== 'PHOTO') {
-          send(503, { error: 'Reader capability unavailable' });
-          return;
-        }
-        send(200, { revision, counts: handlers.peopleCounts(index, query.includePrivate) });
         return;
       }
       const read = (context?: MemorySearchContext, view = index) =>

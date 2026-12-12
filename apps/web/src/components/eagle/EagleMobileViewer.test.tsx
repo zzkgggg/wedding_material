@@ -42,8 +42,8 @@ import { EagleViewerShell } from './EagleViewerShell';
 import { mobileViewerPresentation } from './EagleMobileViewer';
 const mocks = vi.hoisted(() => ({
   api: {
-    getEagleAssetContentUrl: vi.fn(() => '/api/photos/assets/one/original'),
-    getEagleShareImageUrl: vi.fn(() => '/api/photos/assets/one/share-image'),
+    getEagleAssetContentUrl: vi.fn(() => '/api/eagle/assets/one/original'),
+    getEagleShareImageUrl: vi.fn(() => '/api/eagle/assets/one/share-image'),
     batchTrashEagleAssets: vi.fn(),
     listEagleManualTags: vi.fn(),
     createEagleManualTag: vi.fn(),
@@ -55,7 +55,7 @@ const mocks = vi.hoisted(() => ({
   startShare: vi.fn(),
 }));
 vi.mock('../../lib/library-workspace', () => ({
-  useLibraryWorkspace: () => ({ api: mocks.api, ownerId: 'owner', libraryMode: 'PHOTO' }),
+  useLibraryWorkspace: () => ({ api: mocks.api, ownerId: 'owner', libraryMode: 'MATERIAL' }),
 }));
 vi.mock('../../lib/eagle-api', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -79,7 +79,7 @@ beforeEach(() => {
     status: 'READY',
     stage: 'READY',
     elapsedMs: 0,
-    contentUrl: '/api/photos/assets/one/renditions/rendition-1/content',
+    contentUrl: '/api/eagle/assets/one/renditions/rendition-1/content',
     renditionId: 'rendition-1',
     width: 20,
     height: 20,
@@ -93,7 +93,7 @@ const photo = {
   originalName: 'photo.png',
   displayName: 'Photo',
   mimeType: 'image/png',
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   format: 'png',
   byteSize: 4,
   width: 20,
@@ -152,7 +152,7 @@ it('offers an authenticated original download when system sharing is unavailable
   fireEvent.click(screen.getAllByRole('button', { name: '下载原文件' }).at(-1)!);
   await waitFor(() =>
     expect(mocks.save).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'one', libraryMode: 'PHOTO' }),
+      expect.objectContaining({ id: 'one', libraryMode: 'MATERIAL' }),
     ),
   );
 });
@@ -170,7 +170,7 @@ it('shares the bounded 4K rendering for a still image', async () => {
   await clickReadyShare();
   await waitFor(() => expect(share).toHaveBeenCalledOnce());
   expect(fetch).toHaveBeenCalledWith(
-    '/api/photos/assets/one/renditions/rendition-1/content',
+    '/api/eagle/assets/one/renditions/rendition-1/content',
     expect.objectContaining({ credentials: 'include' }),
   );
   expect(share.mock.calls[0][0].files[0].name).toBe('photo.jpg');
@@ -184,7 +184,7 @@ it('keeps animated images on their original bytes', async () => {
   show({ ...photo, mimeType: 'image/gif', originalName: 'loop.gif' });
   fireEvent.click(screen.getByRole('button', { name: '分享' }));
   await waitFor(() => expect(share).toHaveBeenCalledOnce());
-  expect(fetch).toHaveBeenCalledWith('/api/photos/assets/one/original', {
+  expect(fetch).toHaveBeenCalledWith('/api/eagle/assets/one/original', {
     credentials: 'same-origin',
   });
   expect(share.mock.calls[0][0].files[0].name).toBe('loop.gif');

@@ -45,7 +45,7 @@ async function fixture(mode) {
   await db.user.create({
     data: { id: ownerId, email: `${ownerId}@example.invalid`, passwordHash: 'synthetic-only' },
   });
-  const service = executors[mode === 'PHOTO' ? 1 : 0];
+  const service = executors[0];
   const principal = { sub: ownerId, authVersion: 0, canViewPrivate: false, kind: 'browser' };
   const add = async () => {
     const id = randomUUID();
@@ -68,7 +68,7 @@ async function fixture(mode) {
   };
   return { ownerId, service, principal, add };
 }
-for (const mode of ['MATERIAL', 'PHOTO']) {
+for (const mode of ['MATERIAL']) {
   test(`${mode} cancellation after cleanup claim and before publication prevents deletion and child expansion`, async () => {
     const f = await fixture(mode),
       asset = await f.add();

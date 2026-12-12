@@ -16,7 +16,7 @@ const bytes = Buffer.from('cached-original-bytes');
 const digest = (value: Buffer) => createHash('sha256').update(value).digest('hex');
 const key = (overrides: Partial<Parameters<WorkerSourceCache['lookup']>[0]> = {}) => ({
   ownerId: 'owner-a',
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   objectKey: 'users/owner-a/assets/asset-1/original.jpg',
   mediaRevision: 3,
   size: bytes.length,
@@ -153,7 +153,7 @@ test('cache keys carry the original identity and reject unusable sizes', () => {
   assert.equal(
     workerSourceCacheKey({
       ownerId: 'owner-a',
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       objectKey: 'k',
       mediaRevision: 1,
       size: 0,

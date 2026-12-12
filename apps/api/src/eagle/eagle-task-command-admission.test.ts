@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EagleTaskCenterController } from './eagle-task-center.controller';
 
-test('task family scans and retries persist intent without entering synchronous reconciliation', async () => {
+test('task family retries persist intent without entering synchronous reconciliation', async () => {
   const calls: unknown[][] = [];
   const receipt = { id: 'intent', state: 'QUEUED' };
   const blocked = new Proxy(
@@ -23,15 +23,12 @@ test('task family scans and retries persist intent without entering synchronous 
         return receipt;
       },
     } as never,
-    'PHOTO',
   );
   const principal = { sub: 'owner', canViewPrivate: false } as never;
-  assert.equal(await c.start(principal, { family: 'FACES' }), receipt);
-  assert.equal(await c.retry(principal, { family: 'FACES' }), receipt);
-  assert.deepEqual(calls[0], [principal, { type: 'PHOTO_PEOPLE_SCAN', payload: {} }]);
-  assert.deepEqual(calls[1], [
+  assert.equal(await c.retry(principal, { family: 'EMBEDDING' }), receipt);
+  assert.deepEqual(calls[0], [
     principal,
-    { type: 'TASK_FAMILY_RETRY', payload: { family: 'FACES' } },
+    { type: 'TASK_FAMILY_RETRY', payload: { family: 'EMBEDDING' } },
   ]);
 });
 
@@ -49,7 +46,7 @@ test('task retry shares engine publication transaction and validates its family'
   const context = {
     operationId: 'intent',
     ownerId: 'owner',
-    libraryMode: 'PHOTO' as const,
+    libraryMode: 'MATERIAL' as const,
     includePrivate: false,
     beforePublish: async () => {},
   };
@@ -59,6 +56,6 @@ test('task retry shares engine publication transaction and validates its family'
   );
   if (definition.protocol !== 'METADATA') assert.fail('retry must use metadata publication');
   const tx = {} as never;
-  await definition.apply(tx, context, { family: 'FACES' }, []);
-  assert.deepEqual(calls, [['owner', 'FACES', false, tx]]);
+  await definition.apply(tx, context, { family: 'EMBEDDING' }, []);
+  assert.deepEqual(calls, [['owner', 'EMBEDDING', false, tx]]);
 });

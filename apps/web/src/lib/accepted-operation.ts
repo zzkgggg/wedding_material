@@ -11,7 +11,7 @@ export function isAcceptedOperation(value: unknown): value is AssetOperationSumm
   return (
     typeof row.id === 'string' &&
     typeof row.kind === 'string' &&
-    (row.libraryMode === 'PHOTO' || row.libraryMode === 'MATERIAL') &&
+    row.libraryMode === 'MATERIAL' &&
     typeof row.total === 'number' &&
     typeof row.completed === 'number' &&
     typeof row.queued === 'number' &&

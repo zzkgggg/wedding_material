@@ -5,8 +5,6 @@ export const PAT_SCOPES = [
   'import:write',
   'asset:write',
   'capture:write',
-  'photo:read',
-  'photo:suggest',
   'agent:read',
   'agent:suggest',
 ] as const;

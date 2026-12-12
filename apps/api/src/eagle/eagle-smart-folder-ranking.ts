@@ -1,8 +1,8 @@
 import { Prisma, type LibraryMode } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { ImageSearchPosition } from './eagle-image-search.service';
-import type { AssetSearchWhere } from './eagle-search-predicate';
-import { colorSearchPlan } from './eagle-color-query';
+import { compileSearchPredicate, type AssetSearchWhere } from './eagle-search-predicate';
+import { colorSearchPlan, hasColorSearch } from './eagle-color-query';
 
 export async function rankSmartFolderMatches(
   prisma: PrismaService,
@@ -16,7 +16,16 @@ export async function rankSmartFolderMatches(
   where?: AssetSearchWhere,
 ): Promise<ImageSearchPosition[]> {
   if (allowedIds?.length === 0) return [];
-  const filter = where ? colorSearchPlan(where) : null;
+  // An ordinary filter is checked on the asset row that is already joined. Looking it up through
+  // a second scan of the owner's assets let the planner nest one scan of the library inside the
+  // other, and it does exactly that while its row estimates lag behind a bulk import: a page of a
+  // semantic folder then never arrived. Color scoring still needs its own candidate list.
+  const color = where && hasColorSearch(where) ? colorSearchPlan(where) : null;
+  const filter = !where
+    ? Prisma.empty
+    : color
+      ? Prisma.sql`AND a.id IN (${color.with} SELECT asset.id FROM ${color.from} WHERE ${color.where})`
+      : Prisma.sql`AND ${compileSearchPredicate(where, undefined, 'a')}`;
   const rows = await prisma.$queryRaw<
     Array<{ assetId: string; similarity: number; libraryAddedAt: Date }>
   >(Prisma.sql`
@@ -31,7 +40,7 @@ export async function rankSmartFolderMatches(
         ${includePrivate ? Prisma.empty : Prisma.sql`AND NOT a."isPrivate"`}
         ${trash ? Prisma.sql`AND a."deletedAt" IS NOT NULL AND a."purgeAfter" IS NULL` : Prisma.sql`AND a."deletedAt" IS NULL`}
         ${allowedIds ? Prisma.sql`AND a.id=ANY(${allowedIds}::text[])` : Prisma.empty}
-        ${filter ? Prisma.sql`AND a.id IN (${filter.with} SELECT asset.id FROM ${filter.from} WHERE ${filter.where})` : Prisma.empty}
+        ${filter}
       GROUP BY a.id
     ) SELECT * FROM ranked
     ${after ? Prisma.sql`WHERE (similarity,"assetId")<(${after.similarity},${after.assetId})` : Prisma.empty}

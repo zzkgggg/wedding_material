@@ -9,7 +9,7 @@ test('HTTP providers expose no auto-start lifecycle for recovery or maintenance'
     {} as never,
     {} as never,
     {} as never,
-    'PHOTO',
+    'MATERIAL',
   );
   const maintenance = new EagleMaintenanceService({} as never, {} as never);
   assert.equal('onModuleInit' in recovery, false);

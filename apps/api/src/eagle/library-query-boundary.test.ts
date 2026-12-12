@@ -5,12 +5,7 @@ import test from 'node:test';
 import ts from 'typescript';
 
 function hasLibraryScope(receiver: string, predicate: string) {
-  return (
-    /libraryMode|inLibrary\(/.test(predicate) ||
-    (receiver.endsWith('.eagleLibraryTransfer') &&
-      /sourceMode/.test(predicate) &&
-      /ownerId/.test(predicate))
-  );
+  return /libraryMode|inLibrary\(/.test(predicate);
 }
 function queryDeclaresScope(
   receiver: string,
@@ -39,10 +34,9 @@ test('nonliteral ORM query arguments and missing predicates fail closed', () => 
     assert.equal(queryDeclaresScope('db.eagleAsset', call.arguments[0], ast), expected);
   }
 });
-test('transfer operation scope never exempts ordinary asset queries or omits the owner', () => {
-  assert.equal(hasLibraryScope('tx.eagleLibraryTransfer', '{ ownerId, sourceMode }'), true);
-  assert.equal(hasLibraryScope('tx.eagleLibraryTransfer', '{ sourceMode }'), false);
+test('retired transfer-era sourceMode predicates never exempt ordinary asset queries', () => {
   assert.equal(hasLibraryScope('tx.eagleAsset', '{ ownerId, sourceMode }'), false);
+  assert.equal(hasLibraryScope('tx.eagleAsset', '{ ownerId, libraryMode }'), true);
 });
 
 // A security tripwire for fluent/newline Prisma calls as well as ordinary calls.

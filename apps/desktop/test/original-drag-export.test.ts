@@ -241,9 +241,9 @@ describe('OriginalDragExporter', () => {
   });
 });
 
-it('keeps PHOTO originals in their immutable request mode through the download scheduler', async () => {
+it('downloads originals through the material request mode', async () => {
   const rootPath = await createRoot();
-  const fetchOriginal = vi.fn(async () => originalResponse(new Uint8Array([1, 2, 3]), 'photo.jpg'));
+  const fetchOriginal = vi.fn(async () => originalResponse(new Uint8Array([1, 2, 3]), 'asset.jpg'));
   const exporter = new OriginalDragExporter({
     rootPath,
     fetchOriginal,
@@ -254,22 +254,22 @@ it('keeps PHOTO originals in their immutable request mode through the download s
     [firstAssetId],
     undefined,
     undefined,
-    'PHOTO',
+    'MATERIAL',
   );
-  expect(fetchOriginal).toHaveBeenCalledWith(firstAssetId, expect.any(AbortSignal), 'PHOTO');
+  expect(fetchOriginal).toHaveBeenCalledWith(firstAssetId, expect.any(AbortSignal), 'MATERIAL');
   expect(await readFile(prepared.files[0])).toEqual(Buffer.from([1, 2, 3]));
 });
 
-it('accepts only the closed library drag request and rejects owner, URL and mode overrides', async () => {
+it('accepts only the closed material drag request and rejects owner, URL and mode overrides', async () => {
   const module = await import('../src/main/original-drag-export');
   const parse = (module as unknown as { parseLibraryDragRequest: (input: unknown) => unknown })
     .parseLibraryDragRequest;
-  expect(parse({ assetIds: [firstAssetId], libraryMode: 'PHOTO' })).toEqual({
+  expect(parse({ assetIds: [firstAssetId], libraryMode: 'MATERIAL' })).toEqual({
     assetIds: [firstAssetId],
-    libraryMode: 'PHOTO',
+    libraryMode: 'MATERIAL',
   });
   for (const malformed of [null, [], { assetIds: [firstAssetId] }, { libraryMode: 'PHOTO' }])
     expect(() => parse(malformed)).toThrow();
   for (const extra of [{ libraryMode: 'OTHER' }, { ownerId: 'other' }, { url: 'file:///private' }])
-    expect(() => parse({ assetIds: [firstAssetId], libraryMode: 'PHOTO', ...extra })).toThrow();
+    expect(() => parse({ assetIds: [firstAssetId], libraryMode: 'MATERIAL', ...extra })).toThrow();
 });

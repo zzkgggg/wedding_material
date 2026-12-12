@@ -11,7 +11,7 @@ vi.mock('../../lib/api-client', async (importOriginal) => ({
   fetchWithBrowserSession: fetchOriginal,
 }));
 const clients: QueryClient[] = [];
-function fixture(mode: 'MATERIAL' | 'PHOTO' = 'MATERIAL', owner = 'owner') {
+function fixture(mode: 'MATERIAL' = 'MATERIAL', owner = 'owner') {
   const client = new QueryClient();
   clients.push(client);
   const cache = getEagleWorkspaceCache(client, owner, mode);
@@ -26,18 +26,15 @@ afterEach(() => {
 });
 
 describe('workspace cache lifetime', () => {
-  it.each(['MATERIAL', 'PHOTO'] as const)(
-    'retains %s entities and thumbnail service across navigation',
-    (mode) => {
-      const { client, cache } = fixture(mode);
-      const dispose = vi.spyOn(cache.thumbnails, 'dispose');
-      cache.retain(false)();
-      const returned = getEagleWorkspaceCache(client, 'owner', mode);
-      expect(returned.store).toBe(cache.store);
-      expect(returned.thumbnails).toBe(cache.thumbnails);
-      expect(dispose).not.toHaveBeenCalled();
-    },
-  );
+  it('retains entities and thumbnail service across navigation', () => {
+    const { client, cache } = fixture();
+    const dispose = vi.spyOn(cache.thumbnails, 'dispose');
+    cache.retain(false)();
+    const returned = getEagleWorkspaceCache(client, 'owner');
+    expect(returned.store).toBe(cache.store);
+    expect(returned.thumbnails).toBe(cache.thumbnails);
+    expect(dispose).not.toHaveBeenCalled();
+  });
 
   it('collects entities and blob URLs when the last list expires, even if timeline/count remain', async () => {
     vi.useFakeTimers();
@@ -55,14 +52,14 @@ describe('workspace cache lifetime', () => {
     vi.useFakeTimers();
     const client = new QueryClient({ defaultOptions: { queries: { gcTime: 25 } } });
     clients.push(client);
-    const cache = getEagleWorkspaceCache(client, 'owner', 'PHOTO');
-    const keys = createEagleQueryKeys('owner', 'PHOTO');
+    const cache = getEagleWorkspaceCache(client, 'owner', 'MATERIAL');
+    const keys = createEagleQueryKeys('owner', 'MATERIAL');
     client.setQueryData(keys.assetList('ACTIVE', {}), { pages: [] });
     const dispose = vi.spyOn(cache.thumbnails, 'dispose');
     cache.retain(false)();
     await vi.advanceTimersByTimeAsync(26);
     expect(dispose).toHaveBeenCalledOnce();
-    expect(getEagleWorkspaceCache(client, 'owner', 'PHOTO')).not.toBe(cache);
+    expect(getEagleWorkspaceCache(client, 'owner', 'MATERIAL')).not.toBe(cache);
   });
 
   it('keeps resources while another list or mounted consumer still needs them', async () => {
@@ -93,12 +90,11 @@ describe('workspace cache lifetime', () => {
     expect(getEagleWorkspaceCache(client, 'owner', 'MATERIAL')).not.toBe(cache);
   });
 
-  it('isolates owners, modes and query clients, and clears on session reset', () => {
+  it('isolates owners and query clients, and clears on session reset', () => {
     const { client, cache } = fixture();
     const otherClient = new QueryClient();
     clients.push(otherClient);
     expect(getEagleWorkspaceCache(client, 'other', 'MATERIAL').store).not.toBe(cache.store);
-    expect(getEagleWorkspaceCache(client, 'owner', 'PHOTO').store).not.toBe(cache.store);
     expect(getEagleWorkspaceCache(otherClient, 'owner', 'MATERIAL').store).not.toBe(cache.store);
     cache.retain(false)();
     const dispose = vi.spyOn(cache.thumbnails, 'dispose');
@@ -118,10 +114,10 @@ describe('workspace cache lifetime', () => {
   it('releases an empty workspace with no loaded list', async () => {
     const client = new QueryClient();
     clients.push(client);
-    const cache = getEagleWorkspaceCache(client, 'owner', 'PHOTO');
+    const cache = getEagleWorkspaceCache(client, 'owner', 'MATERIAL');
     cache.retain(false)();
     await Promise.resolve();
-    expect(getEagleWorkspaceCache(client, 'owner', 'PHOTO')).not.toBe(cache);
+    expect(getEagleWorkspaceCache(client, 'owner', 'MATERIAL')).not.toBe(cache);
   });
 });
 
@@ -129,8 +125,8 @@ it('keeps an active download across public query GC but cancels it on session cl
   vi.useFakeTimers();
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 25 } } });
   clients.push(client);
-  const cache = getEagleWorkspaceCache(client, 'owner', 'PHOTO');
-  const keys = createEagleQueryKeys('owner', 'PHOTO');
+  const cache = getEagleWorkspaceCache(client, 'owner', 'MATERIAL');
+  const keys = createEagleQueryKeys('owner', 'MATERIAL');
   client.setQueryData(keys.assetList('ACTIVE', {}), { pages: [] });
   const leave = cache.retain(false);
   vi.stubGlobal(
@@ -157,7 +153,7 @@ it('keeps an active download across public query GC but cancels it on session cl
         );
       }),
   );
-  cache.downloads.enqueue([{ id: 'a', originalName: 'large.jpg', libraryMode: 'PHOTO' }]);
+  cache.downloads.enqueue([{ id: 'a', originalName: 'large.jpg' }]);
   const saving = cache.downloads.saveToDirectory();
   await started;
   leave();

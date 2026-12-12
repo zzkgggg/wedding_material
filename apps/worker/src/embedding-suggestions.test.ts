@@ -15,7 +15,7 @@ test('suggestion publication keeps manual decisions and current vector evidence 
       },
     } as never,
     'owner',
-    'PHOTO',
+    'MATERIAL',
     'asset',
     'embedding',
     0.3,
@@ -43,7 +43,7 @@ test('generation activation revalidates staged evidence after an owner can revie
         return 0;
       },
     } as never,
-    { ownerId: 'owner', libraryMode: 'PHOTO' },
+    { ownerId: 'owner', libraryMode: 'MATERIAL' },
     'generation',
   );
   for (const required of [

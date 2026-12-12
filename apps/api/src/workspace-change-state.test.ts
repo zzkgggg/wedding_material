@@ -7,8 +7,9 @@ test('change tokens require a connected listener and do not reveal another owner
   assert.throws(() => state.snapshot('owner', false));
   state.connected();
   const before = state.snapshot('owner', false);
-  state.record({ ownerId: 'other', libraryMode: 'PHOTO', kinds: ['ASSETS'], public: true });
-  state.record({ ownerId: 'owner', libraryMode: 'PHOTO', kinds: ['ASSETS'], public: false });
+  // The material library is the only library; events of any other mode are ignored.
+  state.record({ ownerId: 'other', libraryMode: 'MATERIAL', kinds: ['ASSETS'], public: true });
+  state.record({ ownerId: 'owner', libraryMode: 'MATERIAL', kinds: ['ASSETS'], public: false });
   assert.deepEqual(state.snapshot('owner', false), before);
   assert.notDeepEqual(state.snapshot('owner', true), before);
   state.record({
@@ -18,8 +19,11 @@ test('change tokens require a connected listener and do not reveal another owner
     public: true,
   });
   const after = state.snapshot('owner', false);
-  assert.deepEqual(after.scopes.PHOTO, before.scopes.PHOTO);
-  assert.notDeepEqual(after.scopes.MATERIAL, before.scopes.MATERIAL);
+  assert.deepEqual(after.scopes.MATERIAL.ASSETS, before.scopes.MATERIAL.ASSETS);
+  assert.notDeepEqual(
+    after.scopes.MATERIAL.RECOMMENDATIONS,
+    before.scopes.MATERIAL.RECOMMENDATIONS,
+  );
 });
 
 test('reconnection resets the epoch so changes committed during a gap cannot be missed', () => {

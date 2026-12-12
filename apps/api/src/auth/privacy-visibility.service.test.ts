@@ -54,7 +54,7 @@ test('enabling visibility stores the allowed duration in a scoped HttpOnly cooki
   assert.ok(result.expiresAt);
 });
 
-test('photo grants cannot unlock materials and material grants cannot unlock photos', async () => {
+test('a stale grant claimed for a retired mode cannot unlock materials', async () => {
   const claims = {
     sub: 'owner-1',
     kind: 'privacy-visibility',
@@ -66,14 +66,9 @@ test('photo grants cannot unlock materials and material grants cannot unlock pho
     { verifyAsync: async () => claims } as never,
     {} as never,
   );
-  const request = {
-    cookies: {
-      sekereagle_privacy_visibility: 'photo',
-      sekereagle_photo_privacy_visibility: 'photo',
-    },
-  } as never;
+  const request = { cookies: { sekereagle_privacy_visibility: 'stale' } } as never;
+  // Browsers may still hold a pre-migration cookie; its claim must stay closed.
   assert.equal(await service.readGrant('owner-1', request), null);
-  assert.ok(await service.readGrant('owner-1', request, 'PHOTO'));
   claims.libraryMode = 'MATERIAL';
-  assert.equal(await service.readGrant('owner-1', request, 'PHOTO'), null);
+  assert.ok(await service.readGrant('owner-1', request));
 });

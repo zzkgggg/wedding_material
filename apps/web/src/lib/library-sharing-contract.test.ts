@@ -19,8 +19,8 @@ const factories = [
   createPrivacyVisibilityApi,
 ];
 for (const factory of factories) {
-  it(`${factory.name} exposes the same operations in both modes`, () => {
-    expect(Object.keys(factory('PHOTO')).sort()).toEqual(Object.keys(factory('MATERIAL')).sort());
+  it(`${factory.name} exposes the material library operations`, () => {
+    expect(Object.keys(factory('MATERIAL')).length).toBeGreaterThan(0);
   });
 }
 const operations = {
@@ -44,7 +44,6 @@ const operations = {
       nightStart: '23:00',
       nightEnd: '06:00',
     }),
-  taskStart: (mode: LibraryMode) => createEagleTaskCenterApi(mode).startEagleTaskFamily('FACES'),
   taskRetry: (mode: LibraryMode) =>
     createEagleTaskCenterApi(mode).retryEagleTaskFamily('EMBEDDING'),
   taskPolicy: (mode: LibraryMode) =>
@@ -53,8 +52,6 @@ const operations = {
       paused: true,
       priority: 1,
     }),
-  send: (mode: LibraryMode) =>
-    createEagleApi(mode).sendEagleAssets({ assetIds: ['asset'], operationId: 'operation' }),
   location: (mode: LibraryMode) => createEagleApi(mode).getEagleAssetLocation('asset'),
   list: (mode: LibraryMode) => createEagleApi(mode).listEagleAssets({ limit: 20, search: 'cat' }),
   tags: (mode: LibraryMode) => createEagleApi(mode).replaceEagleAssetManualTags('asset', ['tag']),
@@ -75,56 +72,44 @@ for (const [name, execute] of Object.entries(operations)) {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => Response.json(response));
-    const results = await Promise.all([execute('MATERIAL'), execute('PHOTO')]);
-    const [material, photo] = fetchMock.mock.calls;
-    if (typeof material[0] !== 'string') throw new Error('Expected a scoped URL string');
-    expect(photo[0]).toBe(
-      material[0]
-        .replace('/api/auth/privacy-visibility', '/api/photos/privacy-visibility')
-        .replace('/api/admin/eagle-processing', '/api/admin/photo-processing')
-        .replace('/api/eagle', '/api/photos'),
-    );
-    const { signal: photoSignal, ...photoInit } = photo[1]!;
-    const { signal: materialSignal, ...materialInit } = material[1]!;
-    expect(photoInit).toEqual(materialInit);
-    expect(photoSignal).toBeInstanceOf(AbortSignal);
-    expect(materialSignal).toBeInstanceOf(AbortSignal);
-    expect(photoSignal?.aborted).toBe(false);
-    expect(materialSignal?.aborted).toBe(false);
-    expect(results[1]).toEqual(results[0]);
+    const result = await execute('MATERIAL');
+    const [call] = fetchMock.mock.calls;
+    if (typeof call[0] !== 'string') throw new Error('Expected a scoped URL string');
+    expect(call[0]).not.toMatch(/^\/api\/photos(\/|$)/u);
+    const { signal, ...init } = call[1]!;
+    expect(init).toBeDefined();
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+    expect(result).toBeDefined();
   });
 }
 
-it.each(['MATERIAL', 'PHOTO'] as const)(
-  'edited copies bind source declarations and upload sessions to %s',
-  async (mode) => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(Response.json({ message: 'stop after declaration' }, { status: 400 }));
-    await expect(
-      createEagleApi(mode).uploadEagleAsset(
-        new File(['png'], 'edited.png', { type: 'image/png' }),
-        vi.fn(),
-        {
-          duplicatePolicy: 'CREATE_COPY',
-          copySourceAssetId: 'source',
-          copySourceRowVersion: 4,
-          retry: true,
-        },
-      ),
-    ).rejects.toThrow('stop after declaration');
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `/api/${mode === 'PHOTO' ? 'photos' : 'eagle'}/uploads`,
-    );
-    const rawBody = fetchMock.mock.calls[0]?.[1]?.body;
-    if (typeof rawBody !== 'string') throw new Error('Expected a JSON request body');
-    const body = JSON.parse(rawBody);
-    expect(body).toMatchObject({
-      duplicatePolicy: 'CREATE_COPY',
-      copySourceAssetId: 'source',
-      copySourceRowVersion: 4,
-    });
-    expect(body).not.toHaveProperty('ownerId');
-    expect(body).not.toHaveProperty('retry');
-  },
-);
+it('edited copies bind source declarations and upload sessions to the material library', async () => {
+  const mode = 'MATERIAL' as const;
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json({ message: 'stop after declaration' }, { status: 400 }));
+  await expect(
+    createEagleApi(mode).uploadEagleAsset(
+      new File(['png'], 'edited.png', { type: 'image/png' }),
+      vi.fn(),
+      {
+        duplicatePolicy: 'CREATE_COPY',
+        copySourceAssetId: 'source',
+        copySourceRowVersion: 4,
+        retry: true,
+      },
+    ),
+  ).rejects.toThrow('stop after declaration');
+  expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/eagle/uploads`);
+  const rawBody = fetchMock.mock.calls[0]?.[1]?.body;
+  if (typeof rawBody !== 'string') throw new Error('Expected a JSON request body');
+  const body = JSON.parse(rawBody);
+  expect(body).toMatchObject({
+    duplicatePolicy: 'CREATE_COPY',
+    copySourceAssetId: 'source',
+    copySourceRowVersion: 4,
+  });
+  expect(body).not.toHaveProperty('ownerId');
+  expect(body).not.toHaveProperty('retry');
+});

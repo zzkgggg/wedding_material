@@ -25,12 +25,7 @@ test('idle operation lanes avoid claim transactions when unlocked probes are emp
       });
     },
   };
-  const service = new EagleAssetOperationService(
-    db as never,
-    undefined as never,
-    undefined as never,
-    'MATERIAL',
-  );
+  const service = new EagleAssetOperationService(db as never, undefined as never, 'MATERIAL');
   service.startExecutor();
   try {
     for (let step = 0; step < 20; step++) {
@@ -49,12 +44,7 @@ test('idle operation lanes avoid claim transactions when unlocked probes are emp
 
 test('recovery timer waits for the previous check to finish', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
-  const service = new EagleAssetOperationService(
-    {} as never,
-    undefined as never,
-    undefined as never,
-    'PHOTO',
-  );
+  const service = new EagleAssetOperationService({} as never, undefined as never, 'MATERIAL');
   let checks = 0,
     complete!: () => void;
   service.tick = async () => {
@@ -107,12 +97,7 @@ test('accepted and retried commands wake the local processor only after commit',
       return value;
     },
   };
-  const service = new EagleAssetOperationService(
-    db as never,
-    undefined as never,
-    undefined as never,
-    'MATERIAL',
-  );
+  const service = new EagleAssetOperationService(db as never, undefined as never, 'MATERIAL');
   service.tick = async () => {
     assert.ok(committed);
     wakeups++;

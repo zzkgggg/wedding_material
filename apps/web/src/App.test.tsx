@@ -161,7 +161,7 @@ describe('startup session recovery', () => {
         : Promise.resolve({ enabled: false, expiresAt: null }),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const key = ['task-center', 'owner-1', 'PHOTO', true, 'ACTIVE'];
+    const key = ['task-center', 'owner-1', 'MATERIAL', true, 'ACTIVE'];
     client.setQueryData(key, { private: 'cached-private-result' });
     render(
       <QueryClientProvider client={client}>
@@ -222,7 +222,7 @@ it('removes both workspace caches when a running session expires', async () => {
   );
   await screen.findByText('素材图库');
   client.setQueryData(['eagle', 'owner-1', 'MATERIAL', 'assets'], ['material']);
-  client.setQueryData(['eagle', 'owner-1', 'PHOTO', 'assets'], ['photo']);
+  client.setQueryData(['eagle', 'owner-1', 'MATERIAL', 'assets'], ['asset']);
   requestMock.mockRejectedValueOnce(new ApiError('登录已过期', 401, null));
   fireEvent(window, new Event('online'));
   await screen.findByRole('heading', { name: '登录素材库' });
@@ -274,7 +274,7 @@ it('refreshes library evidence when desktop revokes an optimistically shown imag
   );
   expect(await screen.findByText('素材图库')).toBeVisible();
   await waitFor(() => expect(revoke).toBeTypeOf('function'));
-  act(() => revoke?.({ assetId: 'asset-1', libraryMode: 'PHOTO', status: 404 }));
+  act(() => revoke?.({ assetId: 'asset-1', libraryMode: 'MATERIAL', status: 404 }));
   await waitFor(() => expect(invalidate).toHaveBeenCalled());
 });
 

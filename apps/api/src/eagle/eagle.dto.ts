@@ -89,19 +89,12 @@ export class ListEagleAssetsDto {
   @ApiPropertyOptional({
     enum: ['CAPTURED_AT', 'ADDED_AT'],
     description:
-      'Newest first. Missing capture time falls back to import time. Omitted preserves mode defaults and search relevance. Trash always orders by deletion time instead.',
+      'Newest first. Missing capture time falls back to import time. Omitted orders by import time and keeps search relevance. Trash always orders by deletion time instead.',
   })
   @IsOptional()
   @IsIn(['CAPTURED_AT', 'ADDED_AT'])
   sort?: EagleAssetSort;
 
-  @ApiPropertyOptional() @IsOptional() @IsUUID('4') personId?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(240) cameraModel?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(240) lensModel?: string;
-  @ApiPropertyOptional({ enum: ['WITH', 'WITHOUT'] })
-  @IsOptional()
-  @IsIn(['WITH', 'WITHOUT'])
-  gps?: 'WITH' | 'WITHOUT';
   @ApiPropertyOptional({ type: Number, maximum: 100, default: 30 })
   @Type(() => Number)
   @IsOptional()
@@ -299,17 +292,6 @@ export class PurgeEagleAssetsDto {
   @ArrayUnique()
   @IsUUID('4', { each: true })
   assetIds!: string[];
-}
-
-export class SendEagleAssetsDto {
-  @ApiProperty({ type: [String] })
-  @IsArray()
-  @ArrayMinSize(1)
-  @IsUUID('4', { each: true })
-  assetIds!: string[];
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID('4')
-  operationId!: string;
 }
 
 export class ListEagleAssetUpdatesDto {

@@ -38,7 +38,7 @@ async function fixture() {
     prisma.eagleAsset.create({
       data: {
         ownerId: owner,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         originalName: 'synthetic.jpg',
         displayName: 'Synthetic',
         normalizedDisplayName: 'synthetic',
@@ -62,7 +62,7 @@ async function fixture() {
         ...options,
       },
     });
-  return { owner, other, asset, job, service: new EagleTaskCenterService(prisma, 'PHOTO') };
+  return { owner, other, asset, job, service: new EagleTaskCenterService(prisma, 'MATERIAL') };
 }
 
 test('trash retires pending and leased work atomically, fences stale publication and resumes only skipped work on restore', async () => {
@@ -70,14 +70,14 @@ test('trash retires pending and leased work atomically, fences stale publication
   const a = await f.asset();
   const queued = await f.job(a);
   const active = await f.job(a, {
-    kind: 'ANALYZE_PHOTO_FACES',
+    kind: 'GENERATE_IMAGE_PYRAMID',
     status: 'PROCESSING',
     leaseVersion: 7,
     lockedAt: new Date(),
   });
   const completed = await f.job(a, { kind: 'EXTRACT_COLOR_PALETTE', status: 'COMPLETED' });
   await prisma.$transaction((tx) =>
-    setEagleTrash(tx, { ownerId: f.owner, libraryMode: 'PHOTO' }, [a.id], false),
+    setEagleTrash(tx, { ownerId: f.owner, libraryMode: 'MATERIAL' }, [a.id], false),
   );
   for (const job of [queued, active]) {
     const current = await prisma.eagleAssetProcessingJob.findUniqueOrThrow({
@@ -93,7 +93,7 @@ test('trash retires pending and leased work atomically, fences stale publication
     null,
   );
   await prisma.$transaction((tx) =>
-    setEagleTrash(tx, { ownerId: f.owner, libraryMode: 'PHOTO' }, [a.id], true),
+    setEagleTrash(tx, { ownerId: f.owner, libraryMode: 'MATERIAL' }, [a.id], true),
   );
   assert.equal(
     (await prisma.eagleAssetProcessingJob.findUniqueOrThrow({ where: { id: active.id } })).status,
@@ -111,7 +111,7 @@ test('processing summary excludes trashed and obsolete versions rather than adve
   await f.job(await f.asset());
   await f.job(await f.asset({ deletedAt: new Date() }));
   await f.job(await f.asset(), { assetRevision: 1 });
-  const summary = await new EagleProcessingService(prisma, 'PHOTO').summary(f.owner);
+  const summary = await new EagleProcessingService(prisma, 'MATERIAL').summary(f.owner);
   assert.equal(summary.counts.queued, 1);
 });
 
@@ -157,7 +157,7 @@ test('legacy trash backfill is transactional and keeps successful history and ph
   );
 });
 
-test('bulk trash retires media jobs once per statement instead of once per selected photo', async () => {
+test('bulk trash retires media jobs once per statement instead of once per selected resource', async () => {
   const f = await fixture();
   const ids = [];
   for (let n = 0; n < 40; n++) {
@@ -166,7 +166,7 @@ test('bulk trash retires media jobs once per statement instead of once per selec
     await f.job(a);
   }
   const result = await prisma.$queryRaw(
-    Prisma.sql`EXPLAIN (ANALYZE,FORMAT JSON) UPDATE "EagleAsset" SET "deletedAt"=now() WHERE "ownerId"=${f.owner} AND "libraryMode"='PHOTO' AND id=ANY(${ids}::text[])`,
+    Prisma.sql`EXPLAIN (ANALYZE,FORMAT JSON) UPDATE "EagleAsset" SET "deletedAt"=now() WHERE "ownerId"=${f.owner} AND "libraryMode"='MATERIAL' AND id=ANY(${ids}::text[])`,
   );
   const trigger = result[0]['QUERY PLAN'][0].Triggers.find(
     (row) => row['Trigger Name'] === 'eagle_trash_media_jobs',
@@ -186,37 +186,42 @@ test('bulk trash retires media jobs once per statement instead of once per selec
 
 test('accepted and rejected approvals both appear in scoped completion history', async () => {
   const f = await fixture();
-  const task = await prisma.eaglePhotoAgentTask.create({
-    data: { ownerId: f.owner, kind: 'DELETE', scope: {} },
+  const request = await prisma.libraryAgentRequest.create({
+    data: {
+      ownerId: f.owner,
+      libraryMode: 'MATERIAL',
+      kind: 'set_rating',
+      title: 'Synthetic',
+      number: 1,
+    },
   });
   for (const status of ['ACCEPTED', 'REJECTED']) {
     const a = await f.asset();
-    await prisma.eaglePhotoAgentSuggestion.create({
+    await prisma.libraryAgentRequestItem.create({
       data: {
         ownerId: f.owner,
-        taskId: task.id,
+        libraryMode: 'MATERIAL',
+        requestId: request.id,
+        number: status === 'ACCEPTED' ? 1 : 2,
         assetId: a.id,
         assetRevision: a.mediaRevision,
         assetRowVersion: a.rowVersion,
-        kind: 'DELETE',
         value: {},
-        evidence: {},
         rationale: 'Synthetic',
         status,
+        reviewedAt: new Date(),
       },
     });
   }
   const history = await f.service.overview(f.owner, false, 'HISTORY');
-  assert.equal(history.groups.find((g) => g.id === 'APPROVALS')?.completed, 2);
+  // A decided item completed its review, whichever way it was decided; only a failed
+  // execution counts as failed.
+  const decided = history.groups.find((g) => g.id === 'APPROVALS');
+  assert.equal(decided?.completed, 2);
+  assert.equal(decided?.failed ?? 0, 0);
   assert.equal(
     (await f.service.overview(f.other, false, 'HISTORY')).groups.find((g) => g.id === 'APPROVALS')
       ?.completed ?? 0,
-    0,
-  );
-  assert.equal(
-    (
-      await new EagleTaskCenterService(prisma, 'MATERIAL').overview(f.owner, false, 'HISTORY')
-    ).groups.find((g) => g.id === 'APPROVALS')?.completed ?? 0,
     0,
   );
 });
@@ -226,7 +231,8 @@ test('all manual media requeues reset exhausted recovery budgets and fence old e
     await import('../../apps/api/dist/eagle/eagle-processing.service.js');
   const { EagleVectorService } = await import('../../apps/api/dist/eagle/eagle-vector.service.js');
   const { EagleService } = await import('../../apps/api/dist/eagle/eagle.service.js');
-  for (const mode of ['PHOTO', 'MATERIAL']) {
+  {
+    const mode = 'MATERIAL';
     for (const action of [
       'single',
       'bulk',
@@ -315,7 +321,6 @@ test('task overview uses current visible resources and never crosses owner or mo
   await f.job(await f.asset());
   await f.job(await f.asset({ isPrivate: true }));
   await f.job(await f.asset({ ownerId: f.other }));
-  await f.job(await f.asset({ libraryMode: 'MATERIAL' }));
   await f.job(await f.asset(), { assetRevision: 1 });
   await f.job(await f.asset({ deletedAt: new Date() }));
   assert.equal(
@@ -326,12 +331,6 @@ test('task overview uses current visible resources and never crosses owner or mo
     (await f.service.overview(f.owner, true)).groups.find((g) => g.id === 'EMBEDDING').queued,
     2,
   );
-  assert.equal(
-    (await new EagleTaskCenterService(prisma, 'MATERIAL').overview(f.owner)).groups.find(
-      (g) => g.id === 'EMBEDDING',
-    ).queued,
-    1,
-  );
 });
 
 test('family retry fences privacy, ownership, mode and media version and keeps optional analysis from blocking browsing', async () => {
@@ -340,14 +339,13 @@ test('family retry fences privacy, ownership, mode and media version and keeps o
   const visible = await f.job(a, { status: 'FAILED', attempts: 5 });
   const hidden = await f.job(await f.asset({ isPrivate: true }), { status: 'FAILED' });
   const foreign = await f.job(await f.asset({ ownerId: f.other }), { status: 'FAILED' });
-  const material = await f.job(await f.asset({ libraryMode: 'MATERIAL' }), { status: 'FAILED' });
   const obsolete = await f.job(await f.asset(), { assetRevision: 1, status: 'FAILED' });
   assert.deepEqual(await f.service.retry(f.owner, 'EMBEDDING'), { retried: 1 });
   assert.equal(
     (await prisma.eagleAssetProcessingJob.findUnique({ where: { id: visible.id } })).status,
     'PENDING',
   );
-  for (const row of [hidden, foreign, material, obsolete])
+  for (const row of [hidden, foreign, obsolete])
     assert.equal(
       (await prisma.eagleAssetProcessingJob.findUnique({ where: { id: row.id } })).status,
       'FAILED',
@@ -369,23 +367,23 @@ test('database scheduling agrees with shared rules and pausing preserves snapsho
     { mode: 'NIGHT', nightStart: '01:00', nightEnd: '01:00' },
   ]) {
     await prisma.eagleProcessingSetting.upsert({
-      where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'PHOTO' } },
-      create: { ownerId: f.owner, libraryMode: 'PHOTO', ...schedule },
+      where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'MATERIAL' } },
+      create: { ownerId: f.owner, libraryMode: 'MATERIAL', ...schedule },
       update: schedule,
     });
     const [row] = await prisma.$queryRaw(
-      Prisma.sql`SELECT now() AS at, ${backgroundScheduleSql(Prisma.sql`${f.owner}`, Prisma.sql`'PHOTO'::"LibraryMode"`)} AS allowed`,
+      Prisma.sql`SELECT now() AS at, ${backgroundScheduleSql(Prisma.sql`${f.owner}`, Prisma.sql`'MATERIAL'::"LibraryMode"`)} AS allowed`,
     );
     assert.equal(row.allowed, backgroundScheduleAllows(schedule, row.at));
   }
   await prisma.eagleProcessingSetting.update({
-    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'PHOTO' } },
+    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'MATERIAL' } },
     data: { mode: 'MANUAL' },
   });
   const folder = await prisma.eagleSmartFolder.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       name: 'Synthetic',
       normalizedName: randomUUID(),
       queryJson: {},
@@ -394,7 +392,7 @@ test('database scheduling agrees with shared rules and pausing preserves snapsho
   const snapshot = await prisma.eagleSmartFolderSemanticSnapshot.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       folderId: folder.id,
       intentKey: randomUUID(),
       text: 'Synthetic',
@@ -418,7 +416,7 @@ test('database scheduling agrees with shared rules and pausing preserves snapsho
   assert.equal(retained.scannedCount, 500);
   assert.equal(retained.attempts, 0);
   await prisma.eagleProcessingSetting.update({
-    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'PHOTO' } },
+    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'MATERIAL' } },
     data: { mode: 'ALWAYS' },
   });
   // Use the database queue clock, including when the Docker VM differs slightly.
@@ -476,14 +474,16 @@ test('scheduled tag claims skip paused owners without consuming their attempts',
     [f.owner, 'MANUAL'],
     [f.other, 'ALWAYS'],
   ]) {
-    await prisma.eagleProcessingSetting.create({ data: { ownerId, libraryMode: 'PHOTO', mode } });
+    await prisma.eagleProcessingSetting.create({
+      data: { ownerId, libraryMode: 'MATERIAL', mode },
+    });
     const tag = await prisma.eagleManualTag.create({
-      data: { ownerId, libraryMode: 'PHOTO', name: 'Synthetic', normalizedName: randomUUID() },
+      data: { ownerId, libraryMode: 'MATERIAL', name: 'Synthetic', normalizedName: randomUUID() },
     });
     await prisma.eagleTagSemanticBuild.create({
       data: {
         ownerId,
-        libraryMode: 'PHOTO',
+        libraryMode: 'MATERIAL',
         tagId: tag.id,
         availableAt: new Date('1900-01-01T00:00:00Z'),
       },
@@ -500,7 +500,7 @@ test('scheduled tag claims skip paused owners without consuming their attempts',
 test('fixed light-work order ignores legacy priority, applies pause before the limit and preserves FIFO turns', async () => {
   const f = await fixture();
   await prisma.eagleProcessingSetting.create({
-    data: { ownerId: f.owner, libraryMode: 'PHOTO', mode: 'ALWAYS' },
+    data: { ownerId: f.owner, libraryMode: 'MATERIAL', mode: 'ALWAYS' },
   });
   const sameDates = {
     libraryAddedAt: new Date('2100-01-01Z'),
@@ -517,7 +517,7 @@ test('fixed light-work order ignores legacy priority, applies pause before the l
   await prisma.eagleTaskPolicy.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       family: 'EMBEDDING',
       paused: false,
       priority: 1,
@@ -553,8 +553,6 @@ test('fixed light-work order ignores legacy priority, applies pause before the l
       (row) => row.ownerId === f.owner && row.kind === 'GENERATE_IMAGE_PYRAMID',
     ),
   );
-  const material = await new EagleTaskCenterService(prisma, 'MATERIAL').overview(f.owner);
-  assert.ok(!material.groups.some((group) => group.policy?.paused));
 });
 
 test('retired generation is absent from overview, claims and retry while 2B work remains active', async () => {
@@ -574,8 +572,8 @@ test('retired generation is absent from overview, claims and retry while 2B work
   );
   const query = { where: { lane: 'BACKGROUND', kind: { not: 'GENERATE_AI_TAGS' } }, take: 50 };
   await prisma.eagleProcessingSetting.upsert({
-    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'PHOTO' } },
-    create: { ownerId: f.owner, libraryMode: 'PHOTO', mode: 'ALWAYS', aiTagManualEnabled: true },
+    where: { ownerId_libraryMode: { ownerId: f.owner, libraryMode: 'MATERIAL' } },
+    create: { ownerId: f.owner, libraryMode: 'MATERIAL', mode: 'ALWAYS', aiTagManualEnabled: true },
     update: { mode: 'ALWAYS', aiTagManualEnabled: true },
   });
   await prisma.eagleAssetProcessingJob.updateMany({
@@ -610,7 +608,7 @@ test('retirement migration revokes old leases and preserves generated tags and s
   const run = await prisma.eagleAiAnalysisRun.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       assetId: a.id,
       assetRevision: a.mediaRevision,
       provider: 'OLLAMA',
@@ -622,7 +620,7 @@ test('retirement migration revokes old leases and preserves generated tags and s
   const tag = await prisma.eagleAiTag.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       name: 'Historical',
       normalizedName: 'historical',
     },
@@ -630,7 +628,7 @@ test('retirement migration revokes old leases and preserves generated tags and s
   const link = await prisma.eagleAssetAiTag.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       assetId: a.id,
       aiTagId: tag.id,
       analysisRunId: run.id,
@@ -682,10 +680,10 @@ test('retirement migration revokes old leases and preserves generated tags and s
   );
 });
 
-test('separate resource claims prioritize new uploads over newer-dated historical photos, then newest historical capture', async () => {
+test('separate resource claims prioritize new uploads over historical imports, then the most recently imported history', async () => {
   const f = await fixture();
   await prisma.eagleProcessingSetting.create({
-    data: { ownerId: f.owner, libraryMode: 'PHOTO', mode: 'ALWAYS' },
+    data: { ownerId: f.owner, libraryMode: 'MATERIAL', mode: 'ALWAYS' },
   });
   const recent = await f.asset({
     libraryAddedAt: new Date(),
@@ -714,9 +712,12 @@ test('separate resource claims prioritize new uploads over newer-dated historica
     (
       await selectScheduledMediaCandidates(prisma, input, true, false, { resource, freshOnly })
     ).filter((row) => row.ownerId === f.owner);
+  // Historical ordering follows import recency (libraryAddedAt): the photo-era
+  // capture-time ordering (chronologicalAt) retired with the photo library, so
+  // historyNew's newer capture date must not outrank historyOld's later import.
   assert.deepEqual(
     (await select('EMBEDDING')).map((row) => row.assetId),
-    [recent.id, historyNew.id, historyOld.id],
+    [recent.id, historyOld.id, historyNew.id],
   );
   assert.deepEqual(
     (await select('EMBEDDING', true)).map((row) => row.assetId),
@@ -730,7 +731,7 @@ test('separate resource claims prioritize new uploads over newer-dated historica
   ).filter((row) => row.ownerId === f.owner);
   assert.deepEqual(
     historicalOnly.map((row) => row.assetId),
-    [historyNew.id, historyOld.id],
+    [historyOld.id, historyNew.id],
   );
   assert.equal((await select('LOCAL')).length, 0);
   const nas = (
@@ -770,7 +771,7 @@ test('historical import records without a live protocol never imply a running ba
   const library = await prisma.eagleExternalLibrary.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       externalLibraryId: randomUUID(),
       displayName: 'Synthetic historical import',
     },
@@ -778,7 +779,7 @@ test('historical import records without a live protocol never imply a running ba
   const run = await prisma.eagleImportRun.create({
     data: {
       ownerId: f.owner,
-      libraryMode: 'PHOTO',
+      libraryMode: 'MATERIAL',
       externalLibraryId: library.id,
       idempotencyKey: randomUUID(),
       manifestVersion: 1,
@@ -859,7 +860,7 @@ test('claims, interruption recovery and terminal completion leave atomic scoped 
   const claimed = results.find(Boolean);
   assert.ok(claimed);
   assert.equal(results.filter(Boolean).length, 1);
-  const eventWhere = { ownerId: f.owner, libraryMode: 'PHOTO', jobId: job.id };
+  const eventWhere = { ownerId: f.owner, libraryMode: 'MATERIAL', jobId: job.id };
   assert.equal(await prisma.eagleMediaJobEvent.count({ where: eventWhere }), 2);
   const expired = await prisma.eagleAssetProcessingJob.update({
     where: { id: job.id },
@@ -912,10 +913,6 @@ test('claims, interruption recovery and terminal completion leave atomic scoped 
     await prisma.eagleMediaJobEvent.count({ where: { ...eventWhere, ownerId: f.other } }),
     0,
   );
-  assert.equal(
-    await prisma.eagleMediaJobEvent.count({ where: { ...eventWhere, libraryMode: 'MATERIAL' } }),
-    0,
-  );
 });
 
 test('repeated lease interruption stops recovering, and explicit owner retry resets its recovery budget', async () => {
@@ -960,16 +957,11 @@ test('transition read API excludes other owners, libraries, private and supersed
   await f.job(publicAsset);
   await f.job(privateAsset);
   await f.job(await f.asset({ ownerId: f.other }));
-  await f.job(await f.asset({ libraryMode: 'MATERIAL' }));
   await f.job(await f.asset(), { assetRevision: 1 });
   assert.equal((await f.service.events(f.owner, 'EMBEDDING')).length, 1);
   assert.equal((await f.service.events(f.owner, 'EMBEDDING', true)).length, 2);
   await prisma.eagleAsset.update({ where: { id: publicAsset.id }, data: { isPrivate: true } });
   assert.equal((await f.service.events(f.owner, 'EMBEDDING')).length, 0);
-  assert.equal(
-    (await new EagleTaskCenterService(prisma, 'MATERIAL').events(f.owner, 'EMBEDDING')).length,
-    1,
-  );
 });
 
 test('retrying edited-copy rendering preserves the original source readiness', async () => {
@@ -1050,7 +1042,7 @@ test('an exhausted stale snapshot cannot fail an execution which renewed its hea
 test('overview and claim share expiring capacity, dependency and retry facts', async () => {
   const f = await fixture();
   await prisma.eagleProcessingSetting.create({
-    data: { ownerId: f.owner, libraryMode: 'PHOTO', mode: 'ALWAYS' },
+    data: { ownerId: f.owner, libraryMode: 'MATERIAL', mode: 'ALWAYS' },
   });
   const workerId = randomUUID();
   await prisma.eagleProcessingWorkerHeartbeat.create({
@@ -1067,7 +1059,6 @@ test('overview and claim share expiring capacity, dependency and retry facts', a
         video: true,
         tagBuilds: true,
         smartFolders: true,
-        photoMap: true,
       },
     },
   });
@@ -1127,7 +1118,6 @@ test('recent source activity follows owner, mode, current version and private vi
   const own = await f.job(await f.asset(), { updatedAt: new Date('2024-01-01Z') });
   await f.job(await f.asset({ isPrivate: true }), { updatedAt: new Date('2025-01-01Z') });
   await f.job(await f.asset({ ownerId: f.other }), { updatedAt: new Date('2026-01-01Z') });
-  await f.job(await f.asset({ libraryMode: 'MATERIAL' }), { updatedAt: new Date('2027-01-01Z') });
   await f.job(await f.asset(), { assetRevision: 1, updatedAt: new Date('2028-01-01Z') });
   const current = (includePrivate = false) =>
     f.service
@@ -1146,7 +1136,7 @@ test('recent source activity follows owner, mode, current version and private vi
 test('retrying failed edited copies never makes the ready source depend on the render job', async () => {
   const { EagleProcessingService } =
     await import('../../apps/api/dist/eagle/eagle-processing.service.js');
-  for (const mode of ['PHOTO', 'MATERIAL'])
+  for (const mode of ['MATERIAL'])
     for (const bulk of [false, true]) {
       const f = await fixture();
       const a = await f.asset({ libraryMode: mode, lifecycleStatus: 'READY' });

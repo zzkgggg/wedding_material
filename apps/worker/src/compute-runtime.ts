@@ -32,7 +32,6 @@ export function remoteImageKinds(runtime: ComputeRuntime | null): EagleMediaJobK
         ] as const)
       : []),
     ...(operations.includes('pyramid') ? (['GENERATE_IMAGE_PYRAMID'] as const) : []),
-    ...(operations.includes('faces') ? (['ANALYZE_PHOTO_FACES'] as const) : []),
   ];
 }
 export function remoteVideoKinds(runtime: ComputeRuntime | null): EagleMediaJobKind[] {

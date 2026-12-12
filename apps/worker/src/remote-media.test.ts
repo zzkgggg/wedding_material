@@ -13,6 +13,13 @@ import {
   RemoteMediaClient,
   RemoteMediaUnavailableError,
 } from './remote-media';
+const imageWork = {
+  assetMimeType: 'image/jpeg',
+  sourceMimeType: 'image/jpeg',
+  kind: 'GENERATE_RENDITIONS',
+  detailsOnly: false,
+  verifiesOriginalHash: true,
+} as const;
 test('remote rejection keeps its HTTP cause instead of blaming a healthy source file', async (t) => {
   let status = 401;
   const server = createServer((req, res) => {
@@ -29,15 +36,7 @@ test('remote rejection keeps its HTTP cause instead of blaming a healthy source 
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('address');
   const client = new RemoteMediaClient(`http://127.0.0.1:${address.port}`, 'synthetic-token');
-  const request = () =>
-    client.image(Readable.from([Buffer.from('test')]), {
-      assetMimeType: 'image/jpeg',
-      sourceMimeType: 'image/jpeg',
-      kind: 'GENERATE_RENDITIONS',
-      mode: 'PHOTO',
-      detailsOnly: false,
-      verifiesOriginalHash: true,
-    });
+  const request = () => client.image(Readable.from([Buffer.from('test')]), { ...imageWork });
   await assert.rejects(request(), /REMOTE_MEDIA_HTTP_401/);
   status = 500;
   await assert.rejects(request(), /REMOTE_MEDIA_HTTP_500/);
@@ -53,10 +52,7 @@ test('remote rejection keeps its HTTP cause instead of blaming a healthy source 
   }
 });
 test('real HTTP pyramid work streams all validated tiles and rejects command-bearing recipes', async (t) => {
-  const server = createRemoteMediaServer('test-media-token', 1, false, undefined, [
-    'image',
-    'pyramid',
-  ]);
+  const server = createRemoteMediaServer('test-media-token', 1, undefined, ['image', 'pyramid']);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => {
@@ -131,14 +127,7 @@ test('real HTTP media execution validates auth and returns identical bounded ren
     (async function* () {
       yield bytes;
     })(),
-    {
-      assetMimeType: 'image/jpeg',
-      sourceMimeType: 'image/jpeg',
-      kind: 'GENERATE_RENDITIONS',
-      mode: 'MATERIAL',
-      detailsOnly: false,
-      verifiesOriginalHash: true,
-    },
+    { ...imageWork },
   );
   assert.equal(result.result.rendered?.length, 3);
   assert.ok(result.sha256);
@@ -160,9 +149,15 @@ test('bad image data is permanent while host backpressure remains retryable', as
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('address');
   const client = new RemoteMediaClient(`http://127.0.0.1:${address.port}`, 'test-media-token');
-  await assert.rejects(client.faces(Buffer.from('invalid')), PermanentMediaValidationError);
+  await assert.rejects(
+    client.image(Readable.from([Buffer.from('invalid')]), { ...imageWork }),
+    PermanentMediaValidationError,
+  );
   status = 503;
-  await assert.rejects(client.faces(Buffer.from('invalid')), RemoteMediaUnavailableError);
+  await assert.rejects(
+    client.image(Readable.from([Buffer.from('invalid')]), { ...imageWork }),
+    RemoteMediaUnavailableError,
+  );
 });
 
 test('source read failures keep the original error and consume ordinary retry budget', async (t) => {
@@ -183,29 +178,13 @@ test('source read failures keep the original error and consume ordinary retry bu
         yield Buffer.from('partial');
         throw failure;
       })(),
-      {
-        assetMimeType: 'image/jpeg',
-        sourceMimeType: 'image/jpeg',
-        kind: 'GENERATE_RENDITIONS',
-        mode: 'MATERIAL',
-        detailsOnly: false,
-        verifiesOriginalHash: true,
-      },
+      { ...imageWork },
     ),
     (error) => error === failure,
   );
 });
 
-test('unprobed face configuration is never advertised as ready', async (t) => {
-  const previous = [process.env.PHOTO_FACE_PYTHON, process.env.PHOTO_FACE_MODEL_DIR];
-  process.env.PHOTO_FACE_PYTHON = '/invalid/python';
-  process.env.PHOTO_FACE_MODEL_DIR = '/invalid/models';
-  t.after(() => {
-    for (const [index, key] of ['PHOTO_FACE_PYTHON', 'PHOTO_FACE_MODEL_DIR'].entries()) {
-      if (previous[index] === undefined) delete process.env[key];
-      else process.env[key] = previous[index];
-    }
-  });
+test('a default agent advertises image work only, and the retired faces endpoint is gone', async (t) => {
   const server = createRemoteMediaServer('test-media-token');
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -215,18 +194,27 @@ test('unprobed face configuration is never advertised as ready', async (t) => {
   });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('address');
+  const base = `http://127.0.0.1:${address.port}`;
   const health = (await (
-    await fetch(`http://127.0.0.1:${address.port}/healthz`, {
-      headers: { authorization: 'Bearer test-media-token' },
-    })
-  ).json()) as { operations: string[] };
+    await fetch(`${base}/healthz`, { headers: { authorization: 'Bearer test-media-token' } })
+  ).json()) as { operations: string[]; faceVersion?: unknown };
   assert.deepEqual(health.operations, ['image']);
+  assert.equal('faceVersion' in health, false);
+  const retired = await fetch(base + '/v1/media/faces', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer test-media-token',
+      'content-type': 'image/jpeg',
+    },
+    body: Buffer.alloc(4),
+  });
+  assert.equal(retired.status, 404);
 });
 
-test('photo browsing rejects an oversized remote envelope before decoding or publication', async (t) => {
+test('palette answers enforce their compact remote envelope before decoding', async (t) => {
   const server = createServer((request, response) => {
     request.resume();
-    response.end(Buffer.alloc(33 * 1024 ** 2));
+    response.end(Buffer.alloc(3 * 1024 ** 2));
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -242,10 +230,9 @@ test('photo browsing rejects an oversized remote envelope before decoding or pub
       {
         assetMimeType: 'image/jpeg',
         sourceMimeType: 'image/jpeg',
-        kind: 'GENERATE_RENDITIONS',
-        mode: 'PHOTO',
+        kind: 'EXTRACT_COLOR_PALETTE',
         detailsOnly: false,
-        verifiesOriginalHash: true,
+        verifiesOriginalHash: false,
       },
     ),
     /MEDIA_PAYLOAD_TOO_LARGE/,
@@ -300,7 +287,7 @@ test('a video artifact at the forbidden 1 GiB boundary is rejected before any fi
   assert.deepEqual(await readdir(directory), []);
 });
 
-test('media request bodies stream through a temporary file and are removed on limit or rejection', async (t) => {
+test('media request bodies stream through a temporary file and are removed on rejection', async (t) => {
   const { mkdtemp, readdir } = await import('node:fs/promises');
   const root = await mkdtemp(join(tmpdir(), 'remote-media-tmp-root-'));
   const previous = process.env.TMPDIR;
@@ -310,10 +297,7 @@ test('media request bodies stream through a temporary file and are removed on li
     else process.env.TMPDIR = previous;
     await rm(root, { recursive: true, force: true });
   });
-  const server = createRemoteMediaServer('test-media-token', 1, true, undefined, [
-    'image',
-    'faces',
-  ]);
+  const server = createRemoteMediaServer('test-media-token', 1);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => {
@@ -324,19 +308,12 @@ test('media request bodies stream through a temporary file and are removed on li
   if (!address || typeof address === 'string') throw new Error('address');
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { authorization: 'Bearer test-media-token' };
-  const oversized = await fetch(base + '/v1/media/faces', {
-    method: 'POST',
-    headers: { ...headers, 'content-type': 'image/jpeg' },
-    body: Buffer.alloc(20 * 1024 * 1024 + 1),
-  });
-  assert.equal(oversized.status, 413);
-  assert.deepEqual(await readdir(root), []);
   const rejected = await fetch(base + '/v1/media/image', {
     method: 'POST',
     headers: {
       ...headers,
       'content-type': 'application/octet-stream',
-      'x-image-work': Buffer.from(JSON.stringify({ mode: 'PHOTO' })).toString('base64url'),
+      'x-image-work': Buffer.from(JSON.stringify({ kind: 'UNKNOWN' })).toString('base64url'),
     },
     body: 'not an image',
   });
@@ -352,22 +329,28 @@ test('verified media capacity can exceed four while real HTTP requests remain bo
     /INVALID_MEDIA_AGENT_CONFIGURATION/,
   );
   assert.doesNotThrow(() => createRemoteMediaServer('test-media-token', 16).close());
-  const server = createRemoteMediaServer('test-media-token', 8, true, undefined, ['faces']);
+  const server = createRemoteMediaServer('test-media-token', 8);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('address');
   const base = 'http://127.0.0.1:' + address.port;
-  const headers = { authorization: 'Bearer test-media-token' };
-  const requests = Array.from({ length: 8 }, () => {
-    const req = request(base + '/v1/media/faces', {
+  const headers = {
+    authorization: 'Bearer test-media-token',
+    'content-type': 'application/octet-stream',
+    'x-image-work': Buffer.from(JSON.stringify(imageWork)).toString('base64url'),
+  };
+  // Requests that announce a body but never finish it hold the active slot.
+  const hold = () => {
+    const req = request(base + '/v1/media/image', {
       method: 'POST',
-      headers: { ...headers, 'content-type': 'image/jpeg', 'content-length': '32' },
+      headers: { ...headers, 'content-length': '32' },
     });
     req.on('error', () => {});
     req.flushHeaders();
     return req;
-  });
+  };
+  const requests = Array.from({ length: 8 }, hold);
   t.after(() => {
     requests.forEach((req) => req.destroy());
     server.closeAllConnections();
@@ -384,9 +367,9 @@ test('verified media capacity can exceed four while real HTTP requests remain bo
     await delay(10);
   }
   assert.equal(active, 8);
-  const overflow = await fetch(base + '/v1/media/faces', {
+  const overflow = await fetch(base + '/v1/media/image', {
     method: 'POST',
-    headers: { ...headers, 'content-type': 'image/jpeg' },
+    headers,
     body: 'bad image',
   });
   assert.equal(overflow.status, 503);
@@ -400,12 +383,7 @@ test('verified media capacity can exceed four while real HTTP requests remain bo
     await delay(10);
   }
   assert.equal(active, 0);
-  const resumed = request(base + '/v1/media/faces', {
-    method: 'POST',
-    headers: { ...headers, 'content-type': 'image/jpeg', 'content-length': '32' },
-  });
-  resumed.on('error', () => {});
-  resumed.flushHeaders();
+  const resumed = hold();
   requests.push(resumed);
   for (let i = 0; i < 100; i++) {
     const health = (await (await fetch(base + '/healthz', { headers })).json()) as {

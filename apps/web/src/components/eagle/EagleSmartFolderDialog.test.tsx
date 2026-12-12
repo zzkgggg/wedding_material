@@ -96,7 +96,7 @@ describe('EagleSmartFolderDialog', () => {
     expect(screen.getByRole('status')).toHaveTextContent('保存后在后台生成');
   });
 
-  it('edits scene content inside the same ANY/NOT_MATCH group as camera rules', () => {
+  it('edits scene content inside the same ANY/NOT_MATCH group as format rules', () => {
     const { onSave } = renderDialog(vi.fn(), {
       initialQuery: {
         version: 2,
@@ -113,7 +113,7 @@ describe('EagleSmartFolderDialog', () => {
                 value: '海边',
                 breadth: 'BROAD',
               },
-              { id: 'camera', field: 'CAMERA_MODEL', operator: 'EMPTY' },
+              { id: 'format', field: 'FORMAT', operator: 'NOT_EQUALS' },
             ],
           },
         ],
@@ -122,7 +122,7 @@ describe('EagleSmartFolderDialog', () => {
     const group = screen.getByRole('region', { name: '条件组 1' });
     expect(within(group).getByRole('textbox', { name: '画面描述' })).toHaveValue('海边');
     expect(within(group).getByRole('combobox', { name: '规则 2 运算符' })).toHaveDisplayValue(
-      '无参数',
+      '不等于',
     );
     fireEvent.change(within(group).getByRole('textbox', { name: '画面描述' }), {
       target: { value: '城市' },
@@ -137,7 +137,7 @@ describe('EagleSmartFolderDialog', () => {
               result: 'NOT_MATCH',
               rules: [
                 expect.objectContaining({ field: 'SEMANTIC', value: '城市' }),
-                expect.objectContaining({ field: 'CAMERA_MODEL', operator: 'EMPTY' }),
+                expect.objectContaining({ field: 'FORMAT', operator: 'NOT_EQUALS' }),
               ],
             }),
           ],

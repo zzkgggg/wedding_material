@@ -141,7 +141,7 @@ export function useLibraryShareCopy() {
       signal: AbortSignal,
       onReady: (current: LibraryShareRenderResult) => void,
     ): Promise<LibraryShareRenderResult> => {
-      let current = await startEagleShareRender(asset.id, asset.libraryMode ?? 'MATERIAL', signal);
+      let current = await startEagleShareRender(asset.id, 'MATERIAL', signal);
       const deadline = Date.now() + SHARE_RENDER_TIMEOUT_MS;
       let offlineSince: number | null = null;
       for (;;) {
@@ -160,12 +160,7 @@ export function useLibraryShareCopy() {
           throw new ShareJobError('RENDERER_OFFLINE');
         await sleep(700);
         if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-        current = await getEagleShareRender(
-          asset.id,
-          current.id,
-          asset.libraryMode ?? 'MATERIAL',
-          signal,
-        );
+        current = await getEagleShareRender(asset.id, current.id, 'MATERIAL', signal);
       }
     },
     [applyStatus],
@@ -309,10 +304,7 @@ export function useLibraryShareCopy() {
     controller.current?.abort();
     const asset = currentAsset.current;
     const id = jobId.current;
-    if (id && asset)
-      await cancelEagleShareRender(asset.id, id, asset.libraryMode ?? 'MATERIAL').catch(
-        () => undefined,
-      );
+    if (id && asset) await cancelEagleShareRender(asset.id, id, 'MATERIAL').catch(() => undefined);
     prepared.current = null;
     setState((value) => ({ ...value, phase: 'cancelled', errorCode: 'CANCELLED' }));
   }, []);

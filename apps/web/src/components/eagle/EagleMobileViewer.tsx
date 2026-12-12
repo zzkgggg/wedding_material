@@ -25,11 +25,7 @@ export function mobileViewerPresentation(
   onRotate?: () => void,
   readOnly = false,
 ): EagleMobileViewerPresentation {
-  const value =
-    asset.photoMetadata?.capturedLocal ??
-    asset.photoMetadata?.capturedAt ??
-    asset.chronologicalAt ??
-    asset.libraryAddedAt;
+  const value = asset.chronologicalAt ?? asset.libraryAddedAt;
   const date = new Date(value);
   const valid = Number.isFinite(date.getTime());
   return {
@@ -73,7 +69,7 @@ function MobileViewerActions({
   more: ReactNode;
   readOnly: boolean;
 }) {
-  const { api, libraryMode } = useLibraryWorkspace();
+  const { api } = useLibraryWorkspace();
   const enqueue = useEnqueueAssetOperation();
   const [pending, setPending] = useState(false),
     [error, setError] = useState(''),
@@ -100,7 +96,7 @@ function MobileViewerActions({
   };
   const download = () =>
     run(async () => {
-      await saveOriginalFile({ ...asset, libraryMode });
+      await saveOriginalFile(asset);
     });
   const shareReadyFile = async (file: File) => {
     if (!navigator.canShare?.({ files: [file] })) {

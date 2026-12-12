@@ -1,4 +1,4 @@
-export const LIBRARY_MODES = ['MATERIAL', 'PHOTO'] as const;
+export const LIBRARY_MODES = ['MATERIAL'] as const;
 export type LibraryMode = (typeof LIBRARY_MODES)[number];
 
 export interface LibraryScope {
@@ -7,8 +7,7 @@ export interface LibraryScope {
 }
 
 export function parseLibraryMode(value: unknown): LibraryMode {
-  if (value === undefined) return 'MATERIAL';
-  if (value === 'MATERIAL' || value === 'PHOTO') return value;
+  if (value === undefined || value === 'MATERIAL') return 'MATERIAL';
   throw new Error('Invalid library mode');
 }
 
@@ -28,7 +27,6 @@ export function sameLibraryScope(left: LibraryScope, right: LibraryScope): boole
   return left.ownerId === right.ownerId && left.libraryMode === right.libraryMode;
 }
 
-export { suggestPhotoGroups } from './photo-grouping';
 export * from './media-formats';
 export * from './upload-policy';
 export * from './object-keys';
@@ -36,17 +34,13 @@ export * from './timeline';
 
 export * from './photo-edit-recipe';
 export * from './photo-edit-advanced';
-export * from './photo-capture-metadata';
 export * from './task-scheduling';
 export * from './task-retry';
-export * from './photo-statistics-lens';
 export * from './asset-operations';
 
 export * from './compute-runtime';
 export * from './task-engine';
 export * from './media-task-lifecycle';
-
-export * from './photo-face-contract';
 
 export * from './browse-media';
 export * from './duplicates';

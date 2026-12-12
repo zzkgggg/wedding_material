@@ -5,7 +5,7 @@ import { LibraryMemoryIndex } from './reader-index';
 const row = (id: string, date = '2026-11-01T00:00:00Z') => ({
   id,
   ownerId: 'owner',
-  libraryMode: 'PHOTO',
+  libraryMode: 'MATERIAL',
   normalizedDisplayName: id,
   libraryAddedAt: date,
   chronologicalAt: date,
@@ -13,21 +13,20 @@ const row = (id: string, date = '2026-11-01T00:00:00Z') => ({
   isPrivate: false,
   rating: null,
   manualTagLinks: [],
-  photoFaces: [],
   colorAnalyses: [],
 });
 test('index scopes all queries and returns only a bounded page in existing date/id order', () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace('1', [row('a'), row('b'), row('c', '2026-10-01T00:00:00Z')]);
   assert.deepEqual(
-    index.page({ ownerId: 'owner', libraryMode: 'PHOTO' }, 'chronologicalAt', 'desc', 2, 0),
+    index.page({ ownerId: 'owner', libraryMode: 'MATERIAL' }, 'chronologicalAt', 'desc', 2, 0),
     ['b', 'a'],
   );
   assert.deepEqual(index.page({ ownerId: 'other' }, 'chronologicalAt', 'desc', 2, 0), []);
   assert.equal(index.count({ isPrivate: false }), 3);
 });
 test('incremental replacement and deletion are published as one revision', () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace('1', [row('a'), row('b')]);
   index.update('2', ['a', 'b'], [row('a', '2026-12-01T00:00:00Z')]);
   assert.equal(index.revision, '2');
@@ -35,10 +34,11 @@ test('incremental replacement and deletion are published as one revision', () =>
   assert.throws(() => index.update('1', [], []), /revision/i);
 });
 test('an invalid batch cannot partially publish or cross owner/mode boundaries', () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace('1', [row('a')]);
   assert.throws(
-    () => index.update('2', ['a'], [row('b'), { ...row('other'), libraryMode: 'MATERIAL' }]),
+    // A row still stamped with the retired mode must never enter the material index.
+    () => index.update('2', ['a'], [row('b'), { ...row('other'), libraryMode: 'PHOTO' }]),
     /scope/i,
   );
   assert.equal(index.revision, '1');
@@ -46,7 +46,7 @@ test('an invalid batch cannot partially publish or cross owner/mode boundaries',
 });
 
 test('metadata changes update already sorted rows while date changes reorder them', () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace('1', [row('a'), row('b')]);
   assert.deepEqual(index.page({}, 'chronologicalAt', 'desc', 10, 0), ['b', 'a']);
   index.update('2', ['a'], [{ ...row('a'), rating: 5 }]);
@@ -56,7 +56,7 @@ test('metadata changes update already sorted rows while date changes reorder the
 });
 
 test('database Date objects retain milliseconds for order and update invalidation', () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   const a = {
     ...row('a'),
     libraryAddedAt: new Date('2026-11-01T00:00:00.001Z'),
@@ -74,7 +74,7 @@ test('database Date objects retain milliseconds for order and update invalidatio
 });
 
 test('a query snapshot keeps one revision while later publications replace, insert and delete rows', () => {
-  const index = new LibraryMemoryIndex('owner', 'PHOTO');
+  const index = new LibraryMemoryIndex('owner', 'MATERIAL');
   index.replace('1', [row('a'), row('b')]);
   index.page({}, 'chronologicalAt', 'desc', 0, 0);
   const snapshot = index.snapshot();

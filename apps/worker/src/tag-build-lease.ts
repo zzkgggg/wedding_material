@@ -2,6 +2,7 @@ import { TAG_BUILD_FAILURE_LIMIT } from '@sekereagle/library-core';
 import { Prisma, type EagleTagSemanticBuild, type PrismaClient } from '@prisma/client';
 import {
   backgroundScheduleSql,
+  libraryIsRunningSql,
   taskPolicyAllowsSql,
   taskPrioritySql,
 } from '@sekereagle/library-persistence';
@@ -13,6 +14,7 @@ export async function claimNextScheduledTagBuild(
   const candidates = await client.$queryRaw<Array<{ id: string }>>(Prisma.sql`
     SELECT b.id FROM "EagleTagSemanticBuild" b WHERE
       ((b.status='PENDING' AND b."availableAt"<=now()) OR (b.status='PROCESSING' AND b."lockedAt"<now()-interval '10 minutes'))
+      AND ${libraryIsRunningSql(Prisma.sql`b`)}
       AND ${backgroundScheduleSql(Prisma.sql`b."ownerId"`, Prisma.sql`b."libraryMode"`)}
       AND ${taskPolicyAllowsSql(Prisma.sql`b."ownerId"`, Prisma.sql`b."libraryMode"`, Prisma.sql`'TAG_INDEX'`)}
     ORDER BY ${taskPrioritySql(Prisma.sql`b."ownerId"`, Prisma.sql`b."libraryMode"`, Prisma.sql`'TAG_INDEX'`)} DESC,b."availableAt",b."createdAt" LIMIT 50

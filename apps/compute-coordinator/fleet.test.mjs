@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Fleet, validateEnrollment } from './fleet.mjs';
+import { Fleet, OPERATIONS, validateEnrollment } from './fleet.mjs';
 const contract = {
   capacity: { inFlight: 0 },
   model: 'Qwen/Qwen3-VL-Embedding-2B',
@@ -182,8 +182,7 @@ test('bad model contracts fail closed; offline node does not block another', asy
 test('media capabilities are explicit and share the host hard limit', async (t) => {
   const { fleet } = await fixture(t, [
     node('cpu', {
-      operations: ['image', 'faces'],
-      faceVersion: 'yunet-2023mar-sface-2021dec-v1',
+      operations: ['image', 'pyramid'],
       reserveInteractive: 0,
       maxConcurrent: 1,
     }),
@@ -193,14 +192,16 @@ test('media capabilities are explicit and share the host hard limit', async (t) 
     capacity: { inFlight: 0 },
     protocol: 'sekereagle-media-v1',
     imageEncoding: 'SEI1',
-    operations: ['image', 'faces'],
-    faceVersion: 'yunet-2023mar-sface-2021dec-v1',
+    artifactEncoding: 'SEA1',
+    operations: ['image', 'pyramid'],
   });
+  assert.equal(fleet.snapshot().nodes[0].health, 'READY');
   assert.equal(fleet.acquire('embedding', false), null);
   const a = fleet.acquire('image', false);
   assert.ok(a);
-  assert.equal(fleet.acquire('faces', false), null);
+  assert.equal(fleet.acquire('pyramid', false), null);
   a.release(1);
+  assert.ok(fleet.acquire('pyramid', false));
 });
 
 test('enrollment is live, versioned and requires an existing node to drain', async (t) => {
@@ -272,6 +273,143 @@ test('invalid persisted policies cannot bypass enrolled capacity after restart',
   const restarted = new Fleet({ directory, contract, now: () => 100000 });
   await assert.rejects(restarted.initialize(), /INVALID_STATE/);
   assert.equal(fleet.snapshot().revision, 0);
+});
+
+test('a fleet enrolled with the retired faces operation keeps loading', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'eagle-fleet-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  // state.json as the previous release wrote it: face inference enrolled on both media
+  // nodes and one node that only ever served it.
+  await writeFile(
+    join(directory, 'state.json'),
+    JSON.stringify({
+      revision: 7,
+      nodes: [
+        node('windows', {
+          accelerator: 'cpu',
+          operations: ['image', 'pyramid', 'video', 'faces'],
+          reserveInteractive: 0,
+        }),
+        node('faces-only', {
+          url: 'http://127.0.0.1:11437',
+          accelerator: 'cpu',
+          operations: ['faces'],
+          reserveInteractive: 0,
+        }),
+      ],
+      policies: {
+        windows: {
+          enabled: true,
+          concurrency: 2,
+          operations: ['image', 'faces'],
+          expiresAt: 999999,
+          reason: 'split work',
+        },
+        'faces-only': {
+          enabled: true,
+          concurrency: 1,
+          operations: ['faces'],
+          expiresAt: 999999,
+          reason: 'people backlog',
+        },
+      },
+      audit: [],
+    }),
+    { mode: 0o600 },
+  );
+  assert.ok(!OPERATIONS.includes('faces'));
+  const fleet = new Fleet({ directory, contract, now: () => 100000 });
+  await fleet.initialize();
+  const byId = Object.fromEntries(fleet.snapshot().nodes.map((n) => [n.id, n]));
+  // The enrolled operations lose only the retired one; the operator's policy stays theirs.
+  assert.deepEqual(byId.windows.operations, ['image']);
+  assert.equal(byId.windows.enabled, true);
+  assert.equal(byId.windows.concurrency, 2);
+  // A node that only served the retired operation has nothing left and stays idle.
+  assert.equal(byId['faces-only'].enabled, false);
+  assert.deepEqual(byId['faces-only'].operations, []);
+  // Media agents with and without the retired executor are both accepted.
+  for (const operations of [
+    ['image', 'pyramid', 'video'],
+    ['image', 'pyramid', 'video', 'faces'],
+  ])
+    fleet.markHealth('windows', {
+      status: 'ready',
+      capacity: { inFlight: 0 },
+      protocol: 'sekereagle-media-v1',
+      imageEncoding: 'SEI1',
+      artifactEncoding: 'SEA1',
+      operations,
+    });
+  assert.equal(fleet.snapshot().nodes.find((n) => n.id === 'windows').health, 'READY');
+  assert.equal(fleet.acquire('pyramid', false), null);
+  const slot = fleet.acquire('image', false);
+  assert.ok(slot);
+  slot.release(1);
+  // New input never brings the retired operation back.
+  await assert.rejects(
+    fleet.enroll({
+      expectedRevision: 7,
+      node: node('new', { accelerator: 'cpu', operations: ['image', 'faces'] }),
+    }),
+    /INVALID_CAPABILITY/,
+  );
+  await assert.rejects(
+    fleet.update({
+      expectedRevision: 7,
+      nodeId: 'windows',
+      enabled: true,
+      concurrency: 1,
+      operations: ['faces'],
+      durationSeconds: 60,
+      reason: 'people',
+    }),
+    /INVALID_CAPABILITY/,
+  );
+  assert.equal(fleet.snapshot().revision, 7);
+});
+
+test('a policy that only granted the retired operation keeps its node paused', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'eagle-fleet-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(
+    join(directory, 'state.json'),
+    JSON.stringify({
+      revision: 3,
+      nodes: [
+        node('media', {
+          accelerator: 'cpu',
+          operations: ['image', 'video', 'faces'],
+          reserveInteractive: 0,
+        }),
+      ],
+      policies: {
+        media: {
+          enabled: true,
+          concurrency: 1,
+          operations: ['faces'],
+          expiresAt: 999999,
+          reason: 'only people',
+        },
+      },
+      audit: [],
+    }),
+    { mode: 0o600 },
+  );
+  const fleet = new Fleet({ directory, contract, now: () => 100000 });
+  await fleet.initialize();
+  const [media] = fleet.snapshot().nodes;
+  assert.equal(media.enabled, false);
+  assert.deepEqual(media.operations, ['image', 'video']);
+  fleet.markHealth('media', {
+    status: 'ready',
+    capacity: { inFlight: 0 },
+    protocol: 'sekereagle-media-v1',
+    imageEncoding: 'SEI1',
+    artifactEncoding: 'SEA1',
+    operations: ['image', 'video'],
+  });
+  assert.equal(fleet.acquire('image', false), null);
 });
 
 test('initial validation never persists duplicate IDs or endpoints', async (t) => {

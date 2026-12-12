@@ -12,7 +12,6 @@ import { EagleUploadQueuePanel } from './EagleUploadQueuePanel';
 import { AsyncViewBoundary } from '../AsyncViewBoundary';
 import { useAssetOperationProgress } from './useAssetOperations';
 import { EagleFavoriteButton } from './EagleFavoriteButton';
-import { IconChartBar } from '@tabler/icons-react';
 import { EagleSmartFolderStatus } from './EagleSmartFolderStatus';
 import { useEaglePrependAnchor } from './useEaglePrependAnchor';
 import { useEagleLibraryCount } from './useEagleLibraryCount';
@@ -34,23 +33,6 @@ import { EagleLibraryNavigation } from './EagleLibraryNavigation';
 import { EagleImportButton } from './EagleImportButton';
 import { EagleSelectionToolbar } from './EagleSelectionToolbar';
 import { useEaglePreviewNavigation } from './useEaglePreviewNavigation';
-import {
-  createPhotoTimelineSectionKeys,
-  createPhotoTimelineDayKeys,
-  formatPhotoTimelineDay,
-  formatPhotoTimelineMonth,
-  getPhotoTimelineMonth,
-} from '../photos/photo-timeline-sections';
-import { currentTimeZone } from '@sekereagle/library-core';
-import { EagleSendAssetsMenuItem } from './EagleSendAssetsMenuItem';
-import type { EaglePhotoStack } from '../../lib/eagle-api';
-import { collapsePhotoStacks } from '../photos/photo-stacks';
-import { PhotoStackLightbox } from '../photos/PhotoStackLightbox';
-import { usePhotoFilterOptions } from '../photos/usePhotoFilterOptions';
-import { PhotoCollections } from '../photos/PhotoCollections';
-import { PhotoTimelineRail } from '../photos/PhotoTimelineRail';
-import { usePhotoTimeline } from '../photos/usePhotoTimeline';
-import { PhotoMetadataDetails } from '../photos/PhotoMetadataDetails';
 import { useLibraryWorkspace } from '../../lib/library-workspace';
 import { getLocale, t } from '../../i18n';
 import {
@@ -76,7 +58,6 @@ import {
 
 import { readEagleSemanticIntent, toEagleFilterQuery } from '@sekereagle/eagle-filter-core';
 import {
-  IconArrowsSort,
   IconCheck,
   IconCopy,
   IconFilter,
@@ -84,14 +65,11 @@ import {
   IconChevronUp,
   IconDownload,
   IconFolderBolt,
-  IconLayersSubtract,
   IconLayoutGrid,
   IconLayoutSidebarRight,
   IconLoader2,
   IconLock,
   IconPhoto,
-  IconMapPin,
-  IconUsers,
   IconPlus,
   IconRefresh,
   IconSearch,
@@ -110,7 +88,6 @@ import {
   type EagleAsset,
   type EagleAssetListItem,
   type EagleAssetFilters,
-  type EagleAssetSort,
   type EagleAssetVersion,
   type EagleManualTag,
   type EagleSmartFolder,
@@ -159,13 +136,8 @@ import { useEagleSelectionController } from './useEagleSelectionController';
 import { isFileDrag } from './eagle-asset-drag';
 import { useEagleAssetTransferActions } from './useEagleAssetTransferActions';
 import type { NormalizedEagleAssetPage } from './eagle-asset-entity-store';
-import {
-  getEagleWorkspaceCache,
-  type EagleLibraryView,
-  type EaglePhotoView,
-} from './eagle-workspace-cache';
+import { getEagleWorkspaceCache, type EagleLibraryView } from './eagle-workspace-cache';
 import { createEagleQueryKeys } from './eagle-query-keys';
-import { updatePhotoGroup } from '../../lib/photo-management-api';
 import { useEagleUploadController } from './useEagleUploadController';
 import { useEagleReferenceData } from './useEagleReferenceData';
 import { useEagleProcessingUpdates } from './useEagleProcessingUpdates';
@@ -176,11 +148,8 @@ import {
 } from '../media/masonry-layout';
 import { MediaLoadScheduler } from '../media/loading/mediaLoadScheduler';
 import styles from './SekerEaglePage.module.css';
-const PhotoStatistics = lazy(() =>
-  import('../photos/PhotoStatistics').then((module) => ({ default: module.PhotoStatistics })),
-);
-const PhotoAgentReview = lazy(() =>
-  import('../photos/PhotoAgentReview').then((module) => ({ default: module.PhotoAgentReview })),
+const LibraryAgentReview = lazy(() =>
+  import('./LibraryAgentReview').then((module) => ({ default: module.LibraryAgentReview })),
 );
 const EagleTaskCenter = lazy(() =>
   import('./EagleTaskCenter').then((module) => ({ default: module.EagleTaskCenter })),
@@ -188,15 +157,11 @@ const EagleTaskCenter = lazy(() =>
 const EagleVectorWorkspace = lazy(() =>
   import('./EagleVectorWorkspace').then((module) => ({ default: module.EagleVectorWorkspace })),
 );
-const PhotoMap = lazy(() =>
-  import('../photos/PhotoMap').then((module) => ({ default: module.PhotoMap })),
-);
 const EagleBatchPhotoEdit = lazy(() =>
   import('./EagleBatchPhotoEdit').then((module) => ({ default: module.EagleBatchPhotoEdit })),
 );
 
 interface SekerEaglePageProps {
-  modeSwitcher?: ReactNode;
   ownerId: string;
   canManageProcessing?: boolean;
   accountView?: ReactNode;
@@ -267,14 +232,13 @@ function formatBytes(value: number): string {
   return `${(value / 1024 ** 2).toFixed(1)} MB`;
 }
 export function SekerEaglePage({
-  modeSwitcher,
   ownerId,
   canManageProcessing = false,
   accountView,
   accountSummary,
   privacyVisibility,
   privacyRulesRevision = 0,
-  onPrivacyRulesChange,
+  onPrivacyRulesChange: _onPrivacyRulesChange,
 }: SekerEaglePageProps) {
   const { libraryMode } = useLibraryWorkspace();
   const storeScope = JSON.stringify([ownerId, libraryMode]);
@@ -321,20 +285,6 @@ export function SekerEaglePage({
   const [isSmartFolderDialogOpen, setIsSmartFolderDialogOpen] = useState(false);
   const [editingSmartFolder, setEditingSmartFolder] = useState<EagleSmartFolder | null>(null);
   const [smartFolderSearchTerm, setSmartFolderSearchTerm] = useState('');
-  const [expandPhotoStacks, setExpandPhotoStacks] = useState(() => {
-    try {
-      return window.localStorage.getItem('seker-eagle.expand-photo-stacks') === '1';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('seker-eagle.expand-photo-stacks', expandPhotoStacks ? '1' : '0');
-    } catch {
-      // Preferences are best effort.
-    }
-  }, [expandPhotoStacks]);
   const compact = useCompactLayout();
   const [mobileMore, setMobileMore] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
@@ -380,8 +330,6 @@ export function SekerEaglePage({
     run: () => void;
   } | null>(null);
   const {
-    photoView,
-    setPhotoView,
     search,
     setSearch,
     libraryView,
@@ -394,27 +342,19 @@ export function SekerEaglePage({
     quickFilters,
     setQuickFilters,
     deferredSearch,
-    deferredQuickFilters,
     filterInputsPending,
     filtersExpanded,
     setFiltersExpanded,
     filterPanelId,
     isInspectorVisible,
     setIsInspectorVisible,
-    timelineCursor,
-    setTimelineCursor,
     thumbnailSize,
     setThumbnailSize,
-    photoSort,
-    setPhotoSort,
     activeFilterCount,
     appliedFilterCount,
     filterQuery,
     workspaceSection,
     isAssetView,
-    showsAssetControls,
-    isPhotoTimeline,
-    hasTimelineNavigation,
   } = useEagleBrowseSession({
     ownerId,
     libraryMode,
@@ -466,64 +406,28 @@ export function SekerEaglePage({
   const uploadController = useEagleUploadController(queryKeys.assets);
   const { importFiles } = uploadController;
   const assetLocator = useEagleAssetLocation({
-    getLocation: (assetId, signal) =>
-      getEagleAssetLocation(assetId, libraryMode === 'PHOTO' ? photoSort : undefined, signal),
-    scopeKey: `${storeScope}:${privateVisible}:${privacyRulesRevision}:${libraryMode}:${photoSort}`,
+    getLocation: (assetId, signal) => getEagleAssetLocation(assetId, undefined, signal),
+    scopeKey: `${storeScope}:${privateVisible}:${privacyRulesRevision}:${libraryMode}`,
     onLocated: () => {
       setSearch('');
       setQuickFilters(createEmptyEagleQuickFilterState());
       setActiveSmartFolderId(null);
       setLibraryView('ACTIVE');
-      setPhotoView('timeline');
-      setTimelineCursor('');
       imagePreview.closePreview();
       setAssetContextMenu(null);
     },
   });
   const hasAssetLocation =
-    libraryView === 'ACTIVE' &&
-    !deferredSearch &&
-    !activeFilterCount &&
-    !activeSmartFolderId &&
-    (libraryMode !== 'PHOTO' || photoView === 'timeline');
+    libraryView === 'ACTIVE' && !deferredSearch && !activeFilterCount && !activeSmartFolderId;
   const browserCursor =
-    hasAssetLocation && assetLocator.location
-      ? (assetLocator.location.cursor ?? '')
-      : hasTimelineNavigation
-        ? timelineCursor
-        : '';
+    hasAssetLocation && assetLocator.location ? (assetLocator.location.cursor ?? '') : '';
   useEffect(() => {
-    if (
-      search ||
-      activeFilterCount ||
-      activeSmartFolderId ||
-      libraryView !== 'ACTIVE' ||
-      (libraryMode === 'PHOTO' && photoView !== 'timeline')
-    )
+    if (search || activeFilterCount || activeSmartFolderId || libraryView !== 'ACTIVE')
       assetLocator.clearLocation();
-  }, [
-    search,
-    activeFilterCount,
-    activeSmartFolderId,
-    libraryView,
-    libraryMode,
-    photoView,
-    assetLocator.clearLocation,
-  ]);
+  }, [search, activeFilterCount, activeSmartFolderId, libraryView, assetLocator.clearLocation]);
 
-  const timelineTimeZone = useMemo(() => currentTimeZone(), []);
-  const timelineIndex = usePhotoTimeline(
-    hasTimelineNavigation,
-    queryKeys.assets,
-    privateVisible,
-    privacyRulesRevision,
-    photoSort,
-    timelineTimeZone,
-  );
   const relevanceOrder = Boolean(activeSmartFolderId && smartFolderOrder === 'RELEVANCE');
   const assetFilters: EagleAssetFilters = {
-    sort:
-      libraryMode === 'PHOTO' && !relevanceOrder && libraryView !== 'TRASH' ? photoSort : undefined,
     cursor: browserCursor || undefined,
     limit: EAGLE_PAGE_SIZE,
     search: deferredSearch || undefined,
@@ -584,7 +488,7 @@ export function SekerEaglePage({
     initialPageParam: browserCursor,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     getPreviousPageParam: (firstPage) => firstPage.previousCursor ?? undefined,
-    enabled: isAssetView && showsAssetControls && !filterInputsPending,
+    enabled: isAssetView && !filterInputsPending,
     staleTime: ASSET_LIST_STALE_TIME_MS,
     gcTime: ASSET_LIST_GC_TIME_MS,
   });
@@ -625,10 +529,6 @@ export function SekerEaglePage({
     (vectorSummary?.suggestions.unclassified ?? 0) - (vectorSummary?.suggestions.pending ?? 0),
   );
   const pendingWorkCount = unavailableSuggestionCount + (vectorSummary?.suggestions.pending ?? 0);
-  const photoFieldOptions = usePhotoFilterOptions(
-    privateVisible,
-    (isAssetView && showsAssetControls && filtersExpanded) || isSmartFolderDialogOpen,
-  );
   const resetAssetPrivacyState = useCallback(() => {
     workspaceCache.clearNavigation();
     thumbnailScheduler.clear({ abortActive: true });
@@ -735,35 +635,7 @@ export function SekerEaglePage({
     resetAssetPrivacyState,
   ]);
   const libraryCount = useEagleLibraryCount(queryKeys, privateVisible, privacyRulesRevision, true);
-  const photoStacks = useMemo(() => {
-    const stacks = new Map<string, EaglePhotoStack>();
-    for (const page of assetsQuery.data?.pages ?? [])
-      for (const stack of page.photoStacks ?? []) stacks.set(stack.id, stack);
-    return [...stacks.values()].flatMap((stack) => {
-      const assetIds = stack.assetIds.filter((id) => workspaceCache.operations.visible(id, false));
-      if (assetIds.length < 2) return [];
-      const cover = workspaceCache.operations.visible(stack.cover.id, false)
-        ? stack.cover
-        : assetStore.getMany(assetIds)[0];
-      return cover ? [{ ...stack, assetIds, cover }] : [];
-    });
-  }, [assetsQuery.data, workspaceCache, assetStore, operationRevision, assetStoreRevision]);
-  const photoStacksByCover = useMemo(
-    () => new Map(photoStacks.map((stack) => [stack.cover.id, stack])),
-    [photoStacks],
-  );
-  const photoStacksByAsset = useMemo(() => {
-    const map = new Map<string, (typeof photoStacks)[number]>();
-    for (const stack of photoStacks) for (const id of stack.assetIds) map.set(id, stack);
-    return map;
-  }, [photoStacks]);
-  const assets = useMemo(
-    () =>
-      libraryMode === 'PHOTO' && photoView === 'timeline' && libraryView !== 'TRASH'
-        ? collapseLivePhotoComponents(collapsePhotoStacks(loadedAssets, photoStacks), loadedAssets)
-        : collapseLivePhotoComponents(loadedAssets),
-    [loadedAssets, photoStacks, libraryMode, photoView, libraryView],
-  );
+  const assets = useMemo(() => collapseLivePhotoComponents(loadedAssets), [loadedAssets]);
   useEffect(() => {
     if (
       isAssetView &&
@@ -784,12 +656,10 @@ export function SekerEaglePage({
     workspaceCache,
     operationRevision,
   ]);
-  const previewStack = previewAssetId ? photoStacksByAsset.get(previewAssetId) : undefined;
   const assetsById = useMemo(() => new Map(assets.map((item) => [item.id, item])), [assets]);
   useEffect(() => {
     if (
       !isAssetView ||
-      !showsAssetControls ||
       !assetsQuery.isFetched ||
       assetsQuery.isFetching ||
       assetsQuery.isPlaceholderData
@@ -798,7 +668,6 @@ export function SekerEaglePage({
     selection.reconcile(new Set(assetsById.keys()));
   }, [
     isAssetView,
-    showsAssetControls,
     assetsQuery.isFetched,
     assetsQuery.isFetching,
     assetsQuery.isPlaceholderData,
@@ -806,11 +675,7 @@ export function SekerEaglePage({
     selectedAssetId,
   ]);
   const selectedAssetSet = useMemo(() => new Set(selectedAssetIds), [selectedAssetIds]);
-  const selectedAssetMenuKey = useMemo(
-    () => `${storeScope}:${[...selectedAssetIds].sort().join(',')}`,
-    [storeScope, selectedAssetIds],
-  );
-  const selectedTransferAssets = useMemo(
+  const selectedAssets = useMemo(
     () =>
       selectedAssetIds.flatMap((id) => {
         const asset = assetsById.get(id);
@@ -818,16 +683,6 @@ export function SekerEaglePage({
       }),
     [selectedAssetIds, assetsById],
   );
-  const sendBlockReason = useMemo(() => {
-    if (libraryView === 'TRASH') return undefined;
-    if (selectedTransferAssets.length !== selectedAssetIds.length)
-      return t('部分所选尚未加载，暂不能发送。');
-    if (selectedTransferAssets.some((asset) => !asset.mimeType.startsWith('image/')))
-      return t('发送只支持图片；请先排除视频或音频。');
-    if (selectedTransferAssets.some((asset) => asset.lifecycleStatus !== 'READY'))
-      return t('部分素材仍在处理中，完成后才能发送。');
-    return undefined;
-  }, [libraryView, selectedAssetIds.length, selectedTransferAssets]);
   const contextMenuAsset =
     selectedAssetIds.length === 1 ? (assetsById.get(selectedAssetIds[0]) ?? null) : null;
   const imageClipboardAvailable = canCopyImageToClipboard();
@@ -976,34 +831,9 @@ export function SekerEaglePage({
     [selectedManualTagSummaries],
   );
   const colorCoverage = assetsQuery.data?.pages[0]?.colorCoverage ?? null;
-  const timelineSectionKeys = useMemo(
-    () =>
-      isPhotoTimeline &&
-      !deferredSearch &&
-      !deferredQuickFilters.color &&
-      !colorCoverage &&
-      !(activeSmartFolderId && smartFolderOrder === 'RELEVANCE')
-        ? compact
-          ? createPhotoTimelineDayKeys(assets, photoSort, timelineTimeZone)
-          : createPhotoTimelineSectionKeys(assets, photoSort, timelineTimeZone)
-        : undefined,
-    [
-      assets,
-      isPhotoTimeline,
-      deferredSearch,
-      deferredQuickFilters.color,
-      colorCoverage,
-      compact,
-      activeSmartFolderId,
-      smartFolderOrder,
-      photoSort,
-      timelineTimeZone,
-    ],
-  );
   const { containerRef: masonryRef, layout: masonryLayout } = useEagleMasonryLayout(assets, {
     targetCardWidth: thumbnailSize,
-    strategy: compact ? 'square' : isPhotoTimeline ? 'justified' : 'grid',
-    sectionKeys: timelineSectionKeys,
+    strategy: compact ? 'square' : 'grid',
   });
   const prependAnchor = useEaglePrependAnchor(
     masonryLayout.items,
@@ -1044,19 +874,6 @@ export function SekerEaglePage({
       }),
     [masonryViewportIndex, scrollTop, viewportHeight],
   );
-  const sectionViewportIndex = useMemo(
-    () => buildMasonryViewportIndex(masonryLayout.sections),
-    [masonryLayout.sections],
-  );
-  const visibleSections = useMemo(
-    () =>
-      selectVisibleMasonryItemsFromIndex(sectionViewportIndex, {
-        scrollTop,
-        viewportHeight,
-        overscan: Math.max(300, viewportHeight * 0.75),
-      }),
-    [sectionViewportIndex, scrollTop, viewportHeight],
-  );
   const observedAssets = useMemo(() => {
     const observedIds = new Set(visibleMasonryItems.map((item) => item.id));
     selectedAssetIds.forEach((assetId) => observedIds.add(assetId));
@@ -1066,14 +883,7 @@ export function SekerEaglePage({
       return observed ? [observed] : [];
     });
   }, [assetsById, selectedAssetId, selectedAssetIds, visibleMasonryItems]);
-  const processingStackMembers = useMemo(() => {
-    const visibleIds = new Set(observedAssets.map(({ id }) => id));
-    return photoStacks
-      .filter(({ cover }) => visibleIds.has(cover.id))
-      .flatMap((stack) => stack.processingAssetIds ?? []);
-  }, [observedAssets, photoStacks]);
   useEagleProcessingUpdates({
-    additionalProcessingAssetIds: processingStackMembers,
     assetsQueryKey: queryKeys.assets,
     assets: observedAssets,
     enabled: isAssetView,
@@ -1216,19 +1026,13 @@ export function SekerEaglePage({
     setQuickFilters(createEmptyEagleQuickFilterState());
   };
   const navigateLibrary = (
-    destination:
-      | { view: EagleLibraryView; photoView?: EaglePhotoView }
-      | { view: 'SMART_FOLDER'; folder: EagleSmartFolder },
+    destination: { view: EagleLibraryView } | { view: 'SMART_FOLDER'; folder: EagleSmartFolder },
   ) => {
     const folder = destination.view === 'SMART_FOLDER' ? destination.folder : null;
     const view = destination.view === 'SMART_FOLDER' ? 'ACTIVE' : destination.view;
     setFilterResetKey((key) => key + 1);
     assetLocator.clearLocation();
-    setTimelineCursor('');
     setLibraryView(view);
-    setPhotoView(
-      destination.view === 'ACTIVE' ? (destination.photoView ?? 'timeline') : 'timeline',
-    );
     setActiveSmartFolderId(folder?.id ?? null);
     setSmartFolderOrder(
       folder &&
@@ -1254,8 +1058,7 @@ export function SekerEaglePage({
       void queryClient.invalidateQueries({ queryKey: queryKeys.vectorSummary });
     }
   };
-  const openLibraryRoot = (photoView: EaglePhotoView = 'timeline') =>
-    navigateLibrary({ view: 'ACTIVE', photoView });
+  const openLibraryRoot = () => navigateLibrary({ view: 'ACTIVE' });
   const applySmartFolder = (folder: EagleSmartFolder) =>
     navigateLibrary({ view: 'SMART_FOLDER', folder });
   const deleteSmartFolder = (folder: EagleSmartFolder) => {
@@ -1291,7 +1094,6 @@ export function SekerEaglePage({
     handleDragLeave,
     handleDrop,
   } = useEagleAssetTransferActions({
-    libraryMode,
     libraryView,
     ownerId,
     assets,
@@ -1317,19 +1119,6 @@ export function SekerEaglePage({
   }, [assetContextMenu, clearAssetSelection, isBatchSelection, selectionMode, tagPicker]);
   const handleAssetClick = (event: MouseEvent<HTMLButtonElement>, assetId: string) => {
     setAssetContextMenu(null);
-    if (
-      !selectionMode &&
-      !expandPhotoStacks &&
-      !event.shiftKey &&
-      !event.ctrlKey &&
-      !event.metaKey
-    ) {
-      const stack = photoStacksByCover.get(assetId);
-      if (stack) {
-        selectAllAssets(stack.assetIds);
-        return;
-      }
-    }
     if (compact && !selectionMode && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       const asset = assetsById.get(assetId);
       if (asset) openAssetPreview(asset);
@@ -1362,9 +1151,7 @@ export function SekerEaglePage({
   };
   const locationId = assetLocator.location?.assetId;
   const locationCoverId =
-    (locationId ? photoStacksByAsset.get(locationId)?.cover.id : undefined) ??
-    loadedAssets.find((asset) => asset.livePhotoMotion?.assetId === locationId)?.id ??
-    locationId;
+    loadedAssets.find((asset) => asset.livePhotoMotion?.assetId === locationId)?.id ?? locationId;
   useEagleAssetLocationFocus({
     location: assetLocator.location,
     targetId: locationCoverId,
@@ -1375,8 +1162,7 @@ export function SekerEaglePage({
   });
   const openAssetPreview = (asset: EagleAssetListItem, context?: EagleAssetListItem[]) => {
     const items = context ?? (assetsById.has(asset.id) ? [] : [asset]);
-    if (imagePreview.open(asset, items, photoStacksByAsset.has(asset.id)) === 'image')
-      preloadEagleImageViewer();
+    if (imagePreview.open(asset, items) === 'image') preloadEagleImageViewer();
   };
   const handleAssetDoubleClick = (asset: EagleAssetListItem) => {
     if (!selectionMode) openAssetPreview(asset);
@@ -1401,7 +1187,6 @@ export function SekerEaglePage({
     selectedAssetVersions,
     libraryView,
     isAssetView,
-    showsAssetControls,
     tagPickerOpen: tagPicker !== null,
     selectAllAssets,
     openAssetPreview,
@@ -1422,7 +1207,6 @@ export function SekerEaglePage({
     selectedAssetVersions,
     libraryView,
     isAssetView,
-    showsAssetControls,
     tagPickerOpen: tagPicker !== null,
     selectAllAssets,
     openAssetPreview,
@@ -1447,7 +1231,7 @@ export function SekerEaglePage({
         return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const state = shortcutState.current;
-      if (!state.isAssetView || !state.showsAssetControls || state.tagPickerOpen) return;
+      if (!state.isAssetView || state.tagPickerOpen) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
         if (!state.assets.length) return;
         event.preventDefault();
@@ -1614,78 +1398,44 @@ export function SekerEaglePage({
     setSmartFolderSearchTerm(search.normalize('NFKC').trim());
     setIsSmartFolderDialogOpen(true);
   };
-  const peopleOptionsAction =
-    libraryMode === 'PHOTO' ? (
-      <>
-        {photoFieldOptions.people.error && (
-          <span role="alert">
-            {photoFieldOptions.people.error.message}
-            <button type="button" onClick={() => void photoFieldOptions.people.refetch()}>
-              {t('重试')}
-            </button>
-          </span>
-        )}
-        {photoFieldOptions.people.hasNextPage && (
-          <button
-            type="button"
-            disabled={photoFieldOptions.people.isFetchingNextPage}
-            onClick={() => void photoFieldOptions.people.fetchNextPage()}
-          >
-            {t('加载更多人物')}
-          </button>
-        )}
-      </>
-    ) : undefined;
   const quickFilterPanel =
-    libraryView === 'ACTIVE' && showsAssetControls && filtersExpanded ? (
+    libraryView === 'ACTIVE' && filtersExpanded ? (
       <div id={filterPanelId}>
         <EagleQuickFilterBar
           presentation={compact ? 'sheet' : 'toolbar'}
-          fieldOptions={photoFieldOptions.fieldOptions}
           value={quickFilters}
           manualTags={manualTags}
           onChange={setQuickFilters}
         />
-        {peopleOptionsAction}
       </div>
     ) : null;
-  const selectionToolbar = showsAssetControls &&
-    photoView === 'timeline' &&
-    (selectionMode || isBatchSelection) && (
-      <EagleSelectionToolbar
-        selecting={selectionMode}
-        count={selectedAssetIds.length}
-        onToggle={() => (selectionMode ? clearAssetSelection() : setSelectionMode(true))}
-        onSelectAllMatching={() => void resolveAllMatching()}
-        resolvingCount={resolvingSelection?.count ?? null}
-        onActions={(event) => {
-          const bounds = event.currentTarget.getBoundingClientRect();
-          openAssetContextMenu(bounds.right - 220, bounds.bottom + 6);
-        }}
-        onBatchEdit={
-          photoEditing.clipboard ? () => setBatchEditIds([...selectedAssetIds]) : undefined
-        }
-        onPreview={
-          selectedAssetIds.length === 1 && assetsById.has(selectedAssetIds[0])
-            ? () => openAssetPreview(assetsById.get(selectedAssetIds[0])!)
-            : undefined
-        }
-      />
-    );
+  const selectionToolbar = (selectionMode || isBatchSelection) && (
+    <EagleSelectionToolbar
+      selecting={selectionMode}
+      count={selectedAssetIds.length}
+      onToggle={() => (selectionMode ? clearAssetSelection() : setSelectionMode(true))}
+      onSelectAllMatching={() => void resolveAllMatching()}
+      resolvingCount={resolvingSelection?.count ?? null}
+      onActions={(event) => {
+        const bounds = event.currentTarget.getBoundingClientRect();
+        openAssetContextMenu(bounds.right - 220, bounds.bottom + 6);
+      }}
+      onBatchEdit={
+        photoEditing.clipboard ? () => setBatchEditIds([...selectedAssetIds]) : undefined
+      }
+      onPreview={
+        selectedAssetIds.length === 1 && assetsById.has(selectedAssetIds[0])
+          ? () => openAssetPreview(assetsById.get(selectedAssetIds[0])!)
+          : undefined
+      }
+    />
+  );
   const libraryNavigation = (closeNavigation: () => void) => (
     <>
       <button
         data-navigation-destination
-        className={
-          libraryView === 'ACTIVE' && !activeSmartFolderId && photoView === 'timeline'
-            ? styles.navActive
-            : undefined
-        }
-        aria-current={
-          libraryView === 'ACTIVE' && !activeSmartFolderId && photoView === 'timeline'
-            ? 'page'
-            : undefined
-        }
+        className={libraryView === 'ACTIVE' && !activeSmartFolderId ? styles.navActive : undefined}
+        aria-current={libraryView === 'ACTIVE' && !activeSmartFolderId ? 'page' : undefined}
         type="button"
         onClick={() => openLibraryRoot()}
       >
@@ -1695,40 +1445,6 @@ export function SekerEaglePage({
           <span>{libraryCount.data ?? '…'}</span>
         )}
       </button>
-      {libraryMode === 'PHOTO' &&
-        (['map', 'people', 'agent', 'statistics'] as const).map((view) => (
-          <button
-            data-navigation-destination
-            key={view}
-            type="button"
-            className={
-              libraryView === 'ACTIVE' && photoView === view && !activeSmartFolderId
-                ? styles.navActive
-                : undefined
-            }
-            aria-current={
-              libraryView === 'ACTIVE' && photoView === view && !activeSmartFolderId
-                ? 'page'
-                : undefined
-            }
-            onClick={() => openLibraryRoot(view)}
-          >
-            {view === 'map' ? (
-              <IconMapPin size={17} />
-            ) : view === 'statistics' ? (
-              <IconChartBar size={17} />
-            ) : (
-              <IconUsers size={17} />
-            )}
-            {view === 'map'
-              ? t('地图')
-              : view === 'people'
-                ? t('人物')
-                : view === 'statistics'
-                  ? t('照片统计')
-                  : t('智能整理')}
-          </button>
-        ))}
       {privateVisible && (
         <button
           data-navigation-destination
@@ -1736,10 +1452,10 @@ export function SekerEaglePage({
           aria-current={libraryView === 'PRIVATE' ? 'page' : undefined}
           type="button"
           onClick={() => changeLibraryView('PRIVATE')}
-          aria-label={libraryMode === 'PHOTO' ? t('隐私照片') : t('隐私素材')}
+          aria-label={t('隐私素材')}
         >
           <IconLock size={17} />
-          {' ' + (libraryMode === 'PHOTO' ? t('隐私照片') : t('隐私素材')) + ' '}
+          {' ' + t('隐私素材') + ' '}
           {libraryView === 'PRIVATE' && <span>{loadedAssets.length}</span>}
         </button>
       )}
@@ -1809,6 +1525,17 @@ export function SekerEaglePage({
         >
           <IconRefresh size={17} />
           {' ' + t('任务中心')}
+        </button>
+        <button
+          data-navigation-destination
+          type="button"
+          className={libraryView === 'AGENT_REVIEW' ? styles.navActive : undefined}
+          aria-current={libraryView === 'AGENT_REVIEW' ? 'page' : undefined}
+          aria-label={t('整理审批')}
+          onClick={() => changeLibraryView('AGENT_REVIEW')}
+        >
+          <IconCheck size={17} />
+          {' ' + t('整理审批')}
         </button>
         <button
           data-navigation-destination
@@ -1886,7 +1613,7 @@ export function SekerEaglePage({
       setMobileMore(true);
       return true;
     }
-    if (libraryView !== 'ACTIVE' || photoView !== 'timeline') {
+    if (libraryView !== 'ACTIVE') {
       changeLibraryView('ACTIVE');
       return true;
     }
@@ -1905,7 +1632,7 @@ export function SekerEaglePage({
     } else if (destination === 'tasks') {
       changeLibraryView('PROCESSING');
     } else if (destination !== 'more') {
-      openLibraryRoot(destination);
+      openLibraryRoot();
     }
   };
   const activeMobileDestination: MobileDestination =
@@ -1915,9 +1642,7 @@ export function SekerEaglePage({
         ? 'more'
         : workspaceSection === 'TAGS'
           ? 'tags'
-          : photoView === 'map' || photoView === 'people'
-            ? photoView
-            : 'timeline';
+          : 'timeline';
   const toolbarTools = (
     <EagleResponsiveTools
       className={styles.toolbarActions}
@@ -1926,12 +1651,8 @@ export function SekerEaglePage({
       actions={
         compact ? (
           <>
-            <EagleMobileNavigation
-              mode={libraryMode}
-              active={activeMobileDestination}
-              onNavigate={navigateMobile}
-            />
-            {!selectionMode && showsAssetControls && (
+            <EagleMobileNavigation active={activeMobileDestination} onNavigate={navigateMobile} />
+            {!selectionMode && (
               <button type="button" aria-label={t('多选')} onClick={() => setSelectionMode(true)}>
                 <IconCheck size={18} aria-hidden="true" />
               </button>
@@ -2001,7 +1722,7 @@ export function SekerEaglePage({
               <IconFolderBolt size={18} aria-hidden="true" />
             </button>
           ) : null}
-          {!selectionMode && showsAssetControls && (
+          {!selectionMode && (
             <button
               type="button"
               aria-label={t('多选')}
@@ -2056,37 +1777,6 @@ export function SekerEaglePage({
           {' ' + t('清空') + ' '}
         </button>
       )}
-      {libraryMode === 'PHOTO' && photoView === 'timeline' && libraryView !== 'TRASH' && (
-        <button
-          type="button"
-          aria-label={expandPhotoStacks ? t('收起照片组') : t('展开照片组')}
-          title={expandPhotoStacks ? t('收起照片组') : t('展开照片组')}
-          aria-pressed={expandPhotoStacks}
-          onClick={() => setExpandPhotoStacks((value) => !value)}
-        >
-          <IconLayersSubtract size={18} aria-hidden="true" />
-        </button>
-      )}
-      {libraryMode === 'PHOTO' && photoView === 'timeline' && libraryView !== 'TRASH' && (
-        <label className={styles.sortControl} title={t('照片排序')}>
-          <IconArrowsSort size={17} aria-hidden="true" />
-          <select
-            aria-label={t('照片排序')}
-            value={photoSort}
-            disabled={relevanceOrder}
-            onChange={(event) => {
-              const next = event.target.value as EagleAssetSort;
-              if (next === photoSort) return;
-              setPhotoSort(next);
-              setTimelineCursor('');
-              assetLocator.clearLocation();
-            }}
-          >
-            <option value="CAPTURED_AT">{t('按拍摄时间排序')}</option>
-            <option value="ADDED_AT">{t('按添加时间排序')}</option>
-          </select>
-        </label>
-      )}
       {!compact && (
         <label
           className={styles.thumbnailControl}
@@ -2109,13 +1799,7 @@ export function SekerEaglePage({
       <button
         type="button"
         className={isInspectorOpen ? styles.filterActive : undefined}
-        aria-label={
-          isInspectorOpen
-            ? t('隐藏素材详情')
-            : libraryMode === 'PHOTO'
-              ? t('显示照片详情')
-              : t('显示素材详情')
-        }
+        aria-label={isInspectorOpen ? t('隐藏素材详情') : t('显示素材详情')}
         title={t('详情')}
         data-dismiss-tools
         aria-pressed={isInspectorOpen}
@@ -2146,9 +1830,8 @@ export function SekerEaglePage({
           <EagleLibraryNavigation
             className={styles.sidebar}
             headerClassName={styles.sidebarHeader}
-            header={modeSwitcher}
-            label={libraryMode === 'PHOTO' ? t('照片库导航') : t('素材库导航')}
-            activeKey={`${libraryView}:${photoView}:${activeSmartFolderId}`}
+            label={t('素材库导航')}
+            activeKey={`${libraryView}:${activeSmartFolderId}`}
             scopeKey={storeScope}
           >
             {libraryNavigation}
@@ -2157,14 +1840,10 @@ export function SekerEaglePage({
 
         {compact && (
           <EagleMobileChrome
-            switcher={modeSwitcher}
             searchOpen={mobileSearch}
             onSearch={() => {
               setMobileMore(false);
               setMobileSearch((value) => !value);
-              if (!showsAssetControls) {
-                openLibraryRoot();
-              }
             }}
             tools={toolbarTools}
           >
@@ -2261,7 +1940,7 @@ export function SekerEaglePage({
                 includePrivate={privateVisible}
                 canManageProcessing={canManageProcessing}
                 onReview={() => {
-                  openLibraryRoot('agent');
+                  changeLibraryView('AGENT_REVIEW');
                 }}
               />
             </AsyncViewBoundary>
@@ -2334,7 +2013,7 @@ export function SekerEaglePage({
                     <h1
                       id="eagle-library-title"
                       className={
-                        libraryView === 'ACTIVE' && !activeSmartFolderId && photoView === 'timeline'
+                        libraryView === 'ACTIVE' && !activeSmartFolderId
                           ? styles.visuallyHidden
                           : undefined
                       }
@@ -2342,21 +2021,10 @@ export function SekerEaglePage({
                       {libraryView === 'TRASH'
                         ? t('回收站')
                         : libraryView === 'PRIVATE'
-                          ? libraryMode === 'PHOTO'
-                            ? t('隐私照片')
-                            : t('隐私素材')
-                          : (activeSmartFolder?.name ??
-                            (libraryMode === 'PHOTO'
-                              ? photoView === 'map'
-                                ? t('地图')
-                                : photoView === 'people'
-                                  ? t('人物')
-                                  : photoView === 'agent'
-                                    ? t('智能整理')
-                                    : photoView === 'statistics'
-                                      ? t('照片统计')
-                                      : t('全部')
-                              : t('全部')))}
+                          ? t('隐私素材')
+                          : libraryView === 'AGENT_REVIEW'
+                            ? t('整理审批')
+                            : (activeSmartFolder?.name ?? t('全部'))}
                     </h1>
                     {privateVisible && privacyVisibility?.expiresAt ? (
                       <span className={styles.privacyStatus}>
@@ -2382,59 +2050,57 @@ export function SekerEaglePage({
                     assetLocator.clearLocation();
                   }}
                 />
-                {!compact && libraryView !== 'TRASH' && (
+                {isAssetView && !compact && libraryView !== 'TRASH' && (
                   <EagleImportButton onImport={importFiles} />
                 )}
-                {showsAssetControls && (
-                  <>
-                    <div className={styles.searchBox} hidden={compact}>
+                {isAssetView && (
+                  <div className={styles.searchBox} hidden={compact}>
+                    <button
+                      type="button"
+                      className={styles.searchSubmit}
+                      aria-label={t('搜索')}
+                      title={t('搜索')}
+                      onClick={commitSearch}
+                    >
+                      <IconSearch size={17} aria-hidden="true" />
+                    </button>
+                    <input
+                      type="search"
+                      aria-label={t('搜索素材')}
+                      placeholder={t('搜索名称或描述画面内容，回车搜索')}
+                      enterKeyHint="search"
+                      value={searchDraft}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setSearchDraft(value);
+                        if (!value.trim() && search) setSearch('');
+                      }}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== 'Enter' ||
+                          event.nativeEvent.isComposing ||
+                          event.keyCode === 229
+                        )
+                          return;
+                        event.preventDefault();
+                        commitSearch();
+                      }}
+                    />
+                    {(searchDraft || search) && (
                       <button
                         type="button"
-                        className={styles.searchSubmit}
-                        aria-label={t('搜索')}
-                        title={t('搜索')}
-                        onClick={commitSearch}
+                        aria-label={t('清除搜索')}
+                        onClick={() => {
+                          setSearchDraft('');
+                          setSearch('');
+                        }}
                       >
-                        <IconSearch size={17} aria-hidden="true" />
+                        <IconX size={14} />
                       </button>
-                      <input
-                        type="search"
-                        aria-label={libraryMode === 'PHOTO' ? t('搜索照片') : t('搜索素材')}
-                        placeholder={t('搜索名称或描述画面内容，回车搜索')}
-                        enterKeyHint="search"
-                        value={searchDraft}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setSearchDraft(value);
-                          if (!value.trim() && search) setSearch('');
-                        }}
-                        onKeyDown={(event) => {
-                          if (
-                            event.key !== 'Enter' ||
-                            event.nativeEvent.isComposing ||
-                            event.keyCode === 229
-                          )
-                            return;
-                          event.preventDefault();
-                          commitSearch();
-                        }}
-                      />
-                      {(searchDraft || search) && (
-                        <button
-                          type="button"
-                          aria-label={t('清除搜索')}
-                          onClick={() => {
-                            setSearchDraft('');
-                            setSearch('');
-                          }}
-                        >
-                          <IconX size={14} />
-                        </button>
-                      )}
-                    </div>
-                    {!compact && toolbarTools}
-                  </>
+                    )}
+                  </div>
                 )}
+                {isAssetView && !compact && toolbarTools}
               </div>
 
               {!compact && quickFilterPanel}
@@ -2523,56 +2189,12 @@ export function SekerEaglePage({
                   }
                 </div>
               )}
-              {libraryMode === 'PHOTO' && photoView === 'statistics' && (
+              {libraryView === 'AGENT_REVIEW' && (
                 <AsyncViewBoundary>
-                  <PhotoStatistics
-                    key={`${ownerId}:${privateVisible}`}
-                    ownerId={ownerId}
-                    includePrivate={privateVisible}
-                  />
+                  <LibraryAgentReview key={`${ownerId}:${privateVisible}`} />
                 </AsyncViewBoundary>
               )}
-              {libraryMode === 'PHOTO' && photoView === 'agent' && (
-                <AsyncViewBoundary>
-                  <PhotoAgentReview
-                    key={`${ownerId}:${privateVisible}`}
-                    includePrivate={privateVisible}
-                  />
-                </AsyncViewBoundary>
-              )}
-              {libraryMode === 'PHOTO' && photoView === 'people' && (
-                <PhotoCollections
-                  scopeRevision={editingScope}
-                  onPrivacyRulesChange={onPrivacyRulesChange ?? resetAssetPrivacyState}
-                  includePrivate={privateVisible}
-                  onOpen={openAssetPreview}
-                  onPerson={(personId) => {
-                    setQuickFilters((current) => ({
-                      ...current,
-                      choices: { ...current.choices, PERSON: personId },
-                    }));
-                    setPhotoView('timeline');
-                  }}
-                />
-              )}
-              {libraryMode === 'PHOTO' && photoView === 'map' && (
-                <AsyncViewBoundary>
-                  <PhotoMap
-                    key={`${ownerId}:${privateVisible}`}
-                    ownerId={ownerId}
-                    includePrivate={privateVisible}
-                    onOpen={openAssetPreview}
-                  />
-                </AsyncViewBoundary>
-              )}
-              <div
-                className={styles.assetBrowser}
-                style={
-                  libraryMode === 'PHOTO' && photoView !== 'timeline'
-                    ? { display: 'none' }
-                    : undefined
-                }
-              >
+              <div className={styles.assetBrowser} hidden={libraryView === 'AGENT_REVIEW'}>
                 {showLoadingFeedback && (
                   <div className={styles.queryProgress} role="status" aria-label={t('正在加载…')}>
                     {t('正在加载…')}
@@ -2580,9 +2202,9 @@ export function SekerEaglePage({
                 )}
                 <div
                   ref={assetViewport.containerRef}
-                  className={`${styles.assetViewport} ${isPhotoTimeline ? styles.horizontalViewport : ''}`}
+                  className={styles.assetViewport}
                   role="region"
-                  aria-label={libraryMode === 'PHOTO' ? t('照片时间线') : t('素材网格')}
+                  aria-label={t('素材网格')}
                   aria-busy={
                     filterInputsPending ||
                     (assetsQuery.isFetching && !assetsQuery.isFetchingNextPage)
@@ -2601,9 +2223,7 @@ export function SekerEaglePage({
                       <div
                         className={styles.loadingGrid}
                         role="status"
-                        aria-label={
-                          libraryMode === 'PHOTO' ? t('正在加载照片…') : t('正在加载素材…')
-                        }
+                        aria-label={t('正在加载素材…')}
                       >
                         {Array.from({ length: 12 }, (_, index) => (
                           <div key={index} className={styles.loadingTile} aria-hidden="true" />
@@ -2645,16 +2265,12 @@ export function SekerEaglePage({
                           </span>
                           <strong>
                             {search || activeFilterCount || activeSmartFolderId
-                              ? libraryMode === 'PHOTO'
-                                ? t('没有匹配的照片')
-                                : t('没有匹配的素材')
+                              ? t('没有匹配的素材')
                               : libraryView === 'TRASH'
                                 ? t('回收站是空的')
                                 : libraryView === 'PRIVATE'
                                   ? t('暂无隐私素材')
-                                  : libraryMode === 'PHOTO'
-                                    ? t('暂无照片')
-                                    : t('把第一份灵感放进来')}
+                                  : t('把第一份灵感放进来')}
                           </strong>
                           <p>
                             {search || activeFilterCount || activeSmartFolderId
@@ -2663,9 +2279,7 @@ export function SekerEaglePage({
                                 ? t('移除的素材会暂时保留在这里。')
                                 : libraryView === 'PRIVATE'
                                   ? t('为素材添加已配置的私密标签。')
-                                  : libraryMode === 'PHOTO'
-                                    ? t('将照片拖入此处。')
-                                    : t('将图片、RAW 或相机视频拖入此处。')}
+                                  : t('将图片、RAW 或相机视频拖入此处。')}
                           </p>
                           {(search || activeFilterCount || activeSmartFolderId) && (
                             <button
@@ -2684,22 +2298,9 @@ export function SekerEaglePage({
                     <div
                       ref={masonryRef}
                       className={styles.masonry}
-                      data-layout={compact ? 'square' : isPhotoTimeline ? 'justified' : 'grid'}
+                      data-layout={compact ? 'square' : 'grid'}
                       style={{ height: masonryLayout.height }}
                     >
-                      {visibleSections.map((section) => (
-                        <h2
-                          key={section.id}
-                          className={styles.timelineSection}
-                          style={{ top: section.top, height: section.height, width: section.width }}
-                        >
-                          <time dateTime={section.key}>
-                            {compact
-                              ? formatPhotoTimelineDay(section.key)
-                              : formatPhotoTimelineMonth(section.key)}
-                          </time>
-                        </h2>
-                      ))}
                       {visibleMasonryItems.map((masonryItem) => {
                         const asset = assetsById.get(masonryItem.id);
                         if (!asset) return null;
@@ -2707,13 +2308,11 @@ export function SekerEaglePage({
                           <EagleAssetCard
                             key={asset.id}
                             asset={asset}
-                            stack={photoStacksByCover.get(asset.id)}
                             selected={selectedAssetSet.has(asset.id)}
                             disabled={filterInputsPending || assetsQuery.isPlaceholderData}
                             selectionMode={selectionMode}
                             batchSelection={isBatchSelection}
                             dragEnabled={Boolean(desktopAssetDragBridge) && libraryView !== 'TRASH'}
-                            libraryMode={libraryMode}
                             layout={masonryItem}
                             scheduler={thumbnailScheduler}
                             loadService={thumbnailLoadService}
@@ -2727,38 +2326,6 @@ export function SekerEaglePage({
                       <div className={styles.pageLoading}>{t('正在加载更多素材…')}</div>
                     )}
                   </div>
-                  {hasTimelineNavigation && (
-                    <div
-                      className={styles.timelineNavigation}
-                      style={{ height: Math.max(80, viewportHeight - 28) }}
-                    >
-                      <PhotoTimelineRail
-                        months={timelineIndex.data?.months ?? []}
-                        loading={timelineIndex.isLoading}
-                        error={timelineIndex.isError}
-                        onRetry={() => void timelineIndex.refetch()}
-                        currentMonth={(() => {
-                          const first = visibleMasonryItems.find(
-                            (item) => item.top + item.height > scrollTop,
-                          );
-                          const asset = first ? assetsById.get(first.id) : undefined;
-                          return asset
-                            ? getPhotoTimelineMonth(asset, photoSort, timelineTimeZone)
-                            : undefined;
-                        })()}
-                        onLatest={() => {
-                          assetLocator.clearLocation();
-                          setTimelineCursor('');
-                          assetViewport.elementRef.current?.scrollTo({ top: 0 });
-                        }}
-                        onJump={(month) => {
-                          assetLocator.clearLocation();
-                          setTimelineCursor(month.cursor);
-                          assetViewport.elementRef.current?.scrollTo({ top: 0 });
-                        }}
-                      />
-                    </div>
-                  )}
                 </div>
               </div>
             </>
@@ -2767,16 +2334,13 @@ export function SekerEaglePage({
 
         {isInspectorOpen && (
           <EagleResponsiveDetails
-            label={libraryMode === 'PHOTO' ? t('照片详情') : t('素材详情')}
+            label={t('素材详情')}
             onClose={() => setIsInspectorVisible(false)}
           >
-            <aside
-              className={styles.inspector}
-              aria-label={libraryMode === 'PHOTO' ? t('照片详情') : t('素材详情')}
-            >
+            <aside className={styles.inspector} aria-label={t('素材详情')}>
               <div className={styles.inspectorHeader}>
                 <div>
-                  <strong>{libraryMode === 'PHOTO' ? t('照片详情') : t('素材详情')}</strong>
+                  <strong>{t('素材详情')}</strong>
                   {selectedAssetIds.length > 1 && (
                     <span>
                       {t('已选择') + ' '}
@@ -2787,7 +2351,7 @@ export function SekerEaglePage({
                 </div>
                 <button
                   type="button"
-                  aria-label={libraryMode === 'PHOTO' ? t('关闭照片详情') : t('关闭素材详情')}
+                  aria-label={t('关闭素材详情')}
                   onClick={() => setIsInspectorVisible(false)}
                 >
                   <IconX size={17} />
@@ -2796,18 +2360,12 @@ export function SekerEaglePage({
               {selectedAssetId === null ? (
                 <div className={styles.inspectorEmpty}>
                   <IconPhoto size={28} />
-                  <span>
-                    {libraryMode === 'PHOTO'
-                      ? t('选择一张照片查看详情')
-                      : t('选择一项素材查看详情')}
-                  </span>
+                  <span>{t('选择一项素材查看详情')}</span>
                 </div>
               ) : selectedAssetQuery.isPending ? (
                 <div className={styles.inspectorEmpty} role="status">
                   <IconPhoto size={28} />
-                  <span>
-                    {libraryMode === 'PHOTO' ? t('正在加载照片详情…') : t('正在加载素材详情…')}
-                  </span>
+                  <span>{t('正在加载素材详情…')}</span>
                 </div>
               ) : selectedAssetQuery.isError ? (
                 <div className={styles.inspectorEmpty} role="alert">
@@ -2826,12 +2384,6 @@ export function SekerEaglePage({
                     <section className={styles.detailSection}>
                       <EagleEditPhotoButton asset={selectedAsset} onEdit={openPhotoEditor} />
                     </section>
-                  )}
-                  {libraryMode === 'PHOTO' && (
-                    <PhotoMetadataDetails
-                      metadata={selectedAsset.photoMetadata}
-                      location={selectedAsset.photoLocation}
-                    />
                   )}
                   {isSelectedAssetReadOnly && (
                     <p className={styles.saveFeedback}>{t('回收站中的素材信息为只读。')}</p>
@@ -3133,11 +2685,7 @@ export function SekerEaglePage({
               ) : (
                 <div className={styles.inspectorEmpty}>
                   <IconPhoto size={28} />
-                  <span>
-                    {libraryMode === 'PHOTO'
-                      ? t('选择一张照片查看详情')
-                      : t('选择一项素材查看详情')}
-                  </span>
+                  <span>{t('选择一项素材查看详情')}</span>
                 </div>
               )}
             </aside>
@@ -3151,20 +2699,8 @@ export function SekerEaglePage({
           count={selectedAssetIds.length}
           onClose={() => setAssetContextMenu(null)}
         >
-          {libraryView !== 'TRASH' && selectedTransferAssets.length === selectedAssetIds.length && (
-            <EagleFavoriteButton assets={selectedTransferAssets} role="menuitem" />
-          )}
           {libraryView !== 'TRASH' && (
-            <EagleSendAssetsMenuItem
-              key={selectedAssetMenuKey}
-              assetIds={selectedAssetIds}
-              label={libraryMode === 'PHOTO' ? t('发送到素材') : t('发送到照片')}
-              disabled={Boolean(sendBlockReason)}
-              reason={sendBlockReason}
-              onQueued={() => {
-                clearAssetSelection();
-              }}
-            />
+            <EagleFavoriteButton assets={selectedAssets} role="menuitem" />
           )}
           {contextMenuAsset && libraryView !== 'TRASH' && (
             <EagleEditPhotoButton
@@ -3427,7 +2963,6 @@ export function SekerEaglePage({
       )}
       {confirmEmptyTrash && (
         <EagleTrashConfirmation
-          mode={libraryMode}
           onClose={() => setConfirmEmptyTrash(false)}
           onConfirm={() => {
             setConfirmEmptyTrash(false);
@@ -3501,48 +3036,13 @@ export function SekerEaglePage({
           <span>{t('支持批量图片和 MP4')}</span>
         </div>
       )}
-      {previewStack ? (
-        <PhotoStackLightbox
-          key={previewStack.id}
-          stack={previewStack}
+      {previewAsset && (
+        <EagleAssetLightbox
+          asset={previewAsset}
           onEdit={libraryView === 'TRASH' ? undefined : openPhotoEditor}
           onLocate={libraryView === 'TRASH' ? undefined : assetLocator.locate}
-          onSelectStack={
-            libraryView === 'TRASH'
-              ? undefined
-              : (ids) => {
-                  imagePreview.closePreview();
-                  selectAllAssets(ids);
-                }
-          }
-          onTagStack={
-            libraryView === 'TRASH'
-              ? undefined
-              : (ids) => {
-                  imagePreview.closePreview();
-                  batchTagMutation.reset();
-                  createBatchTagMutation.reset();
-                  setTagPicker({ mode: 'add', assetIds: ids });
-                }
-          }
-          onUngrouped={(stack) =>
-            showUndo(t('已取消「{{value1}}」的照片组', { value1: stack.cover.displayName }), () => {
-              void updatePhotoGroup(stack.id, { dismissed: false }).then(() =>
-                queryClient.invalidateQueries({ queryKey: queryKeys.root }),
-              );
-            })
-          }
           onClose={imagePreview.closePreview}
         />
-      ) : (
-        previewAsset && (
-          <EagleAssetLightbox
-            asset={previewAsset}
-            onEdit={libraryView === 'TRASH' ? undefined : openPhotoEditor}
-            onLocate={libraryView === 'TRASH' ? undefined : assetLocator.locate}
-            onClose={imagePreview.closePreview}
-          />
-        )
       )}
       {imagePreview.previewImage ? (
         <EagleImageViewer
@@ -3596,8 +3096,6 @@ export function SekerEaglePage({
       {isSmartFolderDialogOpen && (
         <EagleSmartFolderDialog
           key={editingScope}
-          fieldOptions={photoFieldOptions.fieldOptions}
-          fieldOptionsAction={peopleOptionsAction}
           initialQuery={
             editingSmartFolder
               ? toEagleFilterQuery(editingSmartFolder.queryJson)
