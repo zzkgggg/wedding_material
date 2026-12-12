@@ -1,6 +1,6 @@
 # 整理审批（素材库 Agent 框架）
 
-> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
+> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`6185c562`
 
 Agent 只提出申请，人在浏览器里审批，批准的动作经后台操作队列执行。代码在
 `apps/api/src/eagle/agent/`，能力 id 为 `agent`（登记见 `apps/api/src/eagle/library-capabilities.ts`），

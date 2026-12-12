@@ -2,7 +2,7 @@
 
 状态：源码候选，本机调试 APK 已构建（未部署、未发布）
 核验日期：2026-12-12
-对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
+对应提交：`6185c562`
 
 照片图库退役后，上传协议只有 `/api/eagle/uploads` 一组路由；安卓客户端未随本次服务端改造变化（影响见 [android-client](android-client.md)）。
 

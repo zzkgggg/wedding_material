@@ -32,7 +32,7 @@
 
 - **先去掉人脸环境**：NAS 上的 `compose.media-capabilities.yml` 与私有 `.env` 里的 `ANALYZE_PHOTO_FACES`、`PHOTO_FACE_PYTHON`、`PHOTO_FACE_MODEL_DIR` 和 `/opt/photo-face` 挂载都要按仓库新版同步。worker 启动时如果 `EAGLE_PROCESSING_JOB_KINDS` 仍列着 `ANALYZE_PHOTO_FACES` 会直接拒绝启动。
 - **迁移保留照片数据**：`20261211200000_retire_photo_library` 在仍有照片行的库上摘掉共享素材表上的两个触发器和两个索引，并重写共享表的变更通知函数（去掉对照片表的关联，否则照片表删除后素材库无法写入）；17 张照片专用表原样保留，部署后照片数据成为不可见的闲置数据（迁移基线约 5.9 万张）。
-- **清理要单独确认**：`npm run cleanup:photo-data` 默认只读盘点；真正删除需要数据库 dump 和对象文件备份（**现网当前没有自动备份**）、干跑结果里的数量确认和两个环境变量，见 [运维手册](operations-runbook.md)。未经仓库所有者单独同意，不在生产执行。
+- **清理要单独确认**：`npm run cleanup:photo-data` 默认只读盘点；真正删除需要数据库 dump 和对象文件备份（**现网当前没有自动备份**）、干跑结果里的数量确认和两个环境变量，见 [运维手册](operations-runbook.md)。未经仓库所有者单独同意，不在生产执行。清理要等新版的 `nas-media` 上线后再跑：只有它才领取照片的清除任务，旧版 worker 下排空永远不会发生。
 - **安卓**：安卓 App 这次不改；部署后它的默认「照片」页会打不开，「素材」页照常。
 - **计算协调器**：现网已停用。若以后重新启用，必须用新版镜像：`faces` 操作已退役，旧的状态文件会在读取时自动剔除它。
 

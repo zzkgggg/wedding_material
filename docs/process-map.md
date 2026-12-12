@@ -1,6 +1,6 @@
 # 进程与执行宿主（Process map）
 
-> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`refactor/material-only-library`（删除照片模块的改造，尚未推送）
+> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`6185c562`
 >
 > 2026-11-30：Mac/Windows 计算节点已退出；现网唯一 worker 为 2080 `nas-media`，向量由 2080 CUDA 宿主提供；表中 Mac launchd 运行路径为历史。
 >
