@@ -10,7 +10,7 @@ dependencies = [
   "pillow==13.0.0",
   "torch==2.14.1",
   "torchvision==0.29.1",
-  "uvicorn[standard]==0.52.4",
+  "uvicorn[standard]==0.56.0",
 ]
 
 [dependency-groups]
