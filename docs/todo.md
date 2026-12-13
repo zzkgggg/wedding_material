@@ -1,6 +1,6 @@
 # 项目待办清单
 
-> 状态：现行 | 核验日期：2026-12-12 | 对应提交：`6185c562`
+> 状态：现行 | 核验日期：2026-12-13 | 对应提交：`d8be32e2`
 
 本清单记录跨功能的安全与工程待办，另见 [安全加固待办](security-hardening-todo.md)。原「照片智能整理」「照片隐私」两节随照片图库退役：相关计划与验收记录已移入 [docs/history/plans/](history/plans/)（`photo-agent-plan.md`、`photo-agent.md`、`photo-management-plan.md`、`photo-management-acceptance.md`），不再作为当前功能推进。现行整理审批框架的设计见 [library-agent](library-agent.md)。
 
