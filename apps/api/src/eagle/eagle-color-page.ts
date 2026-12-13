@@ -114,7 +114,7 @@ export async function readColorAssetPage(
         color,
         date: assetDateField(scope.libraryMode, query.sort),
         limit: query.limit,
-        offset: query.offset ?? 0,
+        offset: 0,
         after: cursor,
       })
     : null;
@@ -128,7 +128,7 @@ export async function readColorAssetPage(
       FROM ${plan.from} WHERE ${plan.where}
     ) SELECT id,score,time,"mediaRevision" FROM ranked WHERE TRUE ${boundary}
       ORDER BY score ${Prisma.raw(newer ? 'DESC' : 'ASC')},time ${Prisma.raw(newer ? 'ASC' : 'DESC')},id ${Prisma.raw(newer ? 'ASC' : 'DESC')}
-      LIMIT ${query.limit + 1} ${query.offset ? Prisma.sql`OFFSET ${query.offset}` : Prisma.empty}
+      LIMIT ${query.limit + 1}
   `));
   const hasMore = candidates.length > query.limit;
   const page = candidates.slice(0, query.limit);

@@ -13,7 +13,7 @@
 
 摄影作品来自 [Lorem Picsum](https://picsum.photos/) 提供的 Unsplash 图片，按 [Unsplash License](https://unsplash.com/license) 使用。截图中的摄影作品保留各自许可，不适用仓库代码的 Apache-2.0 许可。未将整套原图作为仓库资源发布。
 
-地图截图保留 Protomaps／OpenStreetMap 署名，数据说明见 [地图来源](../history/plans/photo-map.md)（照片地图功能已随照片图库退役，此处仅作历史来源说明）。
+地图截图保留 Protomaps／OpenStreetMap 署名（照片地图功能已随照片图库退役，此处仅作历史来源说明）。
 
 | Picsum ID | 作者                  | 原始作品                                            |
 | --------- | --------------------- | --------------------------------------------------- |

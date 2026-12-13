@@ -9,7 +9,7 @@ import {
 
 test('PostgreSQL has an explicit shared-memory budget for parallel image-library queries', async () => {
   const compose = await readFile(
-    new URL('../../deploy/mac/docker-compose.yml', import.meta.url),
+    new URL('../../deploy/docker-compose.yml', import.meta.url),
     'utf8',
   );
   assert.match(compose, /postgres:[\s\S]*?shm_size:\s*512m/u);
@@ -22,7 +22,7 @@ test('the release performance gate keeps one aggregation entry point', async () 
 
 test('local MinIO slows metadata scans for tile-heavy libraries', async () => {
   const compose = await readFile(
-    new URL('../../deploy/mac/docker-compose.yml', import.meta.url),
+    new URL('../../deploy/docker-compose.yml', import.meta.url),
     'utf8',
   );
   assert.match(compose, /MINIO_SCANNER_SPEED:\s*\$\{MINIO_SCANNER_SPEED:-slowest\}/u);

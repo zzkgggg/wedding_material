@@ -86,7 +86,13 @@ const retiredScopes = new Set(['photo:read', 'photo:suggest']);
 // media scheme, bootstrap route and runtime dependency must not come back into the
 // shared sources.
 const retiredClientText =
-  /^sekerDesktop$|^sekereagle-media:|^(?:\/?api\/)?desktop\/bootstrap$|SekerEagleAndroid|X-SekerEagle-Desktop-Cache$|^electron(?:\/|$)/u;
+  /^sekerDesktop$|^sekereagle-media:|^sekereagle:back$|^(?:\/?api\/)?desktop\/bootstrap$|SekerEagleAndroid|X-SekerEagle-Desktop-Cache$|^data-mobile-back$|^electron(?:\/|$)/u;
+const retiredClientIdentifiers = new Set([
+  'sekerDesktop',
+  'useMobileBack',
+  'consumeMobileBack',
+  'registerMobileBack',
+]);
 
 function walk(node, visit) {
   visit(node);
@@ -152,7 +158,9 @@ function checkRetiredClients(file, tree, report) {
     if (literal && retiredClientText.test(node.text)) retired(node.text);
     // A template such as `sekereagle-media://tile/${id}` carries its scheme in the head.
     if (ts.isTemplateHead(node) && retiredClientText.test(node.text)) retired(node.text);
-    if (ts.isIdentifier(node) && node.text === 'sekerDesktop') retired(node.text);
+    if (ts.isIdentifier(node) && retiredClientIdentifiers.has(node.text)) retired(node.text);
+    if (ts.isJsxAttribute(node) && node.name.getText(tree) === 'data-mobile-back')
+      retired('data-mobile-back');
     if (
       ts.isDecorator(node) &&
       ts.isCallExpression(node.expression) &&

@@ -5,17 +5,12 @@ the authoritative, version-specific inventory. This document highlights
 components whose terms materially affect redistribution; it is not a substitute
 for the license files shipped by those components.
 
-## MLX embedding component
+## Embedding model notice
 
-`services/mlx-embedding` imports `mlx-embeddings==0.1.0`, which is licensed under
-GPLv3. The component is consequently distributed under `GPL-3.0-only`, separately
-from the Apache-2.0 code in the rest of this repository. Its complete license is
-in `services/mlx-embedding/LICENSE`.
-
-The default `Qwen/Qwen3-VL-Embedding-2B` model is downloaded at runtime from a
-pinned revision and is licensed under Apache-2.0. Model weights are not stored in
-this repository. Operators remain responsible for reviewing the model card and
-license before redistributing downloaded weights.
+The optional `services/cuda-embedding` service downloads the default `Qwen/Qwen3-VL-Embedding-2B`
+model at runtime from a pinned revision, which is licensed under Apache-2.0. Model weights are not
+stored in this repository. Operators remain responsible for reviewing the model card and license
+before redistributing downloaded weights.
 
 ## Ollama vision tagging
 
@@ -68,8 +63,7 @@ See `apps/web/src/components/media/photo-editor/fixtures/ATTRIBUTION.md` for
 source, license, and modification details.
 
 - Node.js: `package-lock.json`
-- Python: `services/mlx-embedding/uv.lock`
-- Containers: `deploy/mac/docker-compose.yml`
+- Containers: `deploy/docker-compose.yml`, `deploy/docker-compose.cloudflare.yml`
 
 Run `npm run oss:check` before a release. A release process should also generate
 an SBOM from the exact container images or artifacts being published.

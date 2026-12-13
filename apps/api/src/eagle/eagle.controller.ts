@@ -20,13 +20,7 @@ import {
   UndoAssetOperationDto,
 } from './eagle-asset-operations.dto';
 import { CreateEditRenderDto } from './eagle-edit-render';
-import {
-  AssetLocationDto,
-  AssetSelectionResponseDto,
-  AssetTimelineDto,
-  AssetTimelineResponseDto,
-  ResolveAssetSelectionDto,
-} from './eagle.dto';
+import { AssetLocationDto, AssetSelectionResponseDto, ResolveAssetSelectionDto } from './eagle.dto';
 import { safeMediaResponse } from '../common/media-response';
 import { SaveEagleEditRecipeDto } from './eagle-edit-recipe';
 import { SaveWatermarkPresetDto } from './eagle-watermark-presets';
@@ -389,17 +383,6 @@ export class EagleController {
     @Body() input: EagleAssetIdsDto,
   ) {
     return this.eagle.listUpdates(principal.sub, input.assetIds, principal.canViewPrivate);
-  }
-
-  @ApiOkResponse({ type: AssetTimelineResponseDto })
-  @Get('assets/timeline')
-  assetTimeline(@CurrentPrincipal() principal: AuthPrincipal, @Query() query: AssetTimelineDto) {
-    return this.eagle.assetTimeline(
-      principal.sub,
-      query.sort,
-      query.timeZone,
-      principal.canViewPrivate,
-    );
   }
 
   @Get('assets/:assetId/location')

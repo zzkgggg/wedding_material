@@ -82,7 +82,7 @@
 | 审批通过每 5 条一个请求                                        | `PhotoAgentReview.tsx`（已退役，现行整理审批按整批入队）                                |
 | 智能文件夹 31 条件 / 30 规则后「添加」静默无效                 | `EagleRuleBuilder.tsx`                                                                  |
 
-完整证据与成本推算见 [发送到素材复核](history/reviews/send-to-material-review-2026-10-31.md)。
+完整证据与成本推算见 发送到素材复核。
 
 ## 8. 评审问题清单
 
@@ -107,5 +107,5 @@
 - [架构北极星](architecture.md)
 - [图库共享门禁](library-sharing-gate.md)
 - [性能预算](performance-budget.md)
-- [发送到素材复核（2026-10-31，历史）](history/reviews/send-to-material-review-2026-10-31.md)
-- [现用运行状态](current-runtime.md)
+- 发送到素材复核（2026-10-31，历史）
+- [现用运行状态](operations-runbook.md)

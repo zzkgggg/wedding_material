@@ -1085,39 +1085,9 @@
   pointer-events: none;
 }
 
-.timelineSection {
-  position: absolute;
-  left: 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0;
-  color: var(--eagle-text);
-  font-size: 16px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.timelineSection::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--eagle-line);
-}
-
 .scrollContent {
   flex: 1;
   min-width: 0;
-}
-.timelineNavigation {
-  position: sticky;
-  top: 0;
-  flex: 0 0 62px;
-  min-height: 80px;
-}
-@media (max-width: 600px) {
-  .timelineNavigation {
-    flex-basis: 48px;
-  }
 }
 
 @media (max-width: 720px) {
@@ -1182,18 +1152,6 @@
   }
   .assetCard img {
     object-fit: cover;
-  }
-  .timelineSection {
-    display: flex;
-    align-items: center;
-    margin: 0;
-    padding: 0 16px;
-    box-sizing: border-box;
-    font-size: 15px;
-    font-weight: 400;
-  }
-  .timelineSection::after {
-    display: none;
   }
   .mobileNavigation {
     padding: 8px 0;

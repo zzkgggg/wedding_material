@@ -1,0 +1,136 @@
+server_tokens off;
+gzip on;
+gzip_comp_level 5;
+gzip_min_length 1024;
+gzip_vary on;
+gzip_proxied any;
+gzip_types text/css application/javascript application/json application/wasm image/svg+xml;
+proxy_hide_header X-Powered-By;
+
+resolver 127.0.0.11 valid=5s ipv6=off;
+resolver_timeout 2s;
+
+upstream api_backend {
+  keepalive 16;
+  zone api_backend 64k;
+  server api:3000 resolve;
+}
+
+upstream minio_backend {
+  keepalive 16;
+  zone minio_backend 64k;
+  server minio:9000 resolve;
+}
+
+upstream web_backend {
+  keepalive 16;
+  zone web_backend 64k;
+  server web:8080 resolve;
+}
+
+server {
+  listen 8080;
+  server_name _;
+  client_max_body_size 32m;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header Referrer-Policy "no-referrer" always;
+  add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; report-uri /api/security/csp-report" always;
+
+  # Cloudflare Tunnel terminates TLS at the edge and forwards plain HTTP to gateway:8080.
+  # Pass X-Forwarded-Proto=https so API issues Secure cookies and validates the HTTPS origin.
+  location ~ "^/api/eagle/imports/[a-fA-F0-9-]{36}/preflight$" {
+    proxy_pass http://api_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 660s;
+    proxy_send_timeout 15s;
+    proxy_buffering off;
+  }
+
+  location ~ "^/api/eagle/uploads/[a-fA-F0-9-]{36}/complete$" {
+    proxy_pass http://api_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 660s;
+    proxy_send_timeout 15s;
+    proxy_buffering off;
+  }
+
+  location ~ "^/api/eagle/(operations|operations/[a-fA-F0-9-]{36}/retry|assets/batch(/.*)?|assets/selection|manual-tags/merge|tags/merge|duplicates/cleanup|duplicates/scan|privacy-settings)$" {
+    proxy_pass http://api_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 150s;
+    proxy_send_timeout 15s;
+    proxy_buffering off;
+  }
+
+  location ~ "^/api/eagle/assets/[a-fA-F0-9-]{36}/renditions/[a-fA-F0-9-]{36}/content$" {
+    proxy_pass http://api_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 120s;
+    proxy_send_timeout 15s;
+    proxy_buffering off;
+  }
+
+  location /api/ {
+    proxy_pass http://api_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 15s;
+    proxy_send_timeout 15s;
+    proxy_buffering off;
+  }
+
+  location ^~ /sekereagle-assets/ {
+    proxy_pass http://minio_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    # MinIO verifies the signed Host header against S3_PUBLIC_ENDPOINT (the Cloudflare hostname).
+    proxy_set_header Host ${SEKEREAGLE_PUBLIC_HOST};
+    proxy_request_buffering off;
+    proxy_buffering off;
+  }
+
+  location /media/ {
+    proxy_pass http://api_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 15s;
+    proxy_send_timeout 15s;
+    proxy_buffering off;
+  }
+
+  location / {
+    proxy_pass http://web_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+  }
+}

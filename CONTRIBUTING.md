@@ -1,7 +1,6 @@
 # 贡献指南
 
-感谢你帮助改进 SekerGallery。提交代码即表示你有权按相应目录的许可证提供贡献：默认是
-Apache-2.0，`services/mlx-embedding` 是 GPL-3.0-only。
+感谢你帮助改进 SekerGallery。提交代码即表示你有权按 Apache-2.0 许可证提供贡献。
 
 ## 开始之前
 
@@ -27,12 +26,6 @@ npm run ci:check
 npm run test:worker-leases
 npm run contracts:check
 npm run test:library-integration
-```
-
-修改 MLX sidecar 时还应运行：
-
-```sh
-./scripts/mlx-embedding-host.sh test
 ```
 
 ## Commit 与 Pull Request

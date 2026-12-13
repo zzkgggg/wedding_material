@@ -7,6 +7,4 @@
 .omx/
 .runtime/
 .local/
-
-# Preserve verbatim generated independent review reports.
-docs/deepseek-reviews/
+.zcode/

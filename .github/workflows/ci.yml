@@ -12,7 +12,7 @@ env:
 
 jobs:
   check:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -30,8 +30,8 @@ jobs:
         run: |
           goarch=amd64
           [ "$(uname -m)" = "aarch64" ] && goarch=arm64
-          docker build --build-arg TARGETGOARCH="$goarch" -f deploy/nas/minio.Dockerfile -t minio/minio:RELEASE.2025-04-22T22-12-26Z deploy/nas
-          docker build --build-arg TARGETGOARCH="$goarch" -f deploy/nas/mc.Dockerfile -t minio/mc:RELEASE.2025-04-16T18-13-26Z deploy/nas
+          docker build --build-arg TARGETGOARCH="$goarch" -f deploy/minio/minio.Dockerfile -t minio/minio:RELEASE.2025-04-22T22-12-26Z deploy/minio
+          docker build --build-arg TARGETGOARCH="$goarch" -f deploy/minio/mc.Dockerfile -t minio/mc:RELEASE.2025-04-16T18-13-26Z deploy/minio
       - name: Verify restricted storage credentials and private bucket
         run: SEKEREAGLE_TEST_STORAGE_POLICY=1 node --test scripts/testing/storage-policy.test.mjs
       - name: Install camera media test runtime
@@ -48,7 +48,8 @@ jobs:
         run: CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" npm run smoke:camera-media
       - name: Verify extended HTTP uploads, edited copies, camera formats and live photos
         run: PHOTO_WORKBENCH_BASIC=1 PHOTO_WORKBENCH_EDITED_COPY=1 PHOTO_WORKBENCH_CAMERA=1 PHOTO_WORKBENCH_LIVE=1 CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" npm run test:photo-smoke
-      - run: docker compose --env-file .env.example -f deploy/mac/docker-compose.yml config --quiet
+      - run: npm run compose:config
+      - run: npm run compose:cloudflare:config
       - name: Verify private backup files never enter Docker context
         run: SEKEREAGLE_TEST_DOCKER_CONTEXT=1 node --test scripts/backup-build-context.test.mjs
       - run: docker build -f apps/api/Dockerfile -t sekereagle/api:ci .

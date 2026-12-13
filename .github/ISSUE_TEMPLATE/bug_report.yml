@@ -15,8 +15,8 @@ body:
   - type: dropdown
     id: platform
     attributes:
-      label: Platform
-      options: [macOS Apple Silicon, Linux unsupported, Other unsupported]
+      label: Deployment mode / Platform
+      options: [Local Docker (Linux), Local Docker (macOS), Cloudflare Tunnel, Other]
     validations:
       required: true
   - type: textarea

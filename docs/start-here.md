@@ -1,9 +1,9 @@
 # 接手入口（Start here）
 
-> 状态：现行 | 核验日期：2026-12-13 | 对应提交：`5b765119`
+> 状态：现行 | 核验日期：2026-12-13
 >
 > 这份文档只回答三个问题：现在跑什么、先读什么、第一条命令是什么。具体设计边界见
-> [architecture](architecture.md)，现用部署事实见 [current-runtime](current-runtime.md)。
+> [architecture](architecture.md)，本地与 Cloudflare 部署方式见 [operations-runbook](operations-runbook.md)。
 
 SekerGallery 是**多用户、自托管**的素材图库（导入托管，`LibraryMode = MATERIAL`，API 前缀
 `/api/eagle`）。照片图库已退役：没有模式切换、照片专属视图或跨模式「发送到」。每个账号由
@@ -15,33 +15,22 @@ SekerGallery 是**多用户、自托管**的素材图库（导入托管，`Libra
 1. [`AGENTS.md`](../AGENTS.md)：红线、数据安全、提交与验收规则。
 2. [product-frame.md](product-frame.md)：产品定位、优先级和“不做什么”。
 3. [architecture.md](architecture.md)：只读 North star、能力归属和 Invariants。
-4. [current-runtime.md](current-runtime.md)：现用部署、核验命令和回退位置。
-5. [operations-runbook.md](operations-runbook.md)：从新环境启动、诊断和停止。
+4. [operations-runbook.md](operations-runbook.md)：本地 Docker 与 Cloudflare Tunnel 部署、诊断和停止。
+5. [process-map.md](process-map.md)：各后台进程与执行边界。
 
-需要查词时看 [glossary.md](glossary.md)；查进程、路由和刷新入口时看
-[process-map.md](process-map.md)、[route-map.md](route-map.md)、[refresh-map.md](refresh-map.md)。
+需要查词时看 [glossary.md](glossary.md)；查路由和刷新入口时看
+[route-map.md](route-map.md)、[refresh-map.md](refresh-map.md)。
 
-## 五类进程
+## 核心进程
 
-| 进程                 | 代码入口                                           | 启动 / 更新                                                                    | 负责什么                                                                   | 不负责什么                          |
-| -------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- | ----------------------------------- |
-| API                  | `apps/api/src/main.ts`                             | Compose `api`；本地 `npm run start:dev --workspace @sekereagle/api`            | 认证、owner 隔离、查询、上传受理、任务查询                                 | 不执行后台轮询、不领取媒体任务      |
-| operations           | `apps/api/src/asset-operation-executor.ts`         | Compose `operations`；`npm run start:operations --workspace @sekereagle/api`   | 用户批量操作、上传终结、恢复、维护、查重；同一文件还装配上传恢复／维护宿主 | 不提供 HTTP 接口                    |
-| library-reader       | `apps/api/src/library-reader.ts`                   | Compose 叠加文件 `deploy/mac/docker-compose.library-reader.yml`；内部端口 3001 | 可重建的内存读取投影、智能文件夹／颜色等筛选分页                           | 不拥有业务写入或模型推理            |
-| 业务 worker          | `apps/worker/src/main.ts`                          | Compose `worker`（现网为 2080 `nas-media` 受限任务清单）                       | 领取持久媒体任务：缩略图、预览、颜色、金字塔、向量、视频、清理             | 不改写已提交的业务事实；不提供 HTTP |
-| 计算协调器／媒体节点 | `apps/compute-coordinator/main.mjs`、`control.mjs` | `npm run start --workspace @sekereagle/compute-coordinator`                    | 计算节点登记、策略、远程媒体执行                                           | 不保存图库数据、不拥有业务表        |
-
-**不要混淆**：Compose 里的 `worker` 服务与现网实际运行的媒体执行器不是同一个东西。
-现网实际跑哪一个、镜像和 release 是什么，以 [current-runtime](current-runtime.md) 为准；
-进程职责和启停方式见 [process-map](process-map.md)。
-
-## 三条阅读路径
-
-- **产品／交互**：`product-frame` → `architecture` 的「前端工作区」→ `route-map` → `refresh-map`。
-- **后端**：`architecture` 的「能力归属」「进程与写入」「Invariants」→ `library-sharing-gate`
-  → `background-work` → `performance-budget`。
-- **前端**：`route-map` → `refresh-map` → `eagle-workspace-cache.ts` → `SekerEaglePage.tsx`
-  及其周边 hook。
+| 进程           | 代码入口                                   | 启动 / 更新                                                                  | 负责什么                                                       | 不负责什么                          |
+| -------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------- |
+| API            | `apps/api/src/main.ts`                     | Compose `api`；本地 `npm run start:dev --workspace @sekereagle/api`          | 认证、owner 隔离、查询、上传受理、任务查询                     | 不执行后台轮询、不领取媒体任务      |
+| operations     | `apps/api/src/asset-operation-executor.ts` | Compose `operations`；`npm run start:operations --workspace @sekereagle/api` | 用户批量操作、上传终结、恢复、维护、查重                       | 不提供 HTTP 接口                    |
+| share-renderer | `apps/api/src/library-share-renderer.ts`   | Compose `share-renderer`                                                     | 领取分享图渲染任务，生成永久 `SHARE_JPEG` 衍生图               | 不提供 HTTP、不领取常规媒体任务     |
+| library-reader | `apps/api/src/library-reader.ts`           | 可选叠加 `deploy/docker-compose.library-reader.yml`；内部端口 3001           | 可重建的内存读取投影、智能文件夹／颜色等筛选分页               | 不拥有业务写入或模型推理            |
+| worker         | `apps/worker/src/main.ts`                  | Compose `worker`                                                             | 领取持久媒体任务：缩略图、预览、颜色、金字塔、向量、视频、清理 | 不改写已提交的业务事实；不提供 HTTP |
+| gateway / web  | `deploy/docker-compose.yml`、`apps/web`    | Compose `gateway`、`web`（Cloudflare 模式叠加 `cloudflared`）                | 同源入口代理、静态网页与可选 Cloudflare Tunnel 接入            | 不承载业务规则                      |
 
 ## 第一条命令
 
@@ -51,8 +40,15 @@ SekerGallery 是**多用户、自托管**的素材图库（导入托管，`Libra
 npm ci
 npm run db:generate
 npm run env:create
-npm run deploy:mac:check
-npm run deploy:mac
+npm run deploy:check
+npm run deploy
+```
+
+接入 Cloudflare Tunnel 时，先在 `.env` 配置 `CLOUDFLARE_TUNNEL_TOKEN`、`SEKEREAGLE_PUBLIC_ORIGIN` 和 `SEKEREAGLE_PUBLIC_HOST`，再执行：
+
+```sh
+npm run deploy:cloudflare:check
+npm run deploy:cloudflare
 ```
 
 只想在本机跑源码：
@@ -67,7 +63,7 @@ npm run dev --workspace @sekereagle/web
 ```sh
 npm run smoke:auth
 npm run smoke:eagle
-npm run ci:check          # 完整门禁：lint、typecheck、test、build、contracts、架构
+npm run ci:check          # 完整门禁：lint、typecheck、test、build、contracts、架构、OSS
 ```
 
 真实数据库与 MinIO 测试用 `npm run test:library-integration`；测试范围和额外依赖见

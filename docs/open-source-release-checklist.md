@@ -7,8 +7,7 @@ publishing a tagged artifact.
 
 - [ ] The release owner has confirmed the right to publish all code derived from
       SekerChat and every bundled logo or asset.
-- [ ] Root Apache-2.0 and MLX sidecar GPL-3.0-only boundaries still match the
-      implementation and dependency graph.
+- [ ] Root Apache-2.0 license boundary still matches the implementation and dependency graph.
 - [ ] `THIRD_PARTY_NOTICES.md`, Node/Python lockfiles and the generated artifact
       SBOM describe the exact shipped versions.
 - [ ] Model weights are not committed or bundled without a separate license review.
@@ -26,7 +25,7 @@ publishing a tagged artifact.
 
 ## Reproducibility and security
 
-- [ ] `npm ci`, `npm run db:generate`, `npm run ci:check` and `npm run mlx:test` pass.
+- [ ] `npm ci`, `npm run db:generate` and `npm run ci:check` pass.
 - [ ] Compose configuration and all production Docker builds pass from a clean clone.
 - [ ] A fresh empty instance can create an admin, log in, upload an asset and restart
       without data loss.

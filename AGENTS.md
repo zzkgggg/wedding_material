@@ -3,9 +3,8 @@
 ## 接手现用系统
 
 - 新接手先读 `docs/start-here.md` 与 `docs/glossary.md`；前者给入口、进程和第一条命令，后者统一术语。
-- 诊断、部署、重启或清理前，先读 `docs/current-runtime.md`；它记录现用群晖部署、Mac 模型依赖、独立任务及状态核验方式。历史安装手册不代表当前运行状态。
+- 诊断、部署、重启或清理前，先读 `docs/operations-runbook.md` 与 `docs/process-map.md`；它们记录本地 Docker 与 Cloudflare Tunnel 部署方式及进程边界。
 - 本地提交、远程分支、线上镜像分别核对；用户要求暂不推送／部署时继续遵守，不因合并到 main 自动发布。
-- 改变部署、处理开关、长期任务或模型位置后，同步更新现用运行文档的核验日期与证据；动态进度从检查点读取，不把文档快照当实时值。
 
 ## 产品定位与效率取舍（2026-10-31 初版，2026-11-16 修订为多用户）
 
@@ -44,7 +43,7 @@
 - 修改认证、上传、对象存储或 API 时必须补安全测试。
 - 每个里程碑至少运行 lint、typecheck、unit test 和 build。
 - API 镜像发布前必须对最终镜像执行 `npm run test:api-image -- <镜像标签>`，验证独立依赖、隔离迁移及实际服务就绪；本地源码启动或镜像构建成功不能替代成品镜像启动验收。
-- 图库通用能力变更必须通过 `npm run architecture:check` 与共用契约测试；不得通过重新引入照片模式（`'PHOTO'`、`/api/photos`、`photo:*` 令牌权限、继承通用 Controller、替换共用 provider）或原生客户端桥接（`sekerDesktop`、`sekereagle-media://`、`/api/desktop`、Electron 依赖、安卓 UA 判断）绕过门禁。新增专属能力或调整装配边界时，先更新北极星与 `docs/library-sharing-gate.md` 的理由，再同步门禁及反例测试。
+- 图库通用能力变更必须通过 `npm run architecture:check` 与共用契约测试；不得通过重新引入照片模式（`'PHOTO'`、`/api/photos`、`photo:*` 令牌权限、继承通用 Controller、替换共用 provider）或原生客户端桥接（`sekerDesktop`、`sekereagle-media://`、`sekereagle:back`、`data-mobile-back`、`/api/desktop`、Electron 依赖、安卓 UA 判断）绕过门禁。新增专属能力或调整装配边界时，先更新北极星与 `docs/library-sharing-gate.md` 的理由，再同步门禁及反例测试。
 - 命名：新增图库能力使用 `Library*`；`Eagle*` 仅保留历史命名和 Eagle App 导入，不再新增；`Photo*`／`photo-` 只用于与图片本身有关的既有模块（图片编辑器、渲染核心、连拍与实况等），不代表照片图库。新增或调整能力、进程、任务种类时，同步更新 `docs/process-map.md`、`library-capabilities.ts` 或任务注册表，并补反例测试。单文件超过 800 行作为评审提醒，不作为硬门禁。
 - 文档：现行文档头写“状态/核验日期/对应提交”；带日期的发布、评审、计划只放 `docs/history/`；`current-runtime.md` 只保留现用状态，不追加发布快照。
 - 修改批量操作、后台任务、进度刷新或新增上限时，按 `docs/product-frame.md` 说明取舍，按 `docs/performance-budget.md` 给出端到端成本。
@@ -62,7 +61,7 @@
 - 门禁必须对目标缺失和违规同时失败：被守护文件改名/移动时，门禁要报错而不是静默跳过；新增门禁必须带一个“违规会失败”的反例测试。
 - 发布前置条件区分正常写入与数据损坏：禁止把“前后计数完全相等”作为唯一放行条件；脚本改动先跑 preflight，并用失败注入验证回滚路径。
 
-依据与证据见[最近 7 天返工复盘](docs/history/reviews/rework-retrospective-2026-11-17.md)；提交前按 `.claude/skills/change-verification/SKILL.md` 执行。
+提交前按 `.claude/skills/change-verification/SKILL.md` 执行。
 
 ## 默认使用端与验收范围
 

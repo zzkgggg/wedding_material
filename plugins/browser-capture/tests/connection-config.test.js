@@ -92,11 +92,11 @@ test('options page makes insecure local and public HTTP explicit visible choices
 
 test('LAN gateway overlay preserves loopback and requires an explicit bind address', async () => {
   const compose = await readFile(
-    new URL('../../../deploy/mac/docker-compose.yml', import.meta.url),
+    new URL('../../../deploy/docker-compose.yml', import.meta.url),
     'utf8',
   );
   const lanCompose = await readFile(
-    new URL('../../../deploy/mac/docker-compose.lan.yml', import.meta.url),
+    new URL('../../../deploy/docker-compose.lan.yml', import.meta.url),
     'utf8',
   );
   const exampleEnv = await readFile(new URL('../../../.env.example', import.meta.url), 'utf8');

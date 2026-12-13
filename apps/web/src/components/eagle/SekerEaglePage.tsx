@@ -15,7 +15,6 @@ import { EagleFavoriteButton } from './EagleFavoriteButton';
 import { EagleSmartFolderStatus } from './EagleSmartFolderStatus';
 import { useEaglePrependAnchor } from './useEaglePrependAnchor';
 import { useEagleLibraryCount } from './useEagleLibraryCount';
-import { useMobileBack } from '../../lib/mobile-back';
 import { EagleMobileSearch } from './EagleMobileSearch';
 import {
   EagleMobileChrome,
@@ -1586,30 +1585,6 @@ export function SekerEaglePage({
       </button>
     </>
   );
-  useMobileBack(() => {
-    if (mobileSearch) {
-      setMobileSearch(false);
-      return true;
-    }
-    if (mobileMore) {
-      setMobileMore(false);
-      return true;
-    }
-    if (workspaceSection === 'SETTINGS') {
-      changeLibraryView('ACTIVE');
-      setMobileMore(true);
-      return true;
-    }
-    if (libraryView !== 'ACTIVE') {
-      changeLibraryView('ACTIVE');
-      return true;
-    }
-    if (search) {
-      setSearch('');
-      return true;
-    }
-    return false;
-  }, 0);
   const navigateMobile = (destination: MobileDestination) => {
     setMobileMore(destination === 'more');
     setMobileSearch(false);

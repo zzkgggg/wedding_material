@@ -4,13 +4,13 @@
 
 ## 2026-10-26 模型断连与能力恢复
 
-现用模型地址恢复为正确 Wi-Fi 的固定租约 `.139`，本轮用户授权开启支持的媒体能力和视频转码；旧部署白名单不再阻止颜色、切片等任务。时段、用户暂停、固定优先顺序和有界并发继续生效，退役 AI 标签生成仍排除。API 以独立 `embedding` 健康枚举区分 worker 在线与模型可用，界面在相关任务尚未收尾时也直接显示连接／配置告警，恢复后轮询自动移除。没有通过丢弃任务或消耗离线重试次数来跳过故障，NAS 工作无需等待 Mac 恢复。配置及实测以[现用运行状态](current-runtime.md)顶部为准。
+现用模型地址恢复为正确 Wi-Fi 的固定租约 `.139`，本轮用户授权开启支持的媒体能力和视频转码；旧部署白名单不再阻止颜色、切片等任务。时段、用户暂停、固定优先顺序和有界并发继续生效，退役 AI 标签生成仍排除。API 以独立 `embedding` 健康枚举区分 worker 在线与模型可用，界面在相关任务尚未收尾时也直接显示连接／配置告警，恢复后轮询自动移除。没有通过丢弃任务或消耗离线重试次数来跳过故障，NAS 工作无需等待 Mac 恢复。配置及实测以[现用运行状态](operations-runbook.md)顶部为准。
 
 ## 2026-10-26 生产验收
 
 本轮已获发布授权，API／worker `e9cd21c`、web `77bc119` 已上线，下方暂缓记录保留为历史。候选在途去重、正负 30 秒兜底、近期上传关联、时间覆盖索引／联合统计和向量两张在途均配套验证。近期关联与旧 SQL 在新旧上传、替换源、owner／模式、近期及历史排序上的结果完全一致；最终仍重新校验并用租约 CAS。Mac 保持单一 GPU 推理，原模型与输入不变。
 
-端到端生产完成数为发布前 87／15min（约 348/h），最终 339／669.9s（约 1,822/h），约 5.2 倍；最终窗口无新增失败、错误重试或陈旧租约。不能将 RAW 与 JPEG 混比，也不将报告的 <300ms 候选、<50ms 概览或全库 ETA 当已验证目标。P3 会改变输入质量，本轮未采用；P4 在当前 RAW 容器约 1.71／2 GiB 下不直接提高群晖并发。停用任务、完成历史和全部用户数据保留。备份、运行修订、配置、验收及回滚以[现用运行状态](current-runtime.md)为准。
+端到端生产完成数为发布前 87／15min（约 348/h），最终 339／669.9s（约 1,822/h），约 5.2 倍；最终窗口无新增失败、错误重试或陈旧租约。不能将 RAW 与 JPEG 混比，也不将报告的 <300ms 候选、<50ms 概览或全库 ETA 当已验证目标。P3 会改变输入质量，本轮未采用；P4 在当前 RAW 容器约 1.71／2 GiB 下不直接提高群晖并发。停用任务、完成历史和全部用户数据保留。备份、运行修订、配置、验收及回滚以[现用运行状态](operations-runbook.md)为准。
 
 ## 2026-10-26 性能候选（暂缓发布）
 
@@ -115,8 +115,8 @@
 
 上传恢复与领域维护由 `asset-operation-executor` 的 `AssetOperationBackground` 明确装配：启动立即发现持久积压，恢复60秒、维护10分钟，关闭先停止发现并排空。API的 `EagleUploadRecoveryService` 与 `EagleMaintenanceService` 构造／Nest生命周期不启动后台工作。原上传会话、导入run、cleanup标记及CAS仍是事实，没有新增调度表；两个宿主并发最多重复检查，不能重复发布资产。对象删除成功后的确认比较原键快照，避免抹去同时登记的新清理意图。
 
-Mac基础compose及NAS生成配置为operations透传同一 `EAGLE_UPLOAD_PUBLICATION_TIMEOUT_MS` 与 `EAGLE_UPLOAD_RECOVERY_ENABLED`，不因迁移回退为进程默认配置。`EAGLE_UPLOAD_RECOVERY_ENABLED=false` 保留停止自动恢复的含义；维护照常，不把上传恢复绑定到分析时段。API与operations须协调交接，旧API停止发现后应及时启动兼容新宿主，不能把本地候选误写成现用状态。成本、失败重试和交接证据见[实施记录](history/plans/architecture-efficiency-results-2026-11-01.md)。
+Mac基础compose及NAS生成配置为operations透传同一 `EAGLE_UPLOAD_PUBLICATION_TIMEOUT_MS` 与 `EAGLE_UPLOAD_RECOVERY_ENABLED`，不因迁移回退为进程默认配置。`EAGLE_UPLOAD_RECOVERY_ENABLED=false` 保留停止自动恢复的含义；维护照常，不把上传恢复绑定到分析时段。API与operations须协调交接，旧API停止发现后应及时启动兼容新宿主，不能把本地候选误写成现用状态。成本、失败重试和交接证据见实施记录。
 
 ## 清空的有界推进与升级交接
 
-EMPTY_TRASH由现有独立operations按原createdAt cutoff推进，每次最多512项，同事务标记资源并登记purge，purgeAfter即持久进度；非空步骤回PENDING，合法空步骤才完成。失败只回滚当前批次，重试原操作继续，物理清理仍归原purge／outbox。旧API与新宿主的固定版本跨进程重叠测试覆盖上传、维护与关闭排空；发布流程仍停止旧API／operations后再迁移启动。deployCompose已将operations纳入写入者停止集合，停止失败不继续。预算、兼容变化及限制见[后续修复](history/reviews/architecture-efficiency-review-followup-2026-11-01.md)，不代表已经部署。
+EMPTY_TRASH由现有独立operations按原createdAt cutoff推进，每次最多512项，同事务标记资源并登记purge，purgeAfter即持久进度；非空步骤回PENDING，合法空步骤才完成。失败只回滚当前批次，重试原操作继续，物理清理仍归原purge／outbox。旧API与新宿主的固定版本跨进程重叠测试覆盖上传、维护与关闭排空；发布流程仍停止旧API／operations后再迁移启动。deployCompose已将operations纳入写入者停止集合，停止失败不继续。预算、兼容变化及限制见后续修复，不代表已经部署。

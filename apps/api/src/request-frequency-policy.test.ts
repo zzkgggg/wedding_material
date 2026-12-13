@@ -24,7 +24,7 @@ test('removed rate-limit configuration cannot remain part of deployment defaults
   const root = resolve(__dirname, '../../..');
   for (const file of [
     '.env.example',
-    'deploy/mac/docker-compose.yml',
+    'deploy/docker-compose.yml',
     'apps/api/src/config/runtime-config.ts',
   ])
     assert.doesNotMatch(

@@ -10,7 +10,7 @@ import {
   sphericalKMeans,
 } from './index';
 
-test('embedding identity and both Python services share one model contract', () => {
+test('embedding identity and the Python service share one model contract', () => {
   assert.deepEqual(EAGLE_EMBEDDING_IDENTITY, {
     id: 'qwen3-vl-embedding-2b-1024-v1',
     model: EAGLE_EMBEDDING_MODEL,
@@ -20,10 +20,7 @@ test('embedding identity and both Python services share one model contract', () 
     instructionVersion: 'image-retrieval-v1',
     preprocessingVersion: 'preview-webp-v1',
   });
-  for (const path of [
-    '../../services/mlx-embedding/sekereagle_mlx/app.py',
-    '../../services/cuda-embedding/sekereagle_cuda/app.py',
-  ]) {
+  for (const path of ['../../services/cuda-embedding/sekereagle_cuda/app.py']) {
     const source = readFileSync(path, 'utf8');
     assert.ok(source.includes(EAGLE_EMBEDDING_MODEL), `${path} model`);
     assert.ok(source.includes(EAGLE_EMBEDDING_REVISION), `${path} revision`);

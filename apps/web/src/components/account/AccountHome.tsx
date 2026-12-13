@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createEagleQueryKeys } from '../eagle/eagle-query-keys';
 import { isAcceptedOperation } from '../../lib/accepted-operation';
-import { useMobileBack } from '../../lib/mobile-back';
 import { BackupPanel } from './BackupPanel';
 import { useLibraryWorkspace } from '../../lib/library-workspace';
 import { getLocale, t } from '../../i18n';
@@ -125,11 +124,6 @@ export function AccountHome({
   } = useLibraryWorkspace();
 
   const [activeSection, setActiveSection] = useState<AccountSection>('PRIVACY');
-  useMobileBack(() => {
-    if (activeSection === 'PRIVACY') return false;
-    setActiveSection('PRIVACY');
-    return true;
-  }, 10);
   const [tokens, setTokens] = useState<PersonalAccessToken[]>([]);
   const [tokensLoading, setTokensLoading] = useState(true);
   const [tokenError, setTokenError] = useState('');

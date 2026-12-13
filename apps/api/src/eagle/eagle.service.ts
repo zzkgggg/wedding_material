@@ -68,7 +68,6 @@ import type {
 } from './eagle.dto';
 import { COLOR_PROCESSOR_VERSION } from './eagle-color-search';
 import { legacyAssetFiltersToQuery, type LegacyAssetFilters } from './eagle-legacy-filters';
-import { readAssetTimeline } from './eagle-asset-timeline';
 import { assetDateField, type EagleAssetOrder, type EagleAssetSort } from './eagle-asset-order';
 import { decodeEagleAssetCursor, encodeEagleAssetCursor } from './eagle-cursor';
 import {
@@ -165,20 +164,6 @@ export class EagleService {
   saveWatermarkPreset(ownerId: string, templateId: string, settings: unknown) {
     return saveWatermarkPreset(this.prisma, ownerId, this.libraryMode, templateId, settings);
   }
-  assetTimeline(
-    ownerId: string,
-    sort: EagleAssetSort | undefined,
-    timeZone: string,
-    includePrivate = false,
-  ) {
-    return readAssetTimeline(
-      this.prisma,
-      { ownerId, libraryMode: this.libraryMode },
-      sort,
-      timeZone,
-      includePrivate,
-    );
-  }
 
   /**
    * Resolve a filter/search scope into the identifiers and versions a batch
@@ -209,9 +194,7 @@ export class EagleService {
       !query.rules &&
       !query.smartFolderId &&
       !query.smartFolderOrder &&
-      !query.color &&
-      query.before === undefined &&
-      query.offset === undefined
+      !query.color
     );
   }
 
@@ -323,17 +306,6 @@ export class EagleService {
       query.color ??
       readFilterColor(ruleQuery) ??
       activeFolderQueries.map(readStoredFilterColor).find((value) => value !== undefined);
-    if (query.offset !== undefined && (query.cursor || query.search))
-      throw new BadRequestException('位置定位不能与搜索或游标同时使用。');
-    if (query.before) {
-      if (query.cursor || query.search)
-        throw new BadRequestException('日期定位不能与搜索或游标同时使用。');
-      baseConditions.push({
-        [assetDateField(this.libraryMode, trash ? 'DELETED_AT' : query.sort)]: {
-          lt: new Date(query.before),
-        },
-      });
-    }
     const baseWhere: AssetSearchWhere = { AND: baseConditions };
     const folderConditions = folderEntries.flatMap(({ where }) => (where ? [where] : []));
     const folderWhere = !smartFolder
@@ -345,7 +317,7 @@ export class EagleService {
           : { OR: folderConditions };
     const queryWhere = folderWhere ? { AND: [baseWhere, folderWhere] } : baseWhere;
     if (query.smartFolderOrder && !query.search) {
-      if (!smartFolder || query.sort || query.before || query.offset !== undefined)
+      if (!smartFolder || query.sort)
         throw new BadRequestException('相关度排序只能用于智能文件夹。');
       return this.listSemanticFolderAssets(
         ownerId,
@@ -407,7 +379,7 @@ export class EagleService {
         : null;
     const dateField = assetDateField(this.libraryMode, orderSort);
     const newer = cursor?.direction === 'NEWER';
-    const canPageNewer = Boolean(cursor) || query.before !== undefined || (query.offset ?? 0) > 0;
+    const canPageNewer = Boolean(cursor);
     const comparison = newer ? 'gt' : 'lt';
     const where: AssetSearchWhere = cursor
       ? {
@@ -430,7 +402,6 @@ export class EagleService {
             include: assetListInclude,
             orderBy: [{ [dateField]: newer ? 'asc' : 'desc' }, { id: newer ? 'asc' : 'desc' }],
             take: query.limit + 1,
-            ...(query.offset ? { skip: query.offset } : {}),
           }),
       filterColor && !query.cursor
         ? countSearchAssets(this.prisma, {

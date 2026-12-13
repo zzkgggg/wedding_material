@@ -98,6 +98,9 @@ for (const [file, code] of [
   ['apps/api/src/auth/new-controller.ts', "@Controller('desktop')\nexport class Boot {}"],
   ['apps/web/src/lib/new-client.ts', "import { app } from 'electron';"],
   ['apps/worker/src/new-client.ts', "const app = require('electron/main');"],
+  ['apps/web/src/lib/new-back.ts', "window.addEventListener('sekereagle:back', () => {});"],
+  ['apps/web/src/lib/new-back.ts', 'useMobileBack(() => false);'],
+  ['apps/web/src/components/NewModal.tsx', 'export const M = () => <button data-mobile-back />;'],
 ]) {
   test(`rejects a removed native client coming back in ${file}: ${code}`, () => {
     rejectsSource(file, code, 'retired-native-clients');

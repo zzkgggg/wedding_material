@@ -4,13 +4,9 @@
 
 <h1 align="center">SekerGallery</h1>
 
-<p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a>
-</p>
+自托管的素材管理工具，照片、设计参考、RAW 与视频统一导入托管。支持 **Qwen3-VL-Embedding-2B 图片内容检索**、辅助归类和图片编辑，通过网页浏览器使用。
 
-自托管的素材管理工具，照片、设计参考、RAW 与视频统一导入托管。支持 **Qwen3-VL-Embedding-2B 图片内容检索**、本地自动打标签、辅助归类和图片编辑，通过网页浏览器使用。
-
-[部署指南](docs/operations-runbook.md) · [Eagle 迁移](apps/eagle-migrator/README.md)
+[本地与 Cloudflare 部署指南](docs/operations-runbook.md) · [Eagle 迁移](apps/eagle-migrator/README.md)
 
 ![素材库：风景、建筑、人像、产品与静物参考](docs/screenshots/showcase-library.jpg)
 
@@ -30,7 +26,7 @@
 
 ![基于真实图片向量与人工标签中心生成的归类建议](docs/screenshots/showcase-suggestions.jpg)
 
-模型在本地运行，图片无需上传云端。2B 向量服务使用 Apple Silicon／MLX。AI 功能默认关闭，需单独配置；普通上传与浏览无需模型。
+模型在本地或独立 GPU 宿主运行（可选，支持 CUDA 向量服务），图片无需上传云端。AI 功能默认关闭，需单独配置；普通上传与浏览无需模型。
 
 ## 图片编辑
 
@@ -61,17 +57,18 @@
 - **网页采集**：Chrome 扩展采集原图，保留页面来源与描述。
 - **Eagle 迁移**：支持迁移预检、断点恢复和结果核验。
 
-## 私有部署与网页访问
+## 私有部署与 Cloudflare 接入
 
 - 原文件与元数据保存在自己的服务器，默认无遥测。
+- 支持通用 Docker Compose 本地部署（Linux / macOS，x64 与 arm64）以及通过 Cloudflare Tunnel 安全暴露到公网 HTTPS，无需开放入站端口。
 - 通过网页浏览器访问同一图库，兼容桌面与手机浏览器。
 - 私密内容默认从日常浏览和搜索中隐藏，手动开启后查看。
 
 ## 开始使用
 
-先部署服务端，再通过浏览器访问。
+先通过 Docker Compose 本地启动，或叠加 Cloudflare Tunnel 接入公网域名，再通过浏览器访问。
 
-- [服务端部署与本地 AI 配置](docs/operations-runbook.md)
+- [本地与 Cloudflare 部署指南](docs/operations-runbook.md)
 - [Chrome 采集插件](plugins/browser-capture/README.md)
 - [Eagle 图库迁移](apps/eagle-migrator/README.md)
 - [支持格式](docs/camera-media.md) · [隐私说明](PRIVACY.md) · [安全策略](SECURITY.md) · [贡献指南](CONTRIBUTING.md)
@@ -80,6 +77,6 @@
 
 ## 许可证
 
-主体代码采用 [Apache-2.0](LICENSE)；MLX 向量服务采用 [GPL-3.0-only](services/mlx-embedding/LICENSE)。第三方组件与模型说明见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)。截图中的照片遵循各自原始许可。
+代码采用 [Apache-2.0](LICENSE)。第三方组件与模型说明见 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)。截图中的照片遵循各自原始许可。
 
 独立社区项目，不是 Eagle 官方产品。

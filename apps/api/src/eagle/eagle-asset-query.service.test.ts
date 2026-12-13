@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { encodeColorCursor, colorPageKey } from './eagle-color-page';
-import { decodeEagleAssetCursor } from './eagle-cursor';
 import { EagleService } from './eagle.service';
 import { ResolveAssetSelectionDto } from './eagle.dto';
 import { plainToInstance } from 'class-transformer';
@@ -501,27 +500,6 @@ test('explicit date ordering keeps matching keyset boundaries in the material li
   }
 });
 
-test('trash date navigation uses deletion time rather than the library sort field', async () => {
-  const queries: any[] = [];
-  const service = new EagleService(
-    {
-      eagleAsset: {
-        findMany: async (q: any) => {
-          queries.push(q);
-          return [];
-        },
-      },
-    } as never,
-    undefined,
-    'MATERIAL',
-  );
-  const before = '2026-10-01T00:00:00.000Z';
-  await service.listAssets('owner', { limit: 60, sort: 'CAPTURED_AT', before }, { trash: true });
-  const serialized = JSON.stringify(queries[0].where);
-  assert.ok(serialized.includes(`"deletedAt":{"lt":"${before}"}`));
-  assert.ok(!serialized.includes('"chronologicalAt"'));
-});
-
 test('trash lists newest deletions first regardless of library sort and binds its own cursors', async () => {
   const { encodeEagleAssetCursor } = await import('./eagle-cursor');
   for (const mode of ['MATERIAL'] as const) {
@@ -567,78 +545,6 @@ test('trash lists newest deletions first regardless of library sort and binds it
   }
 });
 
-test('timeline seek uses the selected field and cannot reuse a cursor or semantic search', async () => {
-  for (const mode of ['MATERIAL'] as const) {
-    for (const sort of ['CAPTURED_AT', 'ADDED_AT'] as const) {
-      let where: any;
-      const service = new EagleService(
-        {
-          eagleAsset: {
-            findMany: async (q: any) => {
-              where = q.where;
-              return [];
-            },
-          },
-        } as never,
-        undefined,
-        mode,
-      );
-      await service.listAssets('owner', { limit: 60, sort, before: '2020-01-01T00:00:00Z' });
-      assert.ok(
-        JSON.stringify(where).includes(
-          sort === 'CAPTURED_AT' ? 'chronologicalAt' : 'libraryAddedAt',
-        ),
-      );
-      assert.ok(JSON.stringify(where).includes('2020-01-01T00:00:00.000Z'));
-      assert.equal(where.libraryMode, mode);
-      await assert.rejects(() =>
-        service.listAssets('owner', {
-          limit: 60,
-          sort,
-          before: '2020-01-01T00:00:00Z',
-          cursor: 'old',
-        }),
-      );
-      await assert.rejects(() =>
-        service.listAssets('owner', {
-          limit: 60,
-          sort,
-          before: '2020-01-01T00:00:00Z',
-          search: 'cat',
-        }),
-      );
-    }
-  }
-});
-
-test('date navigation can seek inside a large day and resumes ordinary keyset paging', async () => {
-  let input: any;
-  const service = new EagleService(
-    {
-      eagleAsset: {
-        findMany: async (q: any) => {
-          input = q;
-          return [];
-        },
-      },
-    } as never,
-    undefined,
-    'MATERIAL',
-  );
-  await service.listAssets('owner', {
-    limit: 60,
-    sort: 'ADDED_AT',
-    before: '2026-10-24T00:00:00Z',
-    offset: 9999,
-  });
-  assert.equal(input.skip, 9999);
-  assert.equal(input.take, 61);
-  assert.equal(input.where.libraryMode, 'MATERIAL');
-  assert.ok(JSON.stringify(input.where).includes('owner'));
-  await assert.rejects(() => service.listAssets('owner', { limit: 60, offset: 1, cursor: 'old' }));
-  await assert.rejects(() => service.listAssets('owner', { limit: 60, offset: 1, search: 'cat' }));
-});
-
 test('color pagination does not recount coverage already returned with the first page', async () => {
   let counts = 0;
   const service = new EagleService(
@@ -669,51 +575,6 @@ test('color pagination does not recount coverage already returned with the first
   const result = await service.listAssets('owner-1', { limit: 30, color: '#abcdef', cursor });
   assert.equal(counts, 0);
   assert.equal(result.colorCoverage, null);
-});
-
-test('timeline seek rows return a scoped NEWER previous cursor', async () => {
-  let where: any;
-  const date = new Date('2026-01-02T00:00:00.000Z');
-  const service = new EagleService(
-    {
-      eagleAsset: {
-        findMany: async (query: any) => {
-          where = query.where;
-          return ['a', 'b'].map((id) => ({
-            id,
-            libraryAddedAt: date,
-            chronologicalAt: date,
-            renditions: [],
-            manualTagLinks: [],
-            byteSize: 0n,
-            libraryMode: 'MATERIAL',
-          }));
-        },
-      },
-    } as never,
-    undefined,
-    'MATERIAL',
-  );
-  const result = await service.listAssets('owner', {
-    limit: 1,
-    sort: 'ADDED_AT',
-    before: '2026-01-01T00:00:00Z',
-    offset: 1,
-  });
-  const previousCursor = (result as unknown as { previousCursor: string | null }).previousCursor;
-  assert.ok(previousCursor);
-  const previous = decodeEagleAssetCursor(
-    previousCursor!,
-    { ownerId: 'owner', libraryMode: 'MATERIAL' },
-    'ADDED_AT',
-  );
-  assert.equal(previous.direction, 'NEWER');
-  assert.equal(previous.id, 'a');
-  const encodedWhere = JSON.stringify(where);
-  assert.match(encodedWhere, /"ownerId":"owner"/);
-  assert.match(encodedWhere, /"libraryMode":"MATERIAL"/);
-  assert.match(encodedWhere, /"isPrivate":false/);
-  assert.match(encodedWhere, /"deletedAt":null/);
 });
 
 test('selection resolution reuses list filters and returns only ids and versions', async () => {

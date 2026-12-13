@@ -19,7 +19,7 @@ description: SekerGallery 变更提交前的真实端验证与返工刹车。修
 | 上传、入库、后台任务          | 真实文件大小（含 RAW/HEIC/大视频）；确认请求线程不读整份原图；`npm run test:library-integration`；涉及镜像时 `npm run test:api-image -- <标签>`    | 峰值内存、任务归属进程、端到端一批的 SQL/S3/事务次数 |
 | 数据库迁移                    | 在隔离库跑 fresh migrate deploy；检查旧快照可读、隐私与删除路径；确认回滚边界                                                                      | 迁移编号、前后数据不变量、回滚说明                   |
 | 架构拆分/移动                 | `npm run architecture:check`、`npm run test:architecture`；启动受影响进程（API/operations/worker）并走一条真实路径；同一提交更新门禁目标和反例测试 | 启动日志/健康检查、真实请求结果、门禁反例            |
-| 发布脚本/部署                 | `npm run deploy:mac:check`；生产脚本先 preflight；用失败注入覆盖回滚；禁止只用“前后计数完全相等”作为放行条件                                       | preflight 结果、失败注入场景、回滚验证               |
+| 发布脚本/部署                 | `npm run deploy:check` 与 `npm run deploy:cloudflare:check`；生产脚本先 preflight；用失败注入覆盖回滚；禁止只用“前后计数完全相等”作为放行条件      | preflight 结果、失败注入场景、回滚验证               |
 
 ## 返工刹车
 

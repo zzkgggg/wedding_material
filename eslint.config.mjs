@@ -10,6 +10,7 @@ export default tseslint.config(
       '.omx/**',
       '.runtime/**',
       '.local/**',
+      '.zcode/**',
       '**/node_modules/**',
       '**/.venv/**',
       'packages/contracts/src/generated/**',

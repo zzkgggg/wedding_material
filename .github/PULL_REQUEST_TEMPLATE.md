@@ -6,7 +6,6 @@ Describe the user-visible outcome and the architectural boundary affected.
 
 - [ ] `npm run ci:check`
 - [ ] `npm run oss:check`
-- [ ] MLX tests, when the sidecar changed
 - [ ] Fresh migration or runtime scenario, when applicable
 
 ## Safety and compatibility

@@ -15,12 +15,8 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: esbuild
         update-types: [version-update:semver-minor]
-  - package-ecosystem: pip
-    directory: /services/mlx-embedding
-    schedule:
-      interval: weekly
   - package-ecosystem: docker-compose
-    directory: /deploy/mac
+    directory: /deploy
     schedule:
       interval: weekly
   - package-ecosystem: github-actions

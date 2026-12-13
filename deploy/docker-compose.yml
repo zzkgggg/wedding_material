@@ -1,0 +1,293 @@
+name: sekereagle
+
+x-logging: &bounded-logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '3'
+
+x-api-environment: &api-environment
+  NODE_ENV: production
+  PORT: 3000
+  CANONICAL_ORIGIN: http://localhost:8180
+  BROWSER_TRUSTED_ORIGINS: '${SEKEREAGLE_PUBLIC_ORIGIN:-}'
+  ALLOW_INSECURE_PUBLIC_HTTP_ORIGINS: '${SEKEREAGLE_ALLOW_INSECURE_PUBLIC_HTTP:-false}'
+  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/sekereagle?schema=public
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+  ACCESS_TOKEN_TTL_SECONDS: 900
+  REFRESH_TOKEN_TTL_SECONDS: 2592000
+  S3_ENDPOINT: http://minio:9000
+  S3_PUBLIC_ENDPOINT: http://localhost:8180
+  S3_REGION: us-east-1
+  S3_BUCKET: sekereagle-assets
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+  S3_CONNECTION_TIMEOUT_MS: ${S3_CONNECTION_TIMEOUT_MS:-3000}
+  S3_REQUEST_TIMEOUT_MS: ${S3_REQUEST_TIMEOUT_MS:-12000}
+  S3_SOCKET_TIMEOUT_MS: ${S3_SOCKET_TIMEOUT_MS:-10000}
+  S3_MAX_SOCKETS: ${S3_MAX_SOCKETS:-64}
+  MLX_EMBEDDING_URL: ${MLX_EMBEDDING_URL:-http://127.0.0.1:11435}
+  MLX_EMBEDDING_TOKEN: ${MLX_EMBEDDING_TOKEN}
+  MLX_EMBEDDING_MODEL: Qwen/Qwen3-VL-Embedding-2B
+  MLX_EMBEDDING_REVISION: ${MLX_EMBEDDING_REVISION:-9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda}
+  MLX_EMBEDDING_SPACE_ID: qwen3-vl-embedding-2b-1024-v1
+  MLX_EMBEDDING_TIMEOUT_MS: 120000
+  MLX_EMBEDDING_MAX_PAYLOAD_BYTES: 20971520
+  EAGLE_VECTOR_MINIMUM_SCORE: 0.3
+  EAGLE_IMAGE_SEARCH_MINIMUM_SIMILARITY: ${EAGLE_IMAGE_SEARCH_MINIMUM_SIMILARITY:-0.25}
+  EAGLE_BACKGROUND_PROCESSING_ENABLED: ${EAGLE_BACKGROUND_PROCESSING_ENABLED:-true}
+  EAGLE_EMPTY_TRASH_BATCH_SIZE: ${EAGLE_EMPTY_TRASH_BATCH_SIZE:-512}
+  EAGLE_EMPTY_TRASH_TIMEOUT_MS: ${EAGLE_EMPTY_TRASH_TIMEOUT_MS:-12000}
+  EAGLE_UPLOAD_PUBLICATION_TIMEOUT_MS: ${EAGLE_UPLOAD_PUBLICATION_TIMEOUT_MS:-30000}
+  EAGLE_VIDEO_TRANSCODING_ENABLED: ${EAGLE_VIDEO_TRANSCODING_ENABLED:-true}
+  # The API owns the share spec; the renderer only executes the persisted spec.
+  EAGLE_SHARE_IMAGE_MAX_EDGE: ${EAGLE_SHARE_IMAGE_MAX_EDGE:-4096}
+  EAGLE_SHARE_IMAGE_MAX_BYTES: ${EAGLE_SHARE_IMAGE_MAX_BYTES:-15728640}
+  EAGLE_SHARE_IMAGE_MIN_QUALITY: ${EAGLE_SHARE_IMAGE_MIN_QUALITY:-60}
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.6-pg16
+    logging: *bounded-logging
+    restart: unless-stopped
+    shm_size: 512m
+    environment:
+      POSTGRES_DB: sekereagle
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - sekereagle_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d sekereagle']
+      interval: ${SEKEREAGLE_HEALTHCHECK_INTERVAL:-60s}
+      timeout: 3s
+      retries: 3
+    mem_limit: 2g
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    logging: *bounded-logging
+    command: server /data --console-address :9001
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      # Hundreds of thousands of small pyramid tiles make the local usage scanner
+      # churn filesystem metadata. Asset lifecycle cleanup is application-owned, so
+      # slower usage-stat refresh is the safer self-hosted tradeoff.
+      MINIO_API_STALE_UPLOADS_EXPIRY: 24h
+      MINIO_API_STALE_UPLOADS_CLEANUP_INTERVAL: 1h
+      MINIO_SCANNER_SPEED: ${MINIO_SCANNER_SPEED:-slowest}
+    volumes:
+      - sekereagle_minio:/data
+    healthcheck:
+      # The MinIO image ships wget, not curl.
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9000/minio/health/live']
+      interval: ${SEKEREAGLE_HEALTHCHECK_INTERVAL:-60s}
+      timeout: 3s
+      retries: 3
+    mem_limit: 2g
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    logging: *bounded-logging
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+    volumes:
+      - ./minio/minio-init.sh:/init.sh:ro
+      - ./minio/minio-app-policy.json:/policies/app.json:ro
+    entrypoint: ['/bin/sh', '/init.sh']
+    restart: 'no'
+
+  migrate:
+    logging: *bounded-logging
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment: *api-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ['npm', 'run', 'db:migrate:deploy']
+    restart: 'no'
+
+  api:
+    logging: *bounded-logging
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *api-environment
+      SEKEREAGLE_BACKUP_STATUS_FILE: /backup-status/status.json
+      EAGLE_OPERATION_BODY_LIMIT: ${EAGLE_OPERATION_BODY_LIMIT:-32mb}
+      EAGLE_OPERATION_ADMISSION_TIMEOUT_MS: ${EAGLE_OPERATION_ADMISSION_TIMEOUT_MS:-120000}
+      EAGLE_OPERATION_DB_BATCH_SIZE: ${EAGLE_OPERATION_DB_BATCH_SIZE:-512}
+    volumes:
+      - ../.runtime/backup-status:/backup-status:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/api/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: ${SEKEREAGLE_HEALTHCHECK_INTERVAL:-60s}
+      timeout: 5s
+      retries: 3
+    mem_limit: 2g
+
+  operations:
+    logging: *bounded-logging
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    command: ['node', 'apps/api/dist/asset-operation-executor.js']
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/sekereagle?schema=public&connection_limit=${EAGLE_OPERATION_DB_CONNECTIONS:-6}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: sekereagle-assets
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_MAX_SOCKETS: ${EAGLE_OPERATION_S3_MAX_SOCKETS:-8}
+      EAGLE_EMPTY_TRASH_BATCH_SIZE: ${EAGLE_EMPTY_TRASH_BATCH_SIZE:-512}
+      EAGLE_EMPTY_TRASH_TIMEOUT_MS: ${EAGLE_EMPTY_TRASH_TIMEOUT_MS:-12000}
+      EAGLE_UPLOAD_PUBLICATION_TIMEOUT_MS: ${EAGLE_UPLOAD_PUBLICATION_TIMEOUT_MS:-30000}
+      EAGLE_UPLOAD_RECOVERY_ENABLED: ${EAGLE_UPLOAD_RECOVERY_ENABLED:-true}
+      EAGLE_ASSET_OPERATIONS_ENABLED: ${EAGLE_ASSET_OPERATIONS_ENABLED:-true}
+      EAGLE_OPERATION_METADATA_BATCH_SIZE: ${EAGLE_OPERATION_METADATA_BATCH_SIZE:-32}
+      EAGLE_OPERATION_POLL_MS: ${EAGLE_OPERATION_POLL_MS:-1000}
+      EAGLE_DUPLICATE_ORIGINAL_MAX_BYTES: ${EAGLE_DUPLICATE_ORIGINAL_MAX_BYTES:-536870912}
+      EAGLE_DUPLICATE_ORIGINAL_MAX_PIXELS: ${EAGLE_DUPLICATE_ORIGINAL_MAX_PIXELS:-65000000}
+      EAGLE_DUPLICATE_ORIGINAL_TIMEOUT_MS: ${EAGLE_DUPLICATE_ORIGINAL_TIMEOUT_MS:-120000}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "process.kill(Number(require('node:fs').readFileSync('/tmp/sekereagle-asset-operations-ready','utf8')),0)",
+        ]
+      interval: ${SEKEREAGLE_HEALTHCHECK_INTERVAL:-60s}
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 90s
+    mem_limit: ${EAGLE_OPERATION_MEMORY_LIMIT:-1g}
+
+  share-renderer:
+    logging: *bounded-logging
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    command: ['node', 'apps/api/dist/library-share-renderer.js']
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/sekereagle?schema=public&connection_limit=${EAGLE_SHARE_RENDER_DB_CONNECTIONS:-4}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: sekereagle-assets
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_MAX_SOCKETS: ${EAGLE_SHARE_RENDER_S3_MAX_SOCKETS:-8}
+      EAGLE_SHARE_IMAGE_MAX_EDGE: ${EAGLE_SHARE_IMAGE_MAX_EDGE:-4096}
+      EAGLE_SHARE_IMAGE_MAX_BYTES: ${EAGLE_SHARE_IMAGE_MAX_BYTES:-15728640}
+      EAGLE_SHARE_IMAGE_MIN_QUALITY: ${EAGLE_SHARE_IMAGE_MIN_QUALITY:-60}
+      EAGLE_SHARE_RENDERER_READY_FILE: /tmp/sekereagle-share-renderer-ready
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "process.kill(Number(require('node:fs').readFileSync('/tmp/sekereagle-share-renderer-ready','utf8')),0)",
+        ]
+      interval: ${SEKEREAGLE_HEALTHCHECK_INTERVAL:-60s}
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 90s
+    mem_limit: ${EAGLE_SHARE_RENDERER_MEMORY_LIMIT:-1536m}
+
+  worker:
+    logging: *bounded-logging
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *api-environment
+      EAGLE_MEDIA_OUTPUT_RETENTION_MS: ${EAGLE_MEDIA_OUTPUT_RETENTION_MS:-86400000}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'node', 'apps/worker/dist/worker-health.js', '--check']
+      interval: ${SEKEREAGLE_HEALTHCHECK_INTERVAL:-60s}
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    mem_limit: 6g
+
+  web:
+    logging: *bounded-logging
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://127.0.0.1:8080/']
+      interval: ${SEKEREAGLE_HEALTHCHECK_INTERVAL:-60s}
+      timeout: 5s
+      retries: 3
+    mem_limit: 256m
+
+  gateway:
+    image: nginx:1.31-alpine
+    logging: *bounded-logging
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8180:8080'
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    mem_limit: 256m
+
+volumes:
+  sekereagle_postgres:
+    name: sekereagle_postgres
+  sekereagle_minio:
+    name: sekereagle_minio

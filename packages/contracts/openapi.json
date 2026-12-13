@@ -1188,26 +1188,6 @@
             }
           },
           {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "description": "Initial navigation offset within the selected date boundary; incompatible with cursor and search.",
-            "schema": {
-              "minimum": 0,
-              "maximum": 10000000,
-              "type": "number"
-            }
-          },
-          {
-            "name": "before",
-            "required": false,
-            "in": "query",
-            "description": "Exclusive date boundary for native timeline navigation; not combinable with search or cursor.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "sort",
             "required": false,
             "in": "query",
@@ -1504,53 +1484,6 @@
                   "items": {
                     "$ref": "#/components/schemas/EagleAssetUpdateResponseDto"
                   }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": ["eagle"]
-      }
-    },
-    "/api/eagle/assets/timeline": {
-      "get": {
-        "operationId": "EagleController_assetTimeline",
-        "parameters": [
-          {
-            "name": "sort",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": ["CAPTURED_AT", "ADDED_AT"]
-            }
-          },
-          {
-            "name": "timeZone",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": "UTC",
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/Object"
-                }
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssetTimelineResponseDto"
                 }
               }
             }
@@ -2324,26 +2257,6 @@
             "schema": {
               "type": "string",
               "enum": ["RELEVANCE"]
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "description": "Initial navigation offset within the selected date boundary; incompatible with cursor and search.",
-            "schema": {
-              "minimum": 0,
-              "maximum": 10000000,
-              "type": "number"
-            }
-          },
-          {
-            "name": "before",
-            "required": false,
-            "in": "query",
-            "description": "Exclusive date boundary for native timeline navigation; not combinable with search or cursor.",
-            "schema": {
-              "type": "string"
             }
           },
           {
@@ -6397,16 +6310,6 @@
             "type": "string",
             "enum": ["RELEVANCE"]
           },
-          "offset": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 10000000,
-            "description": "Initial navigation offset within the selected date boundary; incompatible with cursor and search."
-          },
-          "before": {
-            "type": "string",
-            "description": "Exclusive date boundary for native timeline navigation; not combinable with search or cursor."
-          },
           "sort": {
             "type": "string",
             "enum": ["CAPTURED_AT", "ADDED_AT"],
@@ -6571,43 +6474,6 @@
           }
         },
         "required": ["assetIds"]
-      },
-      "Object": {
-        "type": "object",
-        "properties": {}
-      },
-      "AssetTimelineDayResponseDto": {
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string"
-          },
-          "before": {
-            "type": "string"
-          },
-          "count": {
-            "type": "number"
-          },
-          "offset": {
-            "type": "number"
-          }
-        },
-        "required": ["date", "before", "count", "offset"]
-      },
-      "AssetTimelineResponseDto": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AssetTimelineDayResponseDto"
-            }
-          },
-          "total": {
-            "type": "number"
-          }
-        },
-        "required": ["days", "total"]
       },
       "EaglePrivacyReasonResponseDto": {
         "type": "object",
@@ -7465,6 +7331,10 @@
           }
         },
         "required": ["parts"]
+      },
+      "Object": {
+        "type": "object",
+        "properties": {}
       },
       "CreateEagleImportRunDto": {
         "type": "object",

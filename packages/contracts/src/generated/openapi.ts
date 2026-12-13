@@ -612,22 +612,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/eagle/assets/timeline': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['EagleController_assetTimeline'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/eagle/assets/{assetId}/location': {
     parameters: {
       query?: never;
@@ -2674,10 +2658,6 @@ export interface components {
     ResolveAssetSelectionDto: {
       /** @enum {string} */
       smartFolderOrder?: 'RELEVANCE';
-      /** @description Initial navigation offset within the selected date boundary; incompatible with cursor and search. */
-      offset?: number;
-      /** @description Exclusive date boundary for native timeline navigation; not combinable with search or cursor. */
-      before?: string;
       /**
        * @description Newest first. Missing capture time falls back to import time. Omitted orders by import time and keeps search relevance. Trash always orders by deletion time instead.
        * @enum {string}
@@ -2735,17 +2715,6 @@ export interface components {
     };
     EagleAssetIdsDto: {
       assetIds: string[];
-    };
-    Object: Record<string, never>;
-    AssetTimelineDayResponseDto: {
-      date: string;
-      before: string;
-      count: number;
-      offset: number;
-    };
-    AssetTimelineResponseDto: {
-      days: components['schemas']['AssetTimelineDayResponseDto'][];
-      total: number;
     };
     EaglePrivacyReasonResponseDto: {
       /** @enum {string} */
@@ -2981,6 +2950,7 @@ export interface components {
     PresignUploadPartsResultDto: {
       parts: components['schemas']['PresignedUploadPartDto'][];
     };
+    Object: Record<string, never>;
     CreateEagleImportRunDto: Record<string, never>;
     EagleImportManifestChunkDto: Record<string, never>;
     UpdateEagleProcessingSettingsDto: {
@@ -3859,10 +3829,6 @@ export interface operations {
     parameters: {
       query?: {
         smartFolderOrder?: 'RELEVANCE';
-        /** @description Initial navigation offset within the selected date boundary; incompatible with cursor and search. */
-        offset?: number;
-        /** @description Exclusive date boundary for native timeline navigation; not combinable with search or cursor. */
-        before?: string;
         /** @description Newest first. Missing capture time falls back to import time. Omitted orders by import time and keeps search relevance. Trash always orders by deletion time instead. */
         sort?: 'CAPTURED_AT' | 'ADDED_AT';
         limit?: number;
@@ -3985,28 +3951,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['EagleAssetUpdateResponseDto'][];
-        };
-      };
-    };
-  };
-  EagleController_assetTimeline: {
-    parameters: {
-      query?: {
-        sort?: 'CAPTURED_AT' | 'ADDED_AT';
-        timeZone?: components['schemas']['Object'];
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AssetTimelineResponseDto'];
         };
       };
     };
@@ -4476,10 +4420,6 @@ export interface operations {
     parameters: {
       query?: {
         smartFolderOrder?: 'RELEVANCE';
-        /** @description Initial navigation offset within the selected date boundary; incompatible with cursor and search. */
-        offset?: number;
-        /** @description Exclusive date boundary for native timeline navigation; not combinable with search or cursor. */
-        before?: string;
         /** @description Newest first. Missing capture time falls back to import time. Omitted orders by import time and keeps search relevance. Trash always orders by deletion time instead. */
         sort?: 'CAPTURED_AT' | 'ADDED_AT';
         limit?: number;

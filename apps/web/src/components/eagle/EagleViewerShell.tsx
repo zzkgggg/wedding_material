@@ -123,7 +123,7 @@ export function EagleViewerShell({
       >
         <header className={styles.header}>
           {mobile && (
-            <button type="button" data-mobile-back aria-label={t('返回')} onClick={onClose}>
+            <button type="button" aria-label={t('返回')} onClick={onClose}>
               <IconChevronLeft size={27} />
             </button>
           )}
@@ -152,7 +152,6 @@ export function EagleViewerShell({
             <button
               className={styles.close}
               type="button"
-              data-mobile-back
               aria-label={t('关闭')}
               title={t('关闭')}
               onClick={onClose}
