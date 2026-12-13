@@ -2,7 +2,7 @@
 
 状态：现行规格（发布状态以 `current-runtime.md` 为准）
 核验日期：2026-12-13
-对应提交：`d8be32e2`
+对应提交：`5b765119`
 
 上传协议只有 `/api/eagle/uploads` 一组路由，使用端只有网页；群晖导入工具（`scripts/synology-import`）与 Eagle 迁移工具（`plugins/eagle-importer`）复用同一路由，但不使用本协议的并发/内存预算。
 
