@@ -46,7 +46,7 @@ jobs:
       - run: npm run db:generate
       - run: npm run build
       - name: Build pinned MinIO image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: deploy/minio
           file: deploy/minio/minio.Dockerfile
@@ -57,7 +57,7 @@ jobs:
           cache-from: type=gha,scope=minio
           cache-to: type=gha,mode=max,scope=minio
       - name: Build pinned mc image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: deploy/minio
           file: deploy/minio/mc.Dockerfile
@@ -70,7 +70,7 @@ jobs:
       - name: Verify restricted storage credentials and private bucket
         run: SEKEREAGLE_TEST_STORAGE_POLICY=1 node --test scripts/testing/storage-policy.test.mjs
       - name: Build API image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           file: apps/api/Dockerfile
