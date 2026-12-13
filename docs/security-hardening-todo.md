@@ -1,6 +1,6 @@
 # SekerGallery 安全加固待办
 
-> 状态：现行（2026-10-20 审计记录，按 P0 → P1 → P2 推进） | 核验日期：2026-12-13 | 对应提交：`5b765119`
+> 状态：现行（2026-10-20 审计记录，按 P0 → P1 → P2 推进） | 核验日期：2026-12-13 | 对应提交：`02b6ce2f`
 >
 > 照片图库退役后，文中涉及的「人物」分页与照片库相关表述仅为当时的记录；通用安全边界不变。
 
@@ -139,7 +139,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 ### SEC-05 升级关键运行时依赖
 
-原审计的依赖计数属于历史快照。本轮定向升级后，`npm audit --omit=dev` 为 0 项；包含 dev 的全量审计为 8 项中危、0 高危、0 严重（当时均位于桌面打包链，已随桌面客户端删除）。2026-12-13 复查：`npm audit --omit=dev` 为 2 项（cross-spawn 严重、terser 中危），全量为 5 项（3 中危、1 高危、1 严重）；均为上游传递依赖的通告，待定向升级。
+原审计的依赖计数属于历史快照。本轮定向升级后，`npm audit --omit=dev` 为 0 项；包含 dev 的全量审计为 8 项中危、0 高危、0 严重（当时均位于桌面打包链，已随桌面客户端删除）。2026-12-13 复查：`npm audit --omit=dev` 为 2 项（cross-spawn 严重、terser 中危），全量为 5 项（3 中危、1 高危、1 严重）；均为上游传递依赖的通告。同日定向升级后（`02b6ce2f`）：`npm audit --omit=dev` 为 0 项；全量为 2 项中危、0 高危、0 严重，即 `apps/api` 的直接依赖 `@nestjs/cli` 12.0.11 经由旧版 `minimatch`，升到 12.0.15 可清，随下一次依赖升级处理。
 
 - [x] `sharp` ≥ 0.35.5（HEIC/RAW 解析，API/worker 都会用）。
 - [x] `@nestjs/platform-express` ≥ 11.2.7，确保 `multer` ≥ 2.4.0。
@@ -147,7 +147,7 @@ lsof -nP -iTCP -sTCP:LISTEN
 - [x] `qs` ≥ 6.16.0。
 - [x] `fast-uri` ≥ 3.1.8。
 - [x] 使用定向升级 + `overrides`；不要直接 `npm audit fix --force`。
-- [ ] 2026-12-13：定向升级 cross-spawn、ws、minimatch、terser 的上游传递依赖并复查 `npm audit`。
+- [x] 2026-12-13：定向升级 cross-spawn（7.1.2）、ws（8.23.2）、terser（5.51.4）、minimatch（11.0.13），`npm audit` 的严重与高危清零。
 - [x] 本地重建 API/worker/web，运行 lint、typecheck、unit test、build 与隔离数据库／HTTP 回归。
 - [ ] 后续在具备专用 HEIF 检查工具的独立镜像中完成 HEIC 真文件上传验收；当前本机缺少 heif-info，已验证缺失时拒绝无检查回退。
 
