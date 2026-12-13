@@ -34,7 +34,8 @@ test('gateway and web runtime use the same nginx image version', async () => {
 test('the root test suite includes the safe deployment contract', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 
-  assert.match(manifest.scripts.test, /scripts\/deploy\.test\.mjs/u);
+  assert.match(manifest.scripts['test:unit'], /scripts\/deploy\.test\.mjs/u);
+  assert.match(manifest.scripts.test, /npm run test:unit/u);
   assert.equal(manifest.scripts.deploy, 'node ./scripts/deploy.mjs');
   assert.equal(manifest.scripts['deploy:cloudflare'], 'node ./scripts/deploy.mjs --cloudflare');
 });

@@ -1,0 +1,104 @@
+name: Full Integration CI
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  schedule:
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-full-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  SCARF_ANALYTICS: 'false'
+
+jobs:
+  library-integration:
+    name: Real DB isolation, migrations & restore
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:library-integration
+
+  storage-and-image-smoke:
+    name: MinIO storage policy & API image smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run build
+      - name: Build pinned MinIO image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: deploy/minio
+          file: deploy/minio/minio.Dockerfile
+          push: false
+          load: true
+          tags: minio/minio:RELEASE.2025-04-22T22-12-26Z
+          build-args: TARGETGOARCH=amd64
+          cache-from: type=gha,scope=minio
+          cache-to: type=gha,mode=max,scope=minio
+      - name: Build pinned mc image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: deploy/minio
+          file: deploy/minio/mc.Dockerfile
+          push: false
+          load: true
+          tags: minio/mc:RELEASE.2025-04-16T18-13-26Z
+          build-args: TARGETGOARCH=amd64
+          cache-from: type=gha,scope=mc
+          cache-to: type=gha,mode=max,scope=mc
+      - name: Verify restricted storage credentials and private bucket
+        run: SEKEREAGLE_TEST_STORAGE_POLICY=1 node --test scripts/testing/storage-policy.test.mjs
+      - name: Build API image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          load: true
+          tags: sekereagle/api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Verify the API image starts, migrates and serves
+        run: npm run test:api-image -- sekereagle/api:ci
+
+  camera-and-workbench:
+    name: Camera RAW/video & photo workbench smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install camera media test runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-venv
+          python3 -m venv .omx/camera-media/venv
+          .omx/camera-media/venv/bin/pip install -r scripts/testing/camera-requirements.txt
+      - name: Verify RAW decoding and camera video playback
+        run: CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" npm run smoke:camera-media
+      - name: Verify extended HTTP uploads, edited copies, camera formats and live photos
+        run: PHOTO_WORKBENCH_BASIC=1 PHOTO_WORKBENCH_EDITED_COPY=1 PHOTO_WORKBENCH_CAMERA=1 PHOTO_WORKBENCH_LIVE=1 CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" npm run test:photo-smoke

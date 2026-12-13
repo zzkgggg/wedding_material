@@ -2,7 +2,22 @@ name: CI
 
 on:
   push:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.gitignore'
+      - '.prettierignore'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.gitignore'
+      - '.prettierignore'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -11,7 +26,8 @@ env:
   SCARF_ANALYTICS: 'false'
 
 jobs:
-  check:
+  static:
+    name: Static, lint & compose
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -23,37 +39,76 @@ jobs:
       - run: npm run security:audit
       - run: npm run security:audit:all
       - run: npm run db:generate
-      - run: npm run ci:check
-      - run: npm run test:worker-leases
-      - run: npm run contracts:check
-      - name: Build pinned MinIO test images
-        run: |
-          goarch=amd64
-          [ "$(uname -m)" = "aarch64" ] && goarch=arm64
-          docker build --build-arg TARGETGOARCH="$goarch" -f deploy/minio/minio.Dockerfile -t minio/minio:RELEASE.2025-04-22T22-12-26Z deploy/minio
-          docker build --build-arg TARGETGOARCH="$goarch" -f deploy/minio/mc.Dockerfile -t minio/mc:RELEASE.2025-04-16T18-13-26Z deploy/minio
-      - name: Verify restricted storage credentials and private bucket
-        run: SEKEREAGLE_TEST_STORAGE_POLICY=1 node --test scripts/testing/storage-policy.test.mjs
-      - name: Install camera media test runtime
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg python3-venv
-          python3 -m venv .omx/camera-media/venv
-          .omx/camera-media/venv/bin/pip install -r scripts/testing/camera-requirements.txt
-      - name: Verify real database isolation, migrations and full restore
-        run: npm run test:library-integration
-      - name: Verify the photo library retirement keeps data until the cleanup tool runs
-        run: npm run test:cleanup-tool
-      - name: Verify RAW decoding and camera video playback
-        run: CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" npm run smoke:camera-media
-      - name: Verify extended HTTP uploads, edited copies, camera formats and live photos
-        run: PHOTO_WORKBENCH_BASIC=1 PHOTO_WORKBENCH_EDITED_COPY=1 PHOTO_WORKBENCH_CAMERA=1 PHOTO_WORKBENCH_LIVE=1 CAMERA_RAW_PYTHON="$PWD/.omx/camera-media/venv/bin/python" npm run test:photo-smoke
+      - run: npm run architecture:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run brand:icons:check
+      - run: npm run format:check
+      - run: npm run oss:check
       - run: npm run compose:config
       - run: npm run compose:cloudflare:config
       - name: Verify private backup files never enter Docker context
         run: SEKEREAGLE_TEST_DOCKER_CONTEXT=1 node --test scripts/backup-build-context.test.mjs
-      - run: docker build -f apps/api/Dockerfile -t sekereagle/api:ci .
-      - run: docker build -f apps/worker/Dockerfile .
-      - run: docker build -f apps/web/Dockerfile .
-      - name: Verify the API image starts, migrates and serves
-        run: npm run test:api-image -- sekereagle/api:ci
+
+  unit-tests:
+    name: Unit tests, build & contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run test:unit
+      - run: npm run test:worker-leases
+      - run: npm run build
+      - run: npm run contracts:check
+
+  architecture-tests:
+    name: Architecture gate tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:architecture
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Build API image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Build worker image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: apps/worker/Dockerfile
+          push: false
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+      - name: Build web image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: false
+          load: true
+          tags: sekereagle/web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - name: Verify web nginx configuration
+        run: docker run --rm sekereagle/web:ci nginx -t
