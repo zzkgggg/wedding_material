@@ -4,6 +4,12 @@ import { COLOR_PROCESSOR_VERSION } from './eagle-color-search';
 
 /** Shared database projection and public DTO serialization; no application-service dependency. */
 export const assetListInclude = Prisma.validator<Prisma.EagleAssetInclude>()({
+  uploadedBy: {
+    select: {
+      id: true,
+      username: true,
+    },
+  },
   renditions: {
     where: { status: 'READY' },
     orderBy: [{ revision: 'desc' }, { kind: 'asc' }, { width: 'asc' }],
@@ -66,9 +72,11 @@ export function serializeAsset(asset: AssetRecord): EagleAssetResponseDto {
 }
 
 export function serializeAssetList(asset: AssetListRecord): EagleAssetListResponseDto {
-  const { manualTagLinks, ...record } = asset;
+  const { manualTagLinks, uploadedBy, ...record } = asset;
   const safe = {
     id: record.id,
+    uploadedById: record.uploadedById ?? record.ownerId,
+    uploadedByUsername: uploadedBy?.username ?? '',
     libraryMode: record.libraryMode,
     originalName: record.originalName,
     displayName: record.displayName,

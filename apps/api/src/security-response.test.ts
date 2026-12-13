@@ -18,9 +18,6 @@ test('HTTP security headers cover failed authentication and token responses with
       '/api/auth/login',
       '/api/auth/refresh',
       '/api/auth/me',
-      '/api/tokens',
-      '/api/tokens/token-id',
-      '/api/backup/status',
       '/api/eagle/agent/requests',
       '/api/auth/privacy-visibility',
     ]) {

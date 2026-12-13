@@ -37,7 +37,7 @@ export const imageJob: AssetFamilyHandler = async ({ job, remoteRequired, contex
     return;
   }
 
-  assertOwnedKey(asset.ownerId, asset.originalObjectKey);
+  assertOwnedKey(asset.ownerId, asset.originalObjectKey, asset.uploadedById);
   if (job.kind === 'EXTRACT_COLOR_PALETTE') {
     await context.prisma.eagleAssetColorAnalysis.upsert({
       where: {
@@ -86,7 +86,7 @@ export const imageJob: AssetFamilyHandler = async ({ job, remoteRequired, contex
             : 'PREVIEW',
       })}\n`,
     );
-    assertOwnedKey(asset.ownerId, sourceDetails.storageKey);
+    assertOwnedKey(asset.ownerId, sourceDetails.storageKey, asset.uploadedById);
     const cacheKey = sourceDetails.verifiesOriginalHash
       ? workerSourceCacheKey({
           ownerId: asset.ownerId,

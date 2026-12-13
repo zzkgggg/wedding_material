@@ -11,6 +11,7 @@ import { EagleDuplicateService } from './eagle-duplicates.service';
 import { OPERATION_POLL_MS, OPERATION_METADATA_BATCH_SIZE } from './eagle-operation-settings';
 import {
   BadRequestException,
+  ForbiddenException,
   ServiceUnavailableException,
   ConflictException,
   Inject,
@@ -20,7 +21,7 @@ import {
   Optional,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { Prisma, type EagleAssetOperation, type LibraryMode } from '@prisma/client';
+import { Prisma, type EagleAssetOperation, type LibraryMode, type UserRole } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import {
   assetOperationProtocol,
@@ -68,11 +69,13 @@ type AuthorizedBatch<K extends AssetOperationKind> = Array<
     snapshots: OperationSnapshots[K];
   }
 >;
+type OperationActor = { id: string; role?: UserRole };
 type MetadataHandler<K extends MetadataOperationKind> = {
   protocol: 'METADATA';
   apply: (
     tx: Prisma.TransactionClient,
     batch: AuthorizedBatch<K>,
+    actor: OperationActor,
   ) => Promise<'SKIPPED' | void | { privacyChanged?: boolean }>;
 };
 type HandlerFor<K extends AssetOperationKind> = K extends MetadataOperationKind
@@ -269,18 +272,24 @@ export class EagleAssetOperationService implements OnModuleDestroy {
   }
   private commandContext(
     item: Omit<ClaimedItem, 'snapshots'> & { snapshots: unknown },
+    actor?: OperationActor,
   ): LibraryCommandContext {
     return {
       ownerId: item.operation.ownerId,
+      actorUserId: actor?.id ?? item.operation.actorUserId ?? item.operation.ownerId,
+      actorRole: actor?.role,
       operationId: item.operationId,
       libraryMode: this.libraryMode,
       includePrivate: item.operation.isPrivate,
-      beforePublish: (tx) => this.assertActor(tx, item.operation, [item as ClaimedItem]),
+      beforePublish: async (tx) => {
+        await this.assertActor(tx, item.operation, [item as ClaimedItem]);
+      },
     };
   }
   private async applyLibraryCommands(
     tx: Prisma.TransactionClient,
     items: Array<Omit<ClaimedItem, 'snapshots'> & { snapshots: unknown }>,
+    actor?: OperationActor,
   ) {
     if (!this.commands) throw new Error('Library command executor is unavailable');
     for (const item of items) {
@@ -306,7 +315,7 @@ export class EagleAssetOperationService implements OnModuleDestroy {
         if (snapshot.resources.some((row) => revisions.get(row.id) !== row.mediaRevision))
           throw new ConflictException('资源内容已变化。');
       }
-      await definition.apply(tx, this.commandContext(item), snapshot.payload, item.assetIds);
+      await definition.apply(tx, this.commandContext(item, actor), snapshot.payload, item.assetIds);
     }
   }
   /** Isolate a conflicted chunk only after its business transaction fully rolled back. */
@@ -480,17 +489,18 @@ export class EagleAssetOperationService implements OnModuleDestroy {
     tx: Prisma.TransactionClient,
     operation: EagleAssetOperation,
     items: ClaimedItem[],
-  ) {
+  ): Promise<OperationActor> {
     // Dynamic expansion protocols honor the durable stop.
     await lockOperationPublication(tx, {
       operationId: operation.id,
       ownerId: operation.ownerId,
       libraryMode: this.libraryMode,
     });
-    await tx.$queryRaw`SELECT id FROM "User" WHERE id=${operation.ownerId} FOR SHARE`;
+    const actorUserId = operation.actorUserId ?? operation.ownerId;
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id=${actorUserId} FOR SHARE`;
     const user = await tx.user.findUnique({
-      where: { id: operation.ownerId },
-      select: { authVersion: true, disabledAt: true },
+      where: { id: actorUserId },
+      select: { id: true, role: true, authVersion: true, disabledAt: true },
     });
     if (!user || user.disabledAt || user.authVersion !== operation.authVersion)
       throw new OperationAccessError('AUTH_REQUIRED');
@@ -504,6 +514,7 @@ export class EagleAssetOperationService implements OnModuleDestroy {
       data: { updatedAt: new Date() },
     });
     if (leased.count !== items.length) throw new OperationAccessError('LEASE_LOST');
+    return { id: user.id ?? actorUserId, role: user.role };
   }
   private assertPrivateGrant(operation: EagleAssetOperation) {
     if (operation.isPrivate && (!operation.privateUntil || operation.privateUntil <= new Date()))
@@ -604,21 +615,27 @@ export class EagleAssetOperationService implements OnModuleDestroy {
   private readonly handlers: OperationHandlers = {
     METADATA_COMMAND: {
       protocol: 'METADATA',
-      apply: (tx, items) => this.applyLibraryCommands(tx, items),
+      apply: (tx, items, actor) => this.applyLibraryCommands(tx, items, actor),
     },
     BACKGROUND_COMMAND: {
       protocol: 'COMMAND',
       execute: (items) => this.executeLibraryCommands(items),
     },
-    TRASH: { protocol: 'METADATA', apply: (tx, batch) => this.applyTrashMetadata(tx, batch) },
-    RESTORE: { protocol: 'METADATA', apply: (tx, batch) => this.applyTrashMetadata(tx, batch) },
+    TRASH: {
+      protocol: 'METADATA',
+      apply: (tx, batch, actor) => this.applyTrashMetadata(tx, batch, actor),
+    },
+    RESTORE: {
+      protocol: 'METADATA',
+      apply: (tx, batch, actor) => this.applyTrashMetadata(tx, batch, actor),
+    },
     EMPTY_TRASH: { protocol: 'CUTOFF', execute: (items) => this.executeEmptyTrash(items) },
     DUPLICATE_SCAN: { protocol: 'SCAN', execute: (items) => this.executeScan(items) },
     DUPLICATE_CLEANUP: {
       protocol: 'METADATA',
-      apply: async (tx, batch) => {
+      apply: async (tx, batch, actor) => {
         if (!this.duplicates) throw new Error('Duplicate executor is unavailable');
-        await this.duplicates.applyCleanupBatch(tx, batch);
+        await this.duplicates.applyCleanupBatch(tx, batch, actor);
       },
     },
   };
@@ -645,8 +662,8 @@ export class EagleAssetOperationService implements OnModuleDestroy {
       if (handler.protocol === 'METADATA') {
         // The runtime kind guard is the boundary from persisted strings to the closed protocol.
         const metadata = handler as MetadataHandler<MetadataOperationKind>;
-        await this.publishMetadataBatch(items, (tx) =>
-          metadata.apply(tx, items as AuthorizedBatch<MetadataOperationKind>),
+        await this.publishMetadataBatch(items, (tx, actor) =>
+          metadata.apply(tx, items as AuthorizedBatch<MetadataOperationKind>, actor),
         );
       } else {
         await handler.execute(items);
@@ -687,12 +704,15 @@ export class EagleAssetOperationService implements OnModuleDestroy {
     if (!this.duplicates) throw new Error('Duplicate executor is unavailable');
     await this.prisma.$transaction((tx) => this.assertActor(tx, operation, items));
     for (const entry of items)
-      await this.duplicates.executeScan(entry, (tx) => this.assertActor(tx, operation, [entry]));
+      await this.duplicates.executeScan(entry, async (tx) => {
+        await this.assertActor(tx, operation, [entry]);
+      });
   }
   /** Disk I/O spikes can exceed one batch budget; retry the same bounded step before failing. */
   private async emptyTrashWithRetry(
     operation: EagleAssetOperation,
     assertPublication: (tx: Prisma.TransactionClient) => Promise<void>,
+    actorUploaderId?: string,
   ) {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -701,6 +721,7 @@ export class EagleAssetOperationService implements OnModuleDestroy {
           operation.isPrivate,
           operation.createdAt,
           assertPublication,
+          actorUploaderId,
         );
       } catch (error) {
         const busy =
@@ -714,9 +735,13 @@ export class EagleAssetOperationService implements OnModuleDestroy {
   }
   private async executeEmptyTrash(items: ClaimedItem[]) {
     const operation = items[0]!.operation;
-    const beforeWrite = (tx: Prisma.TransactionClient) => this.assertActor(tx, operation, items);
+    let actor: OperationActor | undefined;
+    const beforeWrite = async (tx: Prisma.TransactionClient) => {
+      actor = await this.assertActor(tx, operation, items);
+    };
     await this.prisma.$transaction(beforeWrite);
-    const result = await this.emptyTrashWithRetry(operation, beforeWrite);
+    const actorUploaderId = actor?.role && actor.role !== 'ADMIN' ? actor.id : undefined;
+    const result = await this.emptyTrashWithRetry(operation, beforeWrite, actorUploaderId);
     await this.prisma.eagleAssetOperationItem.updateMany({
       where: { libraryMode: this.libraryMode, ...this.leaseWhere(items) },
       // purgeAfter is the durable checkpoint. An empty bounded step proves the cutoff is drained.
@@ -726,12 +751,25 @@ export class EagleAssetOperationService implements OnModuleDestroy {
   private async applyTrashMetadata(
     tx: Prisma.TransactionClient,
     items: AuthorizedBatch<'TRASH' | 'RESTORE'>,
+    actor: OperationActor,
   ): Promise<'SKIPPED' | void> {
     const operation = items[0]!.operation;
     const snapshots = items.flatMap((entry) => entry.snapshots as Snapshot[]);
     const assetIds = items.flatMap((entry) => entry.assetIds);
     const ids = snapshots.map((row) => row.id).sort();
     await tx.$queryRaw`SELECT id FROM "EagleAsset" WHERE "ownerId"=${operation.ownerId} AND "libraryMode"=${this.libraryMode}::"LibraryMode" AND id=ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+    if (operation.kind === 'TRASH' && actor.role && actor.role !== 'ADMIN') {
+      const forbidden = await tx.eagleAsset.findFirst({
+        where: {
+          ownerId: operation.ownerId,
+          libraryMode: this.libraryMode,
+          id: { in: ids },
+          uploadedById: { not: actor.id },
+        },
+        select: { id: true },
+      });
+      if (forbidden) throw new ForbiddenException('只能删除或清理自己上传的素材。');
+    }
     try {
       await this.checkSnapshots(tx, operation, snapshots);
     } catch (error) {
@@ -780,6 +818,7 @@ export class EagleAssetOperationService implements OnModuleDestroy {
     items: ClaimedItem[],
     mutate: (
       tx: Prisma.TransactionClient,
+      actor: OperationActor,
     ) => Promise<'SKIPPED' | void | { privacyChanged?: boolean }>,
   ) {
     const operation = items[0]!.operation;
@@ -797,8 +836,8 @@ export class EagleAssetOperationService implements OnModuleDestroy {
     await this.prisma.$transaction(
       async (tx) => {
         await lockOwnerPrivacyProjection(tx, operation.ownerId, this.libraryMode);
-        await this.assertActor(tx, operation, items);
-        const outcome = await mutate(tx);
+        const actor = await this.assertActor(tx, operation, items);
+        const outcome = await mutate(tx, actor);
         if (outcome && typeof outcome === 'object' && outcome.privacyChanged)
           await tx.eagleAssetOperation.update({
             where: {
@@ -849,16 +888,18 @@ export class EagleAssetOperationService implements OnModuleDestroy {
       duplicateCode ??
       (error instanceof OperationAccessError
         ? error.code
-        : error instanceof NotFoundException
-          ? 'ASSET_UNAVAILABLE'
-          : error instanceof ConflictException
-            ? 'ASSET_CHANGED'
-            : (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2028') ||
-                (error instanceof ServiceUnavailableException &&
-                  typeof error.getResponse() === 'object' &&
-                  (error.getResponse() as { code?: string }).code === 'EMPTY_TRASH_BUSY')
-              ? 'TRANSACTION_TIMEOUT'
-              : 'OPERATION_FAILED');
+        : error instanceof ForbiddenException
+          ? 'FORBIDDEN'
+          : error instanceof NotFoundException
+            ? 'ASSET_UNAVAILABLE'
+            : error instanceof ConflictException
+              ? 'ASSET_CHANGED'
+              : (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2028') ||
+                  (error instanceof ServiceUnavailableException &&
+                    typeof error.getResponse() === 'object' &&
+                    (error.getResponse() as { code?: string }).code === 'EMPTY_TRASH_BUSY')
+                ? 'TRANSACTION_TIMEOUT'
+                : 'OPERATION_FAILED');
     this.logger.error({
       event: 'ASSET_OPERATION_FAILED',
       operationId: operation.id,

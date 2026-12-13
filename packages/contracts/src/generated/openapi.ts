@@ -4,22 +4,6 @@
  */
 
 export interface paths {
-  '/api/backup/status': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['BackupController_status'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/library/changes': {
     parameters: {
       query?: never;
@@ -116,6 +100,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/auth/me/username': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['AuthController_updateUsername'];
+    trace?: never;
+  };
   '/api/auth/privacy-visibility': {
     parameters: {
       query?: never;
@@ -194,54 +194,6 @@ export interface paths {
     options?: never;
     head?: never;
     patch: operations['AuthController_setUserDisabled'];
-    trace?: never;
-  };
-  '/api/tokens': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['AuthController_listTokens'];
-    put?: never;
-    post: operations['AuthController_createToken'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/tokens/current': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: operations['AuthController_revokeCurrentToken'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/tokens/{tokenId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: operations['AuthController_revokeToken'];
-    options?: never;
-    head?: never;
-    patch?: never;
     trace?: never;
   };
   '/api/eagle/assets/{assetId}/processing-retry': {
@@ -2304,6 +2256,10 @@ export interface components {
       email: string;
       password: string;
     };
+    UpdateUsernameDto: {
+      /** @example 张三 */
+      username: string;
+    };
     UpdatePrivacyVisibilityDto: {
       enabled: boolean;
       /**
@@ -2322,6 +2278,8 @@ export interface components {
        * @example new-user@example.com
        */
       email: string;
+      /** @example 张三 */
+      username?: string;
       password: string;
       /**
        * @default USER
@@ -2334,17 +2292,6 @@ export interface components {
     };
     SetUserDisabledDto: {
       disabled: boolean;
-    };
-    CreatePatDto: {
-      name: string;
-      scopes: (
-        | 'import:read'
-        | 'import:write'
-        | 'asset:write'
-        | 'capture:write'
-        | 'agent:read'
-        | 'agent:suggest'
-      )[];
     };
     DuplicateScanDto: {
       operationId: string;
@@ -2609,6 +2556,8 @@ export interface components {
       /** @enum {string} */
       libraryMode?: 'MATERIAL';
       id: string;
+      uploadedById?: string;
+      uploadedByUsername?: string;
       originalName: string;
       displayName: string;
       mimeType: string;
@@ -2752,6 +2701,8 @@ export interface components {
       /** @enum {string} */
       libraryMode?: 'MATERIAL';
       id: string;
+      uploadedById?: string;
+      uploadedByUsername?: string;
       originalName: string;
       displayName: string;
       mimeType: string;
@@ -3025,23 +2976,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  BackupController_status: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   WorkspaceChangesController_snapshot: {
     parameters: {
       query?: never;
@@ -3141,6 +3075,27 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AuthController_updateUsername: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateUsernameDto'];
+      };
+    };
     responses: {
       200: {
         headers: {
@@ -3267,80 +3222,6 @@ export interface operations {
         'application/json': components['schemas']['SetUserDisabledDto'];
       };
     };
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  AuthController_listTokens: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  AuthController_createToken: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['CreatePatDto'];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  AuthController_revokeCurrentToken: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  AuthController_revokeToken: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        tokenId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
     responses: {
       200: {
         headers: {

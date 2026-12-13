@@ -28,6 +28,16 @@ export function mobileViewerPresentation(
   const value = asset.chronologicalAt ?? asset.libraryAddedAt;
   const date = new Date(value);
   const valid = Number.isFinite(date.getTime());
+  const formattedTime = valid
+    ? new Intl.DateTimeFormat(getLocale(), {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(date)
+    : undefined;
+  const uploaderLabel = asset.uploadedByUsername
+    ? t('上传者：{{value1}}', { value1: asset.uploadedByUsername })
+    : undefined;
   return {
     date: valid
       ? new Intl.DateTimeFormat(getLocale(), {
@@ -36,13 +46,7 @@ export function mobileViewerPresentation(
           day: 'numeric',
         }).format(date)
       : asset.displayName,
-    time: valid
-      ? new Intl.DateTimeFormat(getLocale(), {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        }).format(date)
-      : undefined,
+    time: [formattedTime, uploaderLabel].filter(Boolean).join(' · ') || undefined,
     onRotate,
     actions: (
       <MobileViewerActions
@@ -69,7 +73,8 @@ function MobileViewerActions({
   more: ReactNode;
   readOnly: boolean;
 }) {
-  const { api } = useLibraryWorkspace();
+  const { api, canDeleteAsset } = useLibraryWorkspace();
+  const canDelete = canDeleteAsset ? canDeleteAsset(asset) : true;
   const enqueue = useEnqueueAssetOperation();
   const [pending, setPending] = useState(false),
     [error, setError] = useState(''),
@@ -210,8 +215,10 @@ function MobileViewerActions({
         <EagleFavoriteButton assets={[asset]} disabled={pending || readOnly} />
         <button
           type="button"
-          disabled={pending || readOnly}
+          disabled={pending || readOnly || !canDelete}
+          title={canDelete ? undefined : t('仅上传者本人或管理员可删除')}
           onClick={() => {
+            if (!canDelete) return;
             if (window.confirm(t('移入当前图库回收站？可以在回收站恢复。')))
               void run(async () => {
                 await enqueue('TRASH', [asset.id]);
@@ -231,6 +238,9 @@ function MobileViewerActions({
             <strong>{asset.displayName}</strong>
             <p>
               {asset.format?.toUpperCase()} · {asset.width} × {asset.height}
+              {asset.uploadedByUsername
+                ? ` · ${t('上传者：{{value1}}', { value1: asset.uploadedByUsername })}`
+                : ''}
             </p>
             <button type="button" onClick={() => void download()}>
               <IconDownload size={18} />

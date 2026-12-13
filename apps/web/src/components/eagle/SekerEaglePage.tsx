@@ -163,7 +163,7 @@ interface SekerEaglePageProps {
   ownerId: string;
   canManageProcessing?: boolean;
   accountView?: ReactNode;
-  accountSummary?: { email: string; onLogout: () => void };
+  accountSummary?: { email: string; username?: string; onLogout: () => void };
   privacyVisibility?: PrivacyVisibilityState;
   privacyRulesRevision?: number;
   onPrivacyRulesChange?: () => void;
@@ -238,7 +238,7 @@ export function SekerEaglePage({
   privacyRulesRevision = 0,
   onPrivacyRulesChange: _onPrivacyRulesChange,
 }: SekerEaglePageProps) {
-  const { libraryMode } = useLibraryWorkspace();
+  const { libraryMode, canDeleteAsset } = useLibraryWorkspace();
   const storeScope = JSON.stringify([ownerId, libraryMode]);
   const {
     api: {
@@ -680,6 +680,10 @@ export function SekerEaglePage({
         return asset ? [asset] : [];
       }),
     [selectedAssetIds, assetsById],
+  );
+  const canDeleteSelected = useMemo(
+    () => selectedAssetIds.length > 0 && selectedAssets.every((asset) => canDeleteAsset(asset)),
+    [selectedAssetIds.length, selectedAssets, canDeleteAsset],
   );
   const contextMenuAsset =
     selectedAssetIds.length === 1 ? (assetsById.get(selectedAssetIds[0]) ?? null) : null;
@@ -1177,6 +1181,7 @@ export function SekerEaglePage({
     selectedAssetIds,
     selectedAssetId,
     selectedAssetVersions,
+    canDeleteSelected,
     libraryView,
     isAssetView,
     tagPickerOpen: tagPicker !== null,
@@ -1197,6 +1202,7 @@ export function SekerEaglePage({
     selectedAssetIds,
     selectedAssetId,
     selectedAssetVersions,
+    canDeleteSelected,
     libraryView,
     isAssetView,
     tagPickerOpen: tagPicker !== null,
@@ -1283,7 +1289,7 @@ export function SekerEaglePage({
       }
       if (!state.selectedAssetIds.length) return;
       if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (state.libraryView === 'TRASH') return;
+        if (state.libraryView === 'TRASH' || !state.canDeleteSelected) return;
         event.preventDefault();
         const ids = [...state.selectedAssetIds];
         state.trashMutation.mutate(ids, {
@@ -1714,7 +1720,14 @@ export function SekerEaglePage({
           className={styles.dangerAction}
           type="button"
           aria-label={t('永久删除所选')}
-          disabled={selectedAssetIds.length === 0 || purgeTrashMutation.isPending}
+          title={
+            selectedAssetIds.length > 0 && !canDeleteSelected
+              ? t('仅上传者本人或管理员可删除')
+              : undefined
+          }
+          disabled={
+            selectedAssetIds.length === 0 || !canDeleteSelected || purgeTrashMutation.isPending
+          }
           onClick={() => {
             purgeTrashMutation.reset();
             setPurgeTargetIds([...selectedAssetIds]);
@@ -1828,7 +1841,7 @@ export function SekerEaglePage({
         )}
         {compact && mobileMore && (
           <EagleMobileMore
-            email={accountSummary?.email ?? ownerId}
+            email={accountSummary?.username || accountSummary?.email || ownerId}
             origin={window.location.origin}
             onSettings={() => {
               setMobileMore(false);
@@ -2571,6 +2584,12 @@ export function SekerEaglePage({
                   <section className={styles.detailSection}>
                     <h3>{t('完整属性')}</h3>
                     <dl>
+                      {selectedAsset.uploadedByUsername ? (
+                        <div>
+                          <dt>{t('上传者')}</dt>
+                          <dd>{selectedAsset.uploadedByUsername}</dd>
+                        </div>
+                      ) : null}
                       <div>
                         <dt>{t('原始文件名')}</dt>
                         <dd>{selectedAsset.originalName}</dd>
@@ -2744,7 +2763,8 @@ export function SekerEaglePage({
               type="button"
               role="menuitem"
               aria-label={t('删除所选素材')}
-              disabled={trashMutation.isPending}
+              title={canDeleteSelected ? undefined : t('仅上传者本人或管理员可删除')}
+              disabled={trashMutation.isPending || !canDeleteSelected}
               onClick={() => trashMutation.mutate(selectedAssetIds)}
             >
               <IconTrash size={15} />
@@ -2803,7 +2823,10 @@ export function SekerEaglePage({
               )}
               <button
                 type="button"
-                disabled={trashMutation.isPending}
+                title={
+                  canDeleteAsset(failedAssetAction) ? undefined : t('仅上传者本人或管理员可删除')
+                }
+                disabled={trashMutation.isPending || !canDeleteAsset(failedAssetAction)}
                 onClick={() => {
                   trashMutation.mutate([failedAssetAction.id]);
                   setFailedAssetAction(null);

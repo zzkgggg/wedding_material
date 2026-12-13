@@ -9,6 +9,7 @@ import {
 import { Prisma, UserRole, type User } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
+import { SHARED_LIBRARY_OWNER_KEY } from './library-workspace-owner.service';
 
 const BCRYPT_ROUNDS = 12;
 const DUMMY_HASH = bcrypt.hashSync('sekereagle-invalid-password', BCRYPT_ROUNDS);
@@ -66,26 +67,55 @@ export class PasswordService {
     return user;
   }
 
-  async createUser(email: string, password: string, role: UserRole): Promise<User> {
+  async createUser(
+    email: string,
+    password: string,
+    role: UserRole,
+    username?: string,
+  ): Promise<User> {
     assertNewPassword(password);
     const normalized = normalizeEmail(email);
+    const resolvedUsername = resolveUsername(username, normalized);
     if (await this.prisma.user.findUnique({ where: { email: normalized }, select: { id: true } })) {
       throw new ConflictException('邮箱已存在。');
     }
     try {
-      return await this.prisma.user.create({
+      const user = await this.prisma.user.create({
         data: {
           email: normalized,
+          username: resolvedUsername,
           passwordHash: await bcrypt.hash(password, BCRYPT_ROUNDS),
           role,
         },
       });
+      await this.prisma.appDeploymentIdentity
+        ?.create?.({
+          data: { id: SHARED_LIBRARY_OWNER_KEY, value: user.id },
+        })
+        .catch(() => undefined);
+      return user;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('邮箱已存在。');
       }
       throw error;
     }
+  }
+
+  async updateUsername(userId: string, username: string): Promise<User> {
+    const normalized = normalizeUsername(username);
+    if (!normalized || normalized.length > 64) {
+      throw new BadRequestException('用户名长度需在 1-64 个字符之间。');
+    }
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!existing) throw new NotFoundException('用户不存在。');
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { username: normalized },
+    });
   }
 
   async changePassword(
@@ -128,10 +158,6 @@ export class PasswordService {
         where: { userId, revokedAt: null },
         data: { revokedAt: now },
       }),
-      this.prisma.personalAccessToken.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: now },
-      }),
     ]);
   }
 
@@ -159,16 +185,32 @@ export class PasswordService {
         where: { userId, revokedAt: null },
         data: { revokedAt: now },
       }),
-      this.prisma.personalAccessToken.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: now },
-      }),
     ]);
   }
 }
 
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase();
+}
+
+export function normalizeUsername(value: string): string {
+  return value.trim().replace(/\s+/g, ' ');
+}
+
+export function defaultUsernameFromEmail(email: string | null | undefined): string {
+  if (!email) return '';
+  const normalized = normalizeEmail(email);
+  const prefix = normalized.split('@')[0]?.trim() ?? '';
+  return (prefix || normalized).slice(0, 64);
+}
+
+function resolveUsername(username: string | undefined, normalizedEmail: string): string {
+  if (username === undefined) return defaultUsernameFromEmail(normalizedEmail);
+  const normalized = normalizeUsername(username);
+  if (!normalized || normalized.length > 64) {
+    throw new BadRequestException('用户名长度需在 1-64 个字符之间。');
+  }
+  return normalized;
 }
 
 function assertNewPassword(password: string): void {

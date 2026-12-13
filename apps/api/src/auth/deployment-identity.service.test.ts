@@ -32,13 +32,17 @@ test('the session endpoint reports the deployment identity next to the user', as
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
     { get: async () => 'a'.repeat(64) } as never,
   );
-  const principal = { sub: 'owner-1', email: 'owner@example.com', role: 'USER' };
+  const principal = {
+    sub: 'owner-1',
+    email: 'owner@example.com',
+    username: 'owner',
+    role: 'USER',
+  };
 
   assert.deepEqual(await controller.me(principal as never), {
-    user: { id: 'owner-1', email: 'owner@example.com', role: 'USER' },
+    user: { id: 'owner-1', email: 'owner@example.com', username: 'owner', role: 'USER' },
     deploymentId: 'a'.repeat(64),
   });
 });

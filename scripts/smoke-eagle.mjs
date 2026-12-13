@@ -77,14 +77,15 @@ const password = `Eagle-smoke-${suffix}-password`;
 const users = [];
 for (const prefix of ['owner', 'other']) {
   const email = `${prefix}.${suffix}@smoke.invalid`;
+  const username = `${prefix}-${suffix}`;
   const created = await api('/api/admin/users', {
     method: 'POST',
     cookie: adminCookie,
-    body: { email, password, role: 'USER' },
+    body: { email, username, password, role: 'USER' },
   });
   if (created.response.status !== 201) throw new Error(`创建 ${prefix} 用户失败`);
   await delay(150);
-  users.push({ email, cookie: await login(email, password) });
+  users.push({ email, username, cookie: await login(email, password) });
 }
 
 const [owner, other] = users;
@@ -151,12 +152,22 @@ const original = await fetch(`${baseUrl}${asset.originalUrl}`, {
 if (!original.ok || (await original.arrayBuffer()).byteLength !== png.byteLength) {
   throw new Error('原文件鉴权读取失败');
 }
-const crossOwnerAsset = await api(`/api/eagle/assets/${assetId}`, { cookie: other.cookie });
-if (crossOwnerAsset.response.status !== 404) throw new Error('跨用户读取素材没有返回 404');
-const crossOwnerMedia = await fetch(`${baseUrl}${asset.originalUrl}`, {
+const sharedAsset = await api(`/api/eagle/assets/${assetId}`, { cookie: other.cookie });
+if (!sharedAsset.response.ok || sharedAsset.payload?.uploadedByUsername !== owner.username) {
+  throw new Error('其他成员未能在共享素材库中看到素材及其上传者用户名');
+}
+const sharedMedia = await fetch(`${baseUrl}${asset.originalUrl}`, {
   headers: { cookie: other.cookie },
 });
-if (crossOwnerMedia.status !== 404) throw new Error('跨用户读取原文件没有返回 404');
+if (!sharedMedia.ok) throw new Error('其他成员读取共享素材原文件失败');
+const forbiddenTrash = await api('/api/eagle/assets/trash', {
+  method: 'POST',
+  cookie: other.cookie,
+  body: { assetIds: [assetId] },
+});
+if (forbiddenTrash.response.status !== 403) {
+  throw new Error(`非上传者删除他人素材应返回 403，实际为 ${forbiddenTrash.response.status}`);
+}
 
 const tag = await api('/api/eagle/tags', {
   method: 'POST',
@@ -232,16 +243,6 @@ const processingSettings = await api('/api/admin/eagle-processing/settings', {
 if (!processingSettings.response.ok || processingSettings.payload?.timeZone !== 'Asia/Shanghai')
   throw new Error('管理员处理设置保存失败');
 
-const importerPat = await api('/api/tokens', {
-  method: 'POST',
-  cookie: owner.cookie,
-  body: {
-    name: 'importer-smoke',
-    scopes: ['import:read', 'import:write', 'asset:write'],
-  },
-});
-if (importerPat.response.status !== 201) throw new Error('导入器 PAT 创建失败');
-const importerToken = importerPat.payload?.token;
 const importSha256 = createHash('sha256').update(png).digest('hex');
 const sourceItemId = `source-${suffix}`;
 const externalLibraryId = `library-${suffix}`;
@@ -249,7 +250,7 @@ const externalLibraryId = `library-${suffix}`;
 async function createImportRun(annotation) {
   const createdRun = await api('/api/eagle/imports', {
     method: 'POST',
-    bearer: importerToken,
+    cookie: owner.cookie,
     body: {
       idempotencyKey: `run-${suffix}-${annotation}`,
       manifestVersion: 2,
@@ -264,7 +265,7 @@ async function createImportRun(annotation) {
   const runId = createdRun.payload.id;
   const staged = await api(`/api/eagle/imports/${runId}/manifest/chunks`, {
     method: 'POST',
-    bearer: importerToken,
+    cookie: owner.cookie,
     body: {
       manifestVersion: 2,
       chunkKey: 'items-00001',
@@ -296,7 +297,7 @@ async function createImportRun(annotation) {
   if (staged.response.status !== 201) throw new Error('提交导入清单失败');
   const preflight = await api(`/api/eagle/imports/${runId}/preflight`, {
     method: 'POST',
-    bearer: importerToken,
+    cookie: owner.cookie,
   });
   if (preflight.response.status !== 201) throw new Error('导入预检失败');
   return { runId, preflight: preflight.payload };
@@ -307,18 +308,18 @@ if (firstImport.preflight.newItemCount !== 1 || firstImport.preflight.uploadItem
   throw new Error('首次导入没有被识别为新增素材');
 }
 const importItems = await api(`/api/eagle/imports/${firstImport.runId}/items?status=STAGED`, {
-  bearer: importerToken,
+  cookie: owner.cookie,
 });
 const importItem = importItems.payload?.items?.[0];
 if (!importItem) throw new Error('导入任务缺少待上传项');
 const importUpload = await api(
   `/api/eagle/imports/${firstImport.runId}/items/${importItem.id}/upload`,
-  { method: 'POST', bearer: importerToken },
+  { method: 'POST', cookie: owner.cookie },
 );
 if (importUpload.response.status !== 201) throw new Error('导入项发起上传失败');
 const importSigned = await api(`/api/eagle/uploads/${importUpload.payload.id}/parts/1`, {
   method: 'POST',
-  bearer: importerToken,
+  cookie: owner.cookie,
   body: {},
 });
 const importPart = await fetch(importSigned.payload.uploadUrl, { method: 'PUT', body: png });
@@ -326,19 +327,19 @@ const importEtag = importPart.headers.get('etag');
 if (!importPart.ok || !importEtag) throw new Error('导入项上传分片失败');
 const importCompleted = await api(`/api/eagle/uploads/${importUpload.payload.id}/complete`, {
   method: 'POST',
-  bearer: importerToken,
+  cookie: owner.cookie,
   body: { parts: [{ partNumber: 1, etag: importEtag }] },
 });
 if (![201, 202].includes(importCompleted.response.status)) throw new Error('导入项完成上传失败');
 const importedAssetId =
   typeof importCompleted.payload?.assetId === 'string'
     ? importCompleted.payload.assetId
-    : await waitForUpload(importUpload.payload.id, { bearer: importerToken });
+    : await waitForUpload(importUpload.payload.id, { cookie: owner.cookie });
 const retiredFinish = await api(
   `/api/eagle/imports/${firstImport.runId}/items/${importItem.id}/finish`,
   {
     method: 'POST',
-    bearer: importerToken,
+    cookie: owner.cookie,
     body: { assetId: importedAssetId },
   },
 );
@@ -359,21 +360,5 @@ if (
 ) {
   throw new Error('增量元数据没有正确写入素材');
 }
-const crossOwnerRun = await api(`/api/eagle/imports/${firstImport.runId}`, {
-  cookie: other.cookie,
-});
-if (crossOwnerRun.response.status !== 404) throw new Error('跨用户读取导入任务没有返回 404');
-
-const readOnlyPat = await api('/api/tokens', {
-  method: 'POST',
-  cookie: owner.cookie,
-  body: { name: 'read-only-smoke', scopes: ['import:read'] },
-});
-const rejectedUpload = await api('/api/eagle/uploads', {
-  method: 'POST',
-  bearer: readOnlyPat.payload?.token,
-  body: { originalName: 'blocked.png', mimeType: 'image/png', size: 1 },
-});
-if (rejectedUpload.response.status !== 403) throw new Error('只读 PAT 错误获得了上传权限');
 
 process.stdout.write(`SekerGallery domain smoke passed: ${assetId}\n`);

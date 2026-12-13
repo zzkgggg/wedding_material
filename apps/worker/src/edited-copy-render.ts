@@ -39,7 +39,7 @@ export async function renderEditedCopy(
   const source = await db.eagleAsset.findFirst({ where });
   if (!row || !source || source.rowVersion !== row.sourceRowVersion)
     throw new Error('EDIT_SOURCE_CHANGED');
-  assertOwnedObjectKey(job.ownerId, source.originalObjectKey);
+  assertOwnedObjectKey(job.ownerId, source.originalObjectKey, source.uploadedById);
   const recipe = readPhotoEditRecipe(row.recipe);
   const outputFormat = editedOutputFormat(
     source.mimeType,
@@ -121,6 +121,7 @@ export async function renderEditedCopy(
           data: {
             id,
             ownerId: job.ownerId,
+            uploadedById: row.createdByUserId ?? source.uploadedById ?? job.ownerId,
             libraryMode: job.libraryMode,
             originalName: name,
             displayName: name,

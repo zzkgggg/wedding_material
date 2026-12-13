@@ -32,18 +32,13 @@ test('ships a minimal Manifest V3 extension with durable queue permissions', asy
   assert.equal(manifest.content_security_policy.extension_pages.includes('http'), false);
 });
 
-test('uses the same PAT prefix as the SekerGallery authentication boundary', async () => {
-  const authConstants = await readFile(
-    new URL('../../../apps/api/src/auth/auth.constants.ts', import.meta.url),
-    'utf8',
-  );
+test('uses the canonical extension token prefix consistently', async () => {
   const extensionSurfaces = await Promise.all(
     ['../src/api-client.js', '../src/options.js', '../src/queue-runner.js', '../options.html'].map(
       (path) => readFile(new URL(path, import.meta.url), 'utf8'),
     ),
   );
 
-  assert.match(authConstants, /PAT_PREFIX = 'sea_pat_'/);
   for (const source of extensionSurfaces) {
     assert.match(source, /sea_pat_/);
     assert.doesNotMatch(source, /seg_pat_/);

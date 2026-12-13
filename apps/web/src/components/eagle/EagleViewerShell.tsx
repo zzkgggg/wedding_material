@@ -221,10 +221,12 @@ export function eagleViewerMetadata(asset: {
   format: string;
   width: number | null;
   height: number | null;
+  uploadedByUsername?: string;
 }) {
   return [
     asset.format.toUpperCase(),
     asset.width && asset.height ? `${asset.width} × ${asset.height}` : '',
+    asset.uploadedByUsername ? t('上传者：{{value1}}', { value1: asset.uploadedByUsername }) : '',
   ]
     .filter(Boolean)
     .join(' · ');

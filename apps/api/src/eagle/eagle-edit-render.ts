@@ -38,6 +38,7 @@ export async function createEditRender(
   includePrivate: boolean,
   transaction?: Prisma.TransactionClient,
   commandOperationId?: string,
+  actorUserId?: string,
 ) {
   const recipe = validatedEditRecipe(input.recipe);
   if (recipe.edits.watermark !== 'none' && !findWatermark(recipe.edits.watermark))
@@ -104,6 +105,7 @@ export async function createEditRender(
         processorVersion: `edit-v1:${intent}`,
         editRender: {
           create: {
+            createdByUserId: actorUserId ?? ownerId,
             requestId: input.requestId,
             sourceRowVersion: input.rowVersion,
             lut: input.lut,

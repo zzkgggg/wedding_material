@@ -2,18 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { AccessAuthGuard } from '../auth/access-auth.guard';
-import { BrowserOrPatOriginGuard } from '../auth/browser-or-pat-origin.guard';
-import { PatScopeGuard } from '../auth/pat-scope.guard';
-import { REQUIRED_PAT_SCOPES } from '../auth/required-scopes';
+import { BrowserOriginGuard } from '../auth/browser-origin.guard';
+import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { EagleBrowserCaptureController } from './eagle-browser-capture.controller';
 
-test('browser capture endpoints require authentication and the least-privilege PAT scope', () => {
+test('browser capture endpoints require browser authentication', () => {
   assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, EagleBrowserCaptureController), [
     AccessAuthGuard,
-    PatScopeGuard,
-  ]);
-  assert.deepEqual(Reflect.getMetadata(REQUIRED_PAT_SCOPES, EagleBrowserCaptureController), [
-    'capture:write',
+    BrowserPrincipalGuard,
   ]);
 });
 
@@ -22,6 +18,6 @@ test('browser capture keeps origin checks on every state-changing endpoint', () 
     const handler = Object.getOwnPropertyDescriptor(EagleBrowserCaptureController.prototype, name)
       ?.value as object | undefined;
     assert.ok(handler);
-    assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOrPatOriginGuard]);
+    assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOriginGuard]);
   }
 });

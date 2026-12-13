@@ -100,13 +100,13 @@ void test('standalone schema contains independent auth and Eagle roots', async (
   for (const required of [
     'model User',
     'model RefreshToken',
-    'model PersonalAccessToken',
     'model EagleAsset',
     'model EagleExternalLibrary',
     'model EagleImportRun',
   ]) {
     assert.equal(schema.includes(required), true, `schema is missing: ${required}`);
   }
+  assert.equal(schema.includes('model PersonalAccessToken'), false);
 });
 
 void test('scale migration keeps active gallery ordering and color search indexable', async () => {
@@ -118,17 +118,18 @@ void test('scale migration keeps active gallery ordering and color search indexa
   assert.match(migration, /ON "EagleAssetColorSwatch"\("ownerId", "labL", "labA", "labB"\)/);
 });
 
-void test('PAT schema and migration remove calendar expiry without removing revocation', async () => {
+void test('shared library schema tracks user username and asset uploader without PAT model', async () => {
   const schema = await schemaText();
-  const patModel = schema.match(/model PersonalAccessToken \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(patModel);
-  assert.match(patModel, /expiresAt\s+DateTime\?/);
-  assert.match(patModel, /revokedAt\s+DateTime\?/);
+  assert.equal(schema.includes('model PersonalAccessToken'), false);
+  const userModel = schema.match(/model User \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(userModel);
+  assert.match(userModel, /\busername\s+String\b/);
+  const assetModel = schema.match(/model EagleAsset \{[\s\S]*?\n\}/)?.[0];
+  assert.ok(assetModel);
+  assert.match(assetModel, /\buploadedById\s+String\??\b/);
 
   const migration = await permanentPatMigrationText();
   assert.match(migration, /ALTER COLUMN "expiresAt" DROP NOT NULL/);
-  assert.match(migration, /UPDATE "PersonalAccessToken"\s+SET "expiresAt" = NULL/);
-  assert.doesNotMatch(migration, /SET "revokedAt"/);
 });
 
 void test('manual tag recency is owner-scoped and backfilled only from user assignments', async () => {

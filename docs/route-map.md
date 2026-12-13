@@ -14,11 +14,10 @@
 
 ## 认证与账号
 
-| 前缀                           | 路由                                                                                                                         | 职责                                             |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `auth.controller.ts`（无前缀） | `POST auth/login`、`auth/refresh`、`auth/logout`；`GET auth/me`；`GET/PUT auth/privacy-visibility`；`PATCH auth/me/password` | 会话、PAT 主体、唯一私密可见性偏好、改密         |
-| 同上（管理员）                 | `POST admin/users`；`PATCH admin/users/:userId/password`、`admin/users/:userId/disabled`                                     | 管理员建号与停用                                 |
-| 同上（PAT）                    | `GET tokens`、`POST tokens`、`DELETE tokens/current`、`DELETE tokens/:tokenId`                                               | PAT 管理；scope 为 `agent:read`／`agent:suggest` |
+| 前缀                           | 路由                                                                                                                                                   | 职责                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `auth.controller.ts`（无前缀） | `POST auth/login`、`auth/refresh`、`auth/logout`；`GET auth/me`；`GET/PUT auth/privacy-visibility`；`PATCH auth/me/username`、`PATCH auth/me/password` | 会话、用户名修改、唯一私密可见性偏好、改密 |
+| 同上（管理员）                 | `POST admin/users`；`PATCH admin/users/:userId/password`、`admin/users/:userId/disabled`                                                               | 管理员建号（含用户名）与停用               |
 
 ## 素材图库（`eagle`）
 
@@ -53,7 +52,6 @@
 | ------------------------------ | -------------------------------- | ---------------------------------------- |
 | `workspace-changes.controller` | `GET library/changes`            | 界面变化发现；只返回 `MATERIAL` 一个范围 |
 | `health.controller.ts`         | `GET health`、`GET health/ready` | 存活与就绪                               |
-| `backup.controller.ts`         | `GET backup/status`              | 备份状态（管理员只读投影）               |
 | `csp-report.controller.ts`     | `POST security/csp-report`       | CSP 上报                                 |
 
 ## 改路由时注意

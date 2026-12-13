@@ -19,16 +19,17 @@ const BATCH = 16;
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, type LibraryMode } from '@prisma/client';
+import { Prisma, type LibraryMode, type UserRole } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { DUPLICATE_GROUPING_VERSION } from '@sekereagle/library-core';
 import { PrismaService } from '../prisma/prisma.service';
 import { ObjectStorageService } from '../storage/object-storage.service';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import { LIBRARY_MODE } from './library-mode';
 import { lockOwnerPrivacyProjection, syncAssetPrivacy } from './eagle-privacy.service';
 import { assetListInclude, serializeAssetList } from './eagle-asset-projection';
@@ -252,12 +253,13 @@ export class EagleDuplicateService {
     kind: string,
     inputIds: string[],
   ) {
+    const ownerId = libraryOwnerIdOf(principal);
     const existing = await tx.eagleAssetOperation.findUnique({
-      where: { id, ownerId: principal.sub, libraryMode: this.libraryMode },
+      where: { id, ownerId, libraryMode: this.libraryMode },
     });
     if (!existing) return null;
     if (
-      existing.ownerId !== principal.sub ||
+      existing.ownerId !== ownerId ||
       existing.libraryMode !== this.libraryMode ||
       (existing.isPrivate && !principal.canViewPrivate)
     )
@@ -266,7 +268,7 @@ export class EagleDuplicateService {
       throw new ConflictException('操作标识与选择不一致。');
     if (kind === 'DUPLICATE_CLEANUP') {
       const items = await tx.eagleAssetOperationItem.findMany({
-        where: { operationId: id, ownerId: principal.sub, libraryMode: this.libraryMode },
+        where: { operationId: id, ownerId, libraryMode: this.libraryMode },
         select: { assetIds: true, snapshots: true },
       });
       return {
@@ -297,6 +299,7 @@ export class EagleDuplicateService {
     }>,
   ) {
     if (!items.length) return { operationId: null };
+    const ownerId = libraryOwnerIdOf(principal);
     const privateUntil =
       isPrivate && principal.privacyVisibleUntil ? new Date(principal.privacyVisibleUntil) : null;
     if (isPrivate && (!privateUntil || privateUntil <= new Date()))
@@ -305,7 +308,8 @@ export class EagleDuplicateService {
       await tx.eagleAssetOperation.create({
         data: {
           id,
-          ownerId: principal.sub,
+          ownerId,
+          actorUserId: principal.sub,
           libraryMode: this.libraryMode,
           kind,
           inputIds,
@@ -329,7 +333,7 @@ export class EagleDuplicateService {
           snapshots: libraryCommandPayload(item.snapshots),
           id: randomUUID(),
           operationId: id,
-          ownerId: principal.sub,
+          ownerId,
           libraryMode: this.libraryMode,
           ordinal: offset + index,
         })),
@@ -351,14 +355,15 @@ export class EagleDuplicateService {
     return { operationId: id };
   }
   async scan(principal: AuthPrincipal, id: string, onlyIfUnattempted = false) {
+    const ownerId = libraryOwnerIdOf(principal);
     return this.prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`duplicate-scan-admission:${principal.sub}:${this.libraryMode}`}, 0))::text`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`duplicate-scan-admission:${ownerId}:${this.libraryMode}`}, 0))::text`;
         const existing = await this.existing(tx, principal, id, 'DUPLICATE_SCAN', []);
         if (existing) return existing;
         const active = await tx.eagleAssetOperation.findFirst({
           where: {
-            ownerId: principal.sub,
+            ownerId,
             libraryMode: this.libraryMode,
             kind: 'DUPLICATE_SCAN',
             isPrivate: principal.canViewPrivate,
@@ -370,7 +375,7 @@ export class EagleDuplicateService {
           onlyIfUnattempted &&
           (await tx.eagleAssetOperationItem.findFirst({
             where: {
-              ownerId: principal.sub,
+              ownerId,
               libraryMode: this.libraryMode,
               operation: { kind: 'DUPLICATE_SCAN', isPrivate: principal.canViewPrivate },
               snapshots: { path: ['version'], equals: DUPLICATE_GROUPING_VERSION },
@@ -392,6 +397,7 @@ export class EagleDuplicateService {
     );
   }
   async cleanup(principal: AuthPrincipal, input: DuplicateActionDto) {
+    const ownerId = libraryOwnerIdOf(principal);
     if ((input.allExact || input.allVerified || input.signatures?.length) && !input.revision)
       throw new BadRequestException('请先确认当前查重结果。');
     const request = [
@@ -411,7 +417,7 @@ export class EagleDuplicateService {
       request[0] = digest([request[0], input.filters, input.keepOverrides]);
     return this.prisma.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${principal.sub}:${this.libraryMode}:${input.operationId}`}, 0))::text`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${ownerId}:${this.libraryMode}:${input.operationId}`}, 0))::text`;
         const existing = await this.existing(
           tx,
           principal,
@@ -438,10 +444,11 @@ export class EagleDuplicateService {
     principal: AuthPrincipal,
     input: DuplicateActionDto,
   ) {
+    const ownerId = libraryOwnerIdOf(principal);
     const state = await filterDuplicateReview(
       tx,
-      await this.read(tx, principal.sub, principal.canViewPrivate),
-      principal.sub,
+      await this.read(tx, ownerId, principal.canViewPrivate),
+      ownerId,
       this.libraryMode,
       principal.canViewPrivate,
       input.filters ?? {},
@@ -521,7 +528,7 @@ export class EagleDuplicateService {
     ))
       for (const row of await resolveEagleTrashTargets(
         tx,
-        { ownerId: principal.sub, libraryMode: this.libraryMode },
+        { ownerId, libraryMode: this.libraryMode },
         batchRows,
         false,
         principal.canViewPrivate,
@@ -540,7 +547,7 @@ export class EagleDuplicateService {
     )) {
       const rows = await tx.eagleAsset.findMany({
         where: {
-          ...this.inLibrary(principal.sub, principal.canViewPrivate),
+          ...this.inLibrary(ownerId, principal.canViewPrivate),
           id: { in: batchRows },
         },
         select: { id: true, livePhotoIdentifier: true, livePhotoRole: true },
@@ -670,22 +677,45 @@ export class EagleDuplicateService {
     });
   }
   /** Business rules only; the operation executor owns the transaction, actor, lease and receipts. */
-  async applyCleanupBatch(tx: Prisma.TransactionClient, items: Item[]) {
+  async applyCleanupBatch(
+    tx: Prisma.TransactionClient,
+    items: Item[],
+    actor?: { id: string; role?: UserRole },
+  ) {
     if (items.some((item) => (item.snapshots as { kind?: string }).kind === 'prepare-cleanup')) {
       for (const item of items) {
         const snapshot = item.snapshots as unknown as CleanupPreparationSnapshot;
         if (snapshot.kind !== 'prepare-cleanup') {
-          await this.executeCleanupItem(tx, item);
+          await this.executeCleanupItem(tx, item, actor);
           continue;
         }
         const principal = {
-          sub: item.ownerId,
+          sub: actor?.id ?? item.operation.actorUserId ?? item.ownerId,
+          libraryOwnerId: item.ownerId,
+          role: actor?.role,
           canViewPrivate: item.operation.isPrivate,
         } as AuthPrincipal;
         const prepared = await this.prepareCleanup(tx, principal, snapshot.input);
         await this.expandPreparedItems(tx, item, prepared);
       }
       return;
+    }
+    const actorUploaderId = actor?.role && actor.role !== 'ADMIN' ? actor.id : undefined;
+    if (actorUploaderId) {
+      const removeIds = items.flatMap((item) => {
+        const snapshot = item.snapshots as unknown as CleanupSnapshot;
+        return snapshot.resources.map((row) => row.id);
+      });
+      const forbidden = await tx.eagleAsset.findFirst({
+        where: {
+          ownerId: items[0]!.ownerId,
+          libraryMode: this.libraryMode,
+          id: { in: removeIds },
+          uploadedById: { not: actorUploaderId },
+        },
+        select: { id: true },
+      });
+      if (forbidden) throw new ForbiddenException('只能删除或清理自己上传的素材。');
     }
     if (
       items.length > 1 &&
@@ -696,10 +726,28 @@ export class EagleDuplicateService {
       ))
     )
       return;
-    for (const item of items) await this.executeCleanupItem(tx, item);
+    for (const item of items) await this.executeCleanupItem(tx, item, actor);
   }
-  private async executeCleanupItem(tx: Prisma.TransactionClient, item: Item) {
+  private async executeCleanupItem(
+    tx: Prisma.TransactionClient,
+    item: Item,
+    actor?: { id: string; role?: UserRole },
+  ) {
     const snapshot = item.snapshots as unknown as CleanupSnapshot;
+    const actorUploaderId = actor?.role && actor.role !== 'ADMIN' ? actor.id : undefined;
+    if (actorUploaderId) {
+      const removeIds = snapshot.resources.map((row) => row.id);
+      const forbidden = await tx.eagleAsset.findFirst({
+        where: {
+          ownerId: item.ownerId,
+          libraryMode: this.libraryMode,
+          id: { in: removeIds },
+          uploadedById: { not: actorUploaderId },
+        },
+        select: { id: true },
+      });
+      if (forbidden) throw new ForbiddenException('只能删除或清理自己上传的素材。');
+    }
     const expected = [...snapshot.resources, ...snapshot.keepers],
       ids = expected.map((r) => r.id).sort();
     await tx.$queryRaw`SELECT id FROM "EagleAsset" WHERE "ownerId"=${item.ownerId} AND "libraryMode"=${this.libraryMode}::"LibraryMode" AND id=ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;

@@ -13,13 +13,12 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import { LIBRARY_MODE } from './library-mode';
-import { ApiBearerAuth, ApiCookieAuth, ApiTags, ApiCreatedResponse } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiTags, ApiCreatedResponse } from '@nestjs/swagger';
 import { AccessAuthGuard } from '../auth/access-auth.guard';
-import { BrowserOrPatOriginGuard } from '../auth/browser-or-pat-origin.guard';
+import { BrowserOriginGuard } from '../auth/browser-origin.guard';
+import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
-import { PatScopeGuard } from '../auth/pat-scope.guard';
-import { RequirePatScopes } from '../auth/required-scopes';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import {
   CheckUploadContentBatchDto,
   CheckUploadContentBatchResultDto,
@@ -37,11 +36,9 @@ import { EagleUploadService } from './eagle-upload.service';
 
 @ApiTags('eagle-uploads')
 @ApiCookieAuth()
-@ApiBearerAuth()
 @SetMetadata(LIBRARY_MODE, 'MATERIAL')
 @Controller('eagle/uploads')
-@UseGuards(AccessAuthGuard, PatScopeGuard)
-@RequirePatScopes('asset:write')
+@UseGuards(AccessAuthGuard, BrowserPrincipalGuard)
 export class EagleUploadController {
   constructor(
     private readonly uploads: EagleUploadService,
@@ -49,30 +46,39 @@ export class EagleUploadController {
   ) {}
 
   @Post()
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   initiate(@CurrentPrincipal() principal: AuthPrincipal, @Body() input: InitiateEagleUploadDto) {
-    return this.uploads.initiate(principal.sub, input, principal.canViewPrivate === true);
+    return this.uploads.initiate(
+      libraryOwnerIdOf(principal),
+      input,
+      principal.canViewPrivate === true,
+      principal.sub,
+    );
   }
 
   @Post('check-content')
   @ApiCreatedResponse({ type: CheckUploadContentResultDto })
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   checkContent(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: CheckUploadContentDto,
   ): Promise<CheckUploadContentResultDto> {
-    return this.uploads.checkContent(principal.sub, input, principal.canViewPrivate === true);
+    return this.uploads.checkContent(
+      libraryOwnerIdOf(principal),
+      input,
+      principal.canViewPrivate === true,
+    );
   }
 
   @Post('check-content-batch')
   @ApiCreatedResponse({ type: CheckUploadContentBatchResultDto })
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   checkContentBatch(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: CheckUploadContentBatchDto,
   ): Promise<CheckUploadContentBatchResultDto> {
     return this.uploads.checkContentBatch(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       input.items,
       principal.canViewPrivate === true,
     );
@@ -80,12 +86,12 @@ export class EagleUploadController {
 
   @Post('status-batch')
   @ApiCreatedResponse({ type: UploadStatusBatchResultDto })
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   getStatusBatch(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: UploadStatusBatchDto,
   ): Promise<UploadStatusBatchResultDto> {
-    return this.uploads.getSessions(principal.sub, input.uploadSessionIds);
+    return this.uploads.getSessions(libraryOwnerIdOf(principal), input.uploadSessionIds);
   }
 
   @Get(':uploadSessionId')
@@ -93,28 +99,32 @@ export class EagleUploadController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('uploadSessionId', new ParseUUIDPipe({ version: '4' })) uploadSessionId: string,
   ) {
-    return this.uploads.getSession(principal.sub, uploadSessionId);
+    return this.uploads.getSession(libraryOwnerIdOf(principal), uploadSessionId);
   }
 
   @Post(':uploadSessionId/parts')
   @ApiCreatedResponse({ type: PresignUploadPartsResultDto })
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   presignParts(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('uploadSessionId', new ParseUUIDPipe({ version: '4' })) uploadSessionId: string,
     @Body() input: PresignUploadPartsDto,
   ): Promise<PresignUploadPartsResultDto> {
-    return this.uploads.presignParts(principal.sub, uploadSessionId, input.partNumbers);
+    return this.uploads.presignParts(
+      libraryOwnerIdOf(principal),
+      uploadSessionId,
+      input.partNumbers,
+    );
   }
 
   @Post(':uploadSessionId/parts/:partNumber')
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   presignPart(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('uploadSessionId', new ParseUUIDPipe({ version: '4' })) uploadSessionId: string,
     @Param('partNumber', ParseIntPipe) partNumber: number,
   ) {
-    return this.uploads.presignPart(principal.sub, uploadSessionId, partNumber);
+    return this.uploads.presignPart(libraryOwnerIdOf(principal), uploadSessionId, partNumber);
   }
 
   @Get(':uploadSessionId/parts')
@@ -122,25 +132,26 @@ export class EagleUploadController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('uploadSessionId', new ParseUUIDPipe({ version: '4' })) uploadSessionId: string,
   ) {
-    return this.uploads.listParts(principal.sub, uploadSessionId);
+    return this.uploads.listParts(libraryOwnerIdOf(principal), uploadSessionId);
   }
 
   @Post(':uploadSessionId/complete')
   @HttpCode(202)
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   async complete(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('uploadSessionId', new ParseUUIDPipe({ version: '4' })) uploadSessionId: string,
     @Body() input: CompleteEagleUploadDto,
   ) {
+    const ownerId = libraryOwnerIdOf(principal);
     try {
       // The HTTP request only assembles the object and accepts the finalization job.
       // Inspection and publication run in the independent operations process.
-      return await this.uploads.complete(principal.sub, uploadSessionId, input);
+      return await this.uploads.complete(ownerId, uploadSessionId, input);
     } catch (error) {
       const permanent = error instanceof BadRequestException;
       await this.imports
-        .markUploadFailed(principal.sub, uploadSessionId, error, {
+        .markUploadFailed(ownerId, uploadSessionId, error, {
           terminal: permanent,
           permanent,
         })
@@ -150,11 +161,11 @@ export class EagleUploadController {
   }
 
   @Delete(':uploadSessionId')
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   abort(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('uploadSessionId', new ParseUUIDPipe({ version: '4' })) uploadSessionId: string,
   ) {
-    return this.uploads.abort(principal.sub, uploadSessionId);
+    return this.uploads.abort(libraryOwnerIdOf(principal), uploadSessionId);
   }
 }

@@ -48,6 +48,7 @@ test('media lookup stays owner-scoped, hides private assets and remains availabl
       originalName: true,
       mimeType: true,
       byteSize: true,
+      uploadedById: true,
     },
   });
   assert.equal((objectOptions as { abortSignal: AbortSignal }).abortSignal, abort.signal);

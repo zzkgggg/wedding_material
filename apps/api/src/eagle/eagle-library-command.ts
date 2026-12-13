@@ -1,9 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { LibraryMode, Prisma } from '@prisma/client';
+import type { LibraryMode, Prisma, UserRole } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 
 export interface LibraryCommandContext {
   ownerId: string;
+  actorUserId?: string;
+  actorRole?: UserRole;
   operationId: string;
   libraryMode: LibraryMode;
   includePrivate: boolean;

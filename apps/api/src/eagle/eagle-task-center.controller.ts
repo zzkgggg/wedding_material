@@ -23,7 +23,7 @@ import { AccessAuthGuard } from '../auth/access-auth.guard';
 import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { BrowserOriginGuard } from '../auth/browser-origin.guard';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import { LIBRARY_MODE } from './library-mode';
 import { EagleAssetOperationService } from './eagle-asset-operations.service';
 import { EagleTaskCenterService } from './eagle-task-center.service';
@@ -67,7 +67,7 @@ export class EagleTaskCenterController {
   @Get()
   overview(@CurrentPrincipal() principal: AuthPrincipal) {
     return this.tasks.overview(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       principal.canViewPrivate,
       'ACTIVE',
       principal.role === 'ADMIN',
@@ -75,16 +75,16 @@ export class EagleTaskCenterController {
   }
   @Get('history')
   history(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.tasks.overview(principal.sub, principal.canViewPrivate, 'HISTORY');
+    return this.tasks.overview(libraryOwnerIdOf(principal), principal.canViewPrivate, 'HISTORY');
   }
   @Get('events')
   events(@CurrentPrincipal() principal: AuthPrincipal, @Query() query: TaskEventsQueryDto) {
-    return this.tasks.events(principal.sub, query.family, principal.canViewPrivate);
+    return this.tasks.events(libraryOwnerIdOf(principal), query.family, principal.canViewPrivate);
   }
   @Patch('policy')
   @UseGuards(BrowserOriginGuard)
   policy(@CurrentPrincipal() principal: AuthPrincipal, @Body() input: TaskPolicyDto) {
-    return this.tasks.policy(principal.sub, input);
+    return this.tasks.policy(libraryOwnerIdOf(principal), input);
   }
   @Post('retry')
   @HttpCode(202)
@@ -103,6 +103,6 @@ export class EagleTaskCenterController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: UpdateEagleProcessingSettingsDto,
   ) {
-    return this.processing.updateSettings(principal.sub, input);
+    return this.processing.updateSettings(libraryOwnerIdOf(principal), input);
   }
 }

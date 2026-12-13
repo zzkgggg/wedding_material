@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, type User } from '@prisma/client';
@@ -6,6 +6,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { REFRESH_COOKIE_NAME } from './auth.constants';
 import type { AuthPrincipal, BrowserSession } from './auth.types';
+import {
+  LibraryWorkspaceOwnerService,
+  SHARED_LIBRARY_OWNER_KEY,
+} from './library-workspace-owner.service';
+import { defaultUsernameFromEmail } from './password.service';
 
 interface AccessPayload {
   sub: string;
@@ -22,6 +27,7 @@ export class SessionTokenService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    @Optional() private readonly workspaceOwner?: LibraryWorkspaceOwnerService,
   ) {}
 
   async createSession(user: User, familyId: string = randomUUID()): Promise<BrowserSession> {
@@ -52,7 +58,12 @@ export class SessionTokenService {
     return {
       accessToken: await this.signAccessToken(user, familyId),
       refreshToken,
-      user: { id: user.id, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username || defaultUsernameFromEmail(user.email),
+        role: user.role,
+      },
     };
   }
 
@@ -127,23 +138,33 @@ export class SessionTokenService {
     ) {
       throw new UnauthorizedException('访问令牌类型无效。');
     }
-    // A single authoritative snapshot for account and session; never cache revocation.
+    // A single authoritative snapshot for account, session, and shared library owner.
     const [user] = await this.prisma.$queryRaw<
-      Array<Pick<User, 'id' | 'email' | 'role' | 'authVersion'>>
+      Array<
+        Pick<User, 'id' | 'email' | 'role' | 'authVersion'> & {
+          username?: string | null;
+          libraryOwnerId?: string | null;
+        }
+      >
     >(Prisma.sql`
-      SELECT u.id,u.email,u.role,u."authVersion" FROM "User" u
+      SELECT u.id,u.email,u.username,u.role,u."authVersion",
+        (SELECT d.value FROM "AppDeploymentIdentity" d WHERE d.id=${SHARED_LIBRARY_OWNER_KEY}) AS "libraryOwnerId"
+      FROM "User" u
       WHERE u.id=${payload.sub} AND u."disabledAt" IS NULL AND u."authVersion"=${payload.authVersion}
         AND EXISTS (SELECT 1 FROM "RefreshToken" r WHERE r."userId"=u.id
           AND r."familyId"=${payload.sessionFamilyId} AND r."revokedAt" IS NULL AND r."expiresAt">${new Date()})
     `);
     if (!user) throw new UnauthorizedException('登录状态已失效。');
+    const libraryOwnerId =
+      user.libraryOwnerId ?? (await this.workspaceOwner?.resolve(user.id)) ?? user.id;
     return {
       sub: user.id,
+      libraryOwnerId,
       email: user.email,
+      username: user.username || defaultUsernameFromEmail(user.email),
       role: user.role,
       authVersion: user.authVersion,
       kind: 'browser',
-      scopes: [],
       canViewPrivate: false,
       privacyVisibleUntil: null,
     };

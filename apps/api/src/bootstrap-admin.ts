@@ -8,6 +8,7 @@ import { PrismaService } from './prisma/prisma.service';
 async function bootstrapAdmin(): Promise<void> {
   const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase() ?? '';
   const password = process.env.BOOTSTRAP_ADMIN_PASSWORD ?? '';
+  const username = process.env.BOOTSTRAP_ADMIN_USERNAME?.trim() || undefined;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     throw new Error('BOOTSTRAP_ADMIN_EMAIL 格式无效');
   }
@@ -21,8 +22,12 @@ async function bootstrapAdmin(): Promise<void> {
     if ((await prisma.user.count()) !== 0) {
       throw new Error('数据库已经存在用户，拒绝再次执行管理员 bootstrap');
     }
-    const user = await app.get(PasswordService).createUser(email, password, UserRole.ADMIN);
-    process.stdout.write(`Created SekerGallery admin: ${user.email} (${user.id})\n`);
+    const user = await app
+      .get(PasswordService)
+      .createUser(email, password, UserRole.ADMIN, username);
+    process.stdout.write(
+      `Created SekerGallery admin: ${user.username} <${user.email}> (${user.id})\n`,
+    );
   } finally {
     await app.close();
   }

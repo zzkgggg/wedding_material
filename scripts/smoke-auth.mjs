@@ -50,12 +50,14 @@ const newPassword = `New-smoke-${suffix}-password`;
 const created = await api('/api/admin/users', {
   method: 'POST',
   cookie: adminCookie,
-  body: { email, password: oldPassword, role: 'USER' },
+  body: { email, username: `smoke-user-${suffix}`, password: oldPassword, role: 'USER' },
 });
 if (created.response.status !== 201)
   throw new Error(`创建测试用户失败: ${created.response.status}`);
 const userId = created.payload?.user?.id;
 if (typeof userId !== 'string') throw new Error('创建用户响应缺少 user.id');
+if (created.payload?.user?.username !== `smoke-user-${suffix}`)
+  throw new Error('创建用户响应缺少正确的 user.username');
 
 const userLogin = await api('/api/auth/login', {
   method: 'POST',
@@ -85,18 +87,20 @@ if (!freshLogin.response.ok)
   throw new Error(`重登录后测试用户登录失败: ${freshLogin.response.status}`);
 const freshUserCookie = cookiesFrom(freshLogin.response);
 
-const createdPat = await api('/api/tokens', {
-  method: 'POST',
+const renamed = await api('/api/auth/me/username', {
+  method: 'PATCH',
   cookie: freshUserCookie,
-  body: { name: 'smoke', scopes: ['import:read'] },
+  body: { username: `renamed-${suffix}` },
 });
-const pat = createdPat.payload?.token;
-if (createdPat.response.status !== 201 || typeof pat !== 'string') throw new Error('PAT 创建失败');
+if (!renamed.response.ok || renamed.payload?.user?.username !== `renamed-${suffix}`)
+  throw new Error(`修改用户名失败: ${renamed.response.status}`);
 
-const patMe = await api('/api/auth/me', { bearer: pat });
-if (!patMe.response.ok) throw new Error('PAT 认证失败');
-const patEscalation = await api('/api/tokens', { bearer: pat });
-if (patEscalation.response.status !== 403) throw new Error('PAT 错误地获得了浏览器管理权限');
+const removedTokens = await api('/api/tokens', { cookie: freshUserCookie });
+if (removedTokens.response.status !== 404) throw new Error('已删除的 /api/tokens 仍可访问');
+const removedBackup = await api('/api/backup/status', { cookie: adminCookie });
+if (removedBackup.response.status !== 404) throw new Error('已删除的 /api/backup/status 仍可访问');
+const rejectedBearer = await api('/api/auth/me', { bearer: 'sea_pat_removed' });
+if (rejectedBearer.response.status !== 401) throw new Error('外部连接令牌认证未被拒绝');
 
 const reset = await api(`/api/admin/users/${userId}/password`, {
   method: 'PATCH',
@@ -104,8 +108,6 @@ const reset = await api(`/api/admin/users/${userId}/password`, {
   body: { newPassword },
 });
 if (!reset.response.ok) throw new Error(`重置密码失败: ${reset.response.status}`);
-const revokedPat = await api('/api/auth/me', { bearer: pat });
-if (revokedPat.response.status !== 401) throw new Error('重置密码后 PAT 未失效');
 const revokedSession = await api('/api/auth/me', { cookie: freshUserCookie });
 if (revokedSession.response.status !== 401) throw new Error('重置密码后旧会话未失效');
 

@@ -262,3 +262,13 @@ it('distinguishes a failed playback job from a deferred copy while retaining the
   );
   expect(screen.getByText('视频播放副本尚未生成，原片已保存')).toBeVisible();
 });
+
+it('displays uploader username in the lightbox subtitle when present', () => {
+  render(
+    <EagleAssetLightbox
+      asset={{ ...imageAsset, uploadedById: 'user-a', uploadedByUsername: '设计师小王' }}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/上传者：设计师小王/)).toBeInTheDocument();
+});

@@ -1,24 +1,19 @@
 import type { UserRole } from '@prisma/client';
 
-export const PAT_SCOPES = [
-  'import:read',
-  'import:write',
-  'asset:write',
-  'capture:write',
-  'agent:read',
-  'agent:suggest',
-] as const;
-export type PatScope = (typeof PAT_SCOPES)[number];
-
 export interface AuthPrincipal {
   sub: string;
+  libraryOwnerId?: string;
   email: string;
+  username: string;
   role: UserRole;
   authVersion: number;
-  kind: 'browser' | 'pat';
-  scopes: PatScope[];
+  kind: 'browser';
   canViewPrivate: boolean;
   privacyVisibleUntil: string | null;
+}
+
+export function libraryOwnerIdOf(principal: Pick<AuthPrincipal, 'sub' | 'libraryOwnerId'>): string {
+  return principal.libraryOwnerId || principal.sub;
 }
 
 export interface BrowserSession {
@@ -27,6 +22,7 @@ export interface BrowserSession {
   user: {
     id: string;
     email: string;
+    username: string;
     role: UserRole;
   };
 }

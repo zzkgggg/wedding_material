@@ -5,10 +5,11 @@
 > 这份文档只回答三个问题：现在跑什么、先读什么、第一条命令是什么。具体设计边界见
 > [architecture](architecture.md)，本地与 Cloudflare 部署方式见 [operations-runbook](operations-runbook.md)。
 
-SekerGallery 是**多用户、自托管**的素材图库（导入托管，`LibraryMode = MATERIAL`，API 前缀
-`/api/eagle`）。照片图库已退役：没有模式切换、照片专属视图或跨模式「发送到」。每个账号由
-认证主体推导 `ownerId`，数据按 owner 隔离，跨 owner 访问返回 404；账号由管理员创建，不对外
-公开注册。产品只有网页端。
+SekerGallery 是**公司内部多用户、自托管**的共享素材图库（导入托管，`LibraryMode = MATERIAL`，API 前缀
+`/api/eagle`）。照片图库已退役：没有模式切换、照片专属视图或跨模式「发送到」。账号由管理员创建，
+不对外公开注册，每个账号包含邮箱、密码和用户名。所有已登录成员共享同一份公司素材库（由服务端绑定
+到共享工作区 `ownerId`），每份素材记录上传者（`uploadedById`）并在详情与查看器中展示上传者用户名；
+协作编辑对所有登录成员开放，删除／回收／永久删除仅限上传者本人或管理员。产品只有网页端。
 
 ## 先读这 5 份
 

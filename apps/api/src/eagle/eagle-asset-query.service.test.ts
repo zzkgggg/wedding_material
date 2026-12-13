@@ -212,7 +212,11 @@ test('asset listing only loads relations required by gallery cards', async () =>
 
   await service.listAssets('owner-1', { limit: 40 });
 
-  assert.deepEqual(Object.keys(include ?? {}).sort(), ['manualTagLinks', 'renditions']);
+  assert.deepEqual(Object.keys(include ?? {}).sort(), [
+    'manualTagLinks',
+    'renditions',
+    'uploadedBy',
+  ]);
 });
 
 test('image search preserves the ranked order without resolving AI tags', async () => {

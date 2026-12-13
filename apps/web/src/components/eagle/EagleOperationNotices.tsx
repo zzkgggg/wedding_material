@@ -83,11 +83,13 @@ export function EagleOperationNotices({ onShowProgress }: { onShowProgress?: () 
           {row.message && <span>{row.message}</span>}
           {row.summary?.errors.map((item) => (
             <span key={item.code}>
-              {item.code === 'ASSET_CHANGED'
-                ? t('资源已改变，请重新选择。')
-                : item.code === 'NOT_FOUND' || item.code === 'ASSET_UNAVAILABLE'
-                  ? t('部分内容不存在或不可访问，其余项目继续处理。')
-                  : t('操作失败，请重试。')}{' '}
+              {item.code === 'FORBIDDEN'
+                ? t('只能删除或清理自己上传的素材。')
+                : item.code === 'ASSET_CHANGED'
+                  ? t('资源已改变，请重新选择。')
+                  : item.code === 'NOT_FOUND' || item.code === 'ASSET_UNAVAILABLE'
+                    ? t('部分内容不存在或不可访问，其余项目继续处理。')
+                    : t('操作失败，请重试。')}{' '}
               ({item.count})
             </span>
           ))}

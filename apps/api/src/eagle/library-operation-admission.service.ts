@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -10,7 +11,7 @@ import {
 import { Prisma, type LibraryMode } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { assetOperationProtocol, type AssetOperationSummary } from '@sekereagle/library-core';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import type { EnqueueAssetOperationDto } from './eagle-asset-operations.dto';
 import { databaseBatches, databaseBatchSize, DATABASE_STATEMENTS } from './eagle-database-batches';
@@ -41,43 +42,44 @@ export class LibraryOperationAdmissionService {
 
   /** Persist compensation before returning. The independent executor waits for running source work. */
   async undo(principal: AuthPrincipal, id: string, operationId: string) {
+    const ownerId = libraryOwnerIdOf(principal);
     return this.prisma
       .$transaction(
         async (tx) => {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${principal.sub}:${this.libraryMode}:${operationId}`}, 0))::text`;
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-undo:${principal.sub}:${this.libraryMode}:${id}`}, 0))::text`;
-          const source = await this.query.owned(tx, id, principal.sub, principal.canViewPrivate);
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${ownerId}:${this.libraryMode}:${operationId}`}, 0))::text`;
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-undo:${ownerId}:${this.libraryMode}:${id}`}, 0))::text`;
+          const source = await this.query.owned(tx, id, ownerId, principal.canViewPrivate);
           if (source.kind !== 'TRASH' && source.kind !== 'DUPLICATE_CLEANUP')
             throw new BadRequestException('此操作不能撤销删除。');
           const existing = await tx.eagleAssetOperation.findUnique({
-            where: { id: operationId, ownerId: principal.sub, libraryMode: this.libraryMode },
+            where: { id: operationId, ownerId, libraryMode: this.libraryMode },
           });
           if (existing) {
             if (
-              existing.ownerId !== principal.sub ||
+              existing.ownerId !== ownerId ||
               existing.libraryMode !== this.libraryMode ||
               existing.undoOfId !== id
             )
               throw new NotFoundException('操作不存在。');
             return this.query.summary(
-              await this.query.owned(tx, operationId, principal.sub, principal.canViewPrivate),
+              await this.query.owned(tx, operationId, ownerId, principal.canViewPrivate),
             );
           }
           const priorUndo = await tx.eagleAssetOperation.findFirst({
             where: {
-              ...this.query.libraryModeWhere(principal.sub, principal.canViewPrivate),
+              ...this.query.libraryModeWhere(ownerId, principal.canViewPrivate),
               kind: 'RESTORE',
               undoOfId: id,
             },
           });
           if (priorUndo)
             return this.query.summary(
-              await this.query.owned(tx, priorUndo.id, principal.sub, principal.canViewPrivate),
+              await this.query.owned(tx, priorUndo.id, ownerId, principal.canViewPrivate),
             );
           await tx.eagleAssetOperationItem.updateMany({
             where: {
               operationId: id,
-              ownerId: principal.sub,
+              ownerId,
               libraryMode: this.libraryMode,
               status: 'PENDING',
             },
@@ -86,7 +88,8 @@ export class LibraryOperationAdmissionService {
           const operation = await tx.eagleAssetOperation.create({
             data: {
               id: operationId,
-              ownerId: principal.sub,
+              ownerId,
+              actorUserId: principal.sub,
               libraryMode: this.libraryMode,
               kind: 'RESTORE',
               inputIds: [],
@@ -126,12 +129,15 @@ export class LibraryOperationAdmissionService {
     input: LibraryCommandInput,
   ): Promise<AssetOperationSummary> {
     if (!this.commands) throw new BadRequestException('后台操作未配置。');
+    const ownerId = libraryOwnerIdOf(principal);
     const definition = this.commands.get(input.type);
     const operationId = input.operationId ?? randomUUID();
     const assetIds = [...new Set(input.assetIds ?? [])].sort();
     const payload = libraryCommandPayload(input.payload);
     const context: LibraryCommandContext = {
-      ownerId: principal.sub,
+      ownerId,
+      actorUserId: principal.sub,
+      actorRole: principal.role,
       operationId,
       libraryMode: this.libraryMode,
       includePrivate: principal.canViewPrivate,
@@ -145,9 +151,9 @@ export class LibraryOperationAdmissionService {
     const result = await this.prisma
       .$transaction(
         async (tx) => {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${principal.sub}:${this.libraryMode}:${operationId}`}, 0))::text`;
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${ownerId}:${this.libraryMode}:${operationId}`}, 0))::text`;
           const existing = await tx.eagleAssetOperation.findUnique({
-            where: { id: operationId, ownerId: principal.sub, libraryMode: this.libraryMode },
+            where: { id: operationId, ownerId, libraryMode: this.libraryMode },
           });
           if (existing) {
             if (existing.isPrivate && !principal.canViewPrivate)
@@ -171,7 +177,7 @@ export class LibraryOperationAdmissionService {
             const purgeCommand = input.type === 'ASSET_PURGE';
             const rows = await tx.eagleAsset.findMany({
               where: {
-                ownerId: principal.sub,
+                ownerId,
                 libraryMode: this.libraryMode,
                 id: { in: ids },
                 ...(purgeCommand
@@ -179,10 +185,22 @@ export class LibraryOperationAdmissionService {
                   : { deletedAt: null, purgeAfter: null }),
                 ...(principal.canViewPrivate ? {} : { isPrivate: false }),
               },
-              select: { id: true, mediaRevision: true, isPrivate: true },
+              select: { id: true, mediaRevision: true, isPrivate: true, uploadedById: true },
             });
             if (rows.length !== ids.length) throw new NotFoundException('一个或多个资源不存在。');
-            rows.forEach((row) => resources.set(row.id, row));
+            if (
+              purgeCommand &&
+              principal.role !== 'ADMIN' &&
+              rows.some((row) => (row.uploadedById ?? ownerId) !== principal.sub)
+            )
+              throw new ForbiddenException('只能删除或清理自己上传的素材。');
+            rows.forEach((row) =>
+              resources.set(row.id, {
+                id: row.id,
+                mediaRevision: row.mediaRevision,
+                isPrivate: row.isPrivate,
+              }),
+            );
           }
           // Public-only selections stay public even when the caller can also view private items.
           // Commands without asset membership keep the conservative principal-based scope.
@@ -208,7 +226,8 @@ export class LibraryOperationAdmissionService {
           const operation = await tx.eagleAssetOperation.create({
             data: {
               id: operationId,
-              ownerId: principal.sub,
+              ownerId,
+              actorUserId: principal.sub,
               libraryMode: this.libraryMode,
               kind,
               inputIds: [intent, input.type],
@@ -221,7 +240,7 @@ export class LibraryOperationAdmissionService {
           const items = parts.map((part, ordinal) => ({
             id: randomUUID(),
             operationId,
-            ownerId: principal.sub,
+            ownerId,
             libraryMode: this.libraryMode,
             ordinal,
             assetIds: part.assetIds,
@@ -254,6 +273,7 @@ export class LibraryOperationAdmissionService {
   async enqueue(principal: AuthPrincipal, input: EnqueueAssetOperationDto) {
     if (assetOperationProtocol(input.kind)?.admission !== 'DIRECT')
       throw new BadRequestException('不支持此操作，请使用对应功能入口。');
+    const ownerId = libraryOwnerIdOf(principal);
     const ids = [...new Set(input.assetIds)].sort();
     if (input.kind === 'EMPTY_TRASH' ? ids.length !== 0 : ids.length === 0)
       throw new BadRequestException('请选择要处理的资源。');
@@ -267,13 +287,13 @@ export class LibraryOperationAdmissionService {
             await tx.$executeRaw`SET LOCAL plan_cache_mode = 'force_custom_plan'`;
           // Serialize retries of this intent, not all unrelated writes in the workspace.
           // Permissions, versions and resource membership are authoritative at execution.
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${principal.sub}:${this.libraryMode}:${input.operationId}`}, 0))::text`;
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`asset-operation-admission:${ownerId}:${this.libraryMode}:${input.operationId}`}, 0))::text`;
           const existing = await tx.eagleAssetOperation.findUnique({
-            where: { id: input.operationId, ownerId: principal.sub, libraryMode: this.libraryMode },
+            where: { id: input.operationId, ownerId, libraryMode: this.libraryMode },
           });
           if (existing) {
             if (
-              existing.ownerId !== principal.sub ||
+              existing.ownerId !== ownerId ||
               existing.libraryMode !== this.libraryMode ||
               (existing.isPrivate && !principal.canViewPrivate)
             )
@@ -300,12 +320,12 @@ export class LibraryOperationAdmissionService {
             )) {
               const owned = await tx.eagleAsset.findMany({
                 where: {
-                  ownerId: principal.sub,
+                  ownerId,
                   libraryMode: this.libraryMode,
                   id: { in: part },
                   ...(principal.canViewPrivate ? {} : { isPrivate: false }),
                 },
-                select: { id: true, deletedAt: true, isPrivate: true },
+                select: { id: true, deletedAt: true, isPrivate: true, uploadedById: true },
               });
               const byId = new Map(owned.map((row) => [row.id, row]));
               for (const id of part) {
@@ -314,7 +334,11 @@ export class LibraryOperationAdmissionService {
                 else if (row.deletedAt) {
                   alreadyRemoved.push(id);
                   skippedPrivate ||= row.isPrivate;
-                } else activeIds.push(id);
+                } else {
+                  if (principal.role !== 'ADMIN' && (row.uploadedById ?? ownerId) !== principal.sub)
+                    throw new ForbiddenException('只能删除或清理自己上传的素材。');
+                  activeIds.push(id);
+                }
               }
             }
             // No inaccessible resource is ever resolved or touched. An entirely
@@ -328,7 +352,7 @@ export class LibraryOperationAdmissionService {
           )) {
             const part = await resolveEagleTrashTargets(
               tx,
-              { ownerId: principal.sub, libraryMode: this.libraryMode },
+              { ownerId, libraryMode: this.libraryMode },
               ids,
               input.kind === 'RESTORE',
               principal.canViewPrivate,
@@ -351,7 +375,7 @@ export class LibraryOperationAdmissionService {
               ...(await tx.eagleAsset.findMany({
                 where: {
                   id: { in: ids },
-                  ownerId: principal.sub,
+                  ownerId,
                   libraryMode: this.libraryMode,
                 },
                 select: {
@@ -371,11 +395,12 @@ export class LibraryOperationAdmissionService {
               principal.canViewPrivate &&
               (await tx.eagleAsset.count({
                 where: {
-                  ownerId: principal.sub,
+                  ownerId,
                   libraryMode: this.libraryMode,
                   deletedAt: { not: null },
                   purgeAfter: null,
                   isPrivate: true,
+                  ...(principal.role === 'ADMIN' ? {} : { uploadedById: principal.sub }),
                 },
               })) > 0);
           const privateUntil =
@@ -434,7 +459,8 @@ export class LibraryOperationAdmissionService {
           const operation = await tx.eagleAssetOperation.create({
             data: {
               id: input.operationId,
-              ownerId: principal.sub,
+              ownerId,
+              actorUserId: principal.sub,
               libraryMode: this.libraryMode,
               kind: input.kind,
               inputIds: ids,
@@ -446,7 +472,7 @@ export class LibraryOperationAdmissionService {
           const pendingItems = outcomes.map((item, ordinal) => ({
             id: randomUUID(),
             operationId: operation.id,
-            ownerId: principal.sub,
+            ownerId,
             libraryMode: this.libraryMode,
             ordinal,
             assetIds: item.assetIds,
@@ -484,11 +510,12 @@ export class LibraryOperationAdmissionService {
       });
   }
   async retry(principal: AuthPrincipal, id: string) {
+    const ownerId = libraryOwnerIdOf(principal);
     const result = await this.prisma.$transaction(async (tx) => {
-      const operation = await this.query.owned(tx, id, principal.sub, principal.canViewPrivate);
+      const operation = await this.query.owned(tx, id, ownerId, principal.canViewPrivate);
       await lockOperationPublication(
         tx,
-        { operationId: operation.id, ownerId: principal.sub, libraryMode: this.libraryMode },
+        { operationId: operation.id, ownerId, libraryMode: this.libraryMode },
         true,
       );
       const privateUntil =
@@ -498,8 +525,9 @@ export class LibraryOperationAdmissionService {
       if (operation.isPrivate && (!privateUntil || privateUntil <= new Date()))
         throw new NotFoundException('操作不存在。');
       await tx.eagleAssetOperation.update({
-        where: { id: operation.id, ownerId: principal.sub, libraryMode: this.libraryMode },
+        where: { id: operation.id, ownerId, libraryMode: this.libraryMode },
         data: {
+          actorUserId: principal.sub,
           authVersion: principal.authVersion,
           privateUntil,
           cancelRequestedAt: null,
@@ -509,7 +537,7 @@ export class LibraryOperationAdmissionService {
       await tx.eagleAssetOperationItem.updateMany({
         where: {
           operationId: operation.id,
-          ownerId: principal.sub,
+          ownerId,
           libraryMode: this.libraryMode,
           status: 'FAILED',
         },
@@ -519,7 +547,7 @@ export class LibraryOperationAdmissionService {
         await tx.eagleAssetOperationItem.updateMany({
           where: {
             operationId: operation.id,
-            ownerId: principal.sub,
+            ownerId,
             libraryMode: this.libraryMode,
             status: 'COMPLETED',
             OR: [
@@ -530,36 +558,33 @@ export class LibraryOperationAdmissionService {
           data: { status: 'PENDING', errorCode: null, leaseUntil: null },
         });
       await tx.$queryRaw`SELECT pg_notify('eagle_asset_operations', ${this.libraryMode})::text`;
-      return this.query.summary(
-        await this.query.owned(tx, id, principal.sub, principal.canViewPrivate),
-      );
+      return this.query.summary(await this.query.owned(tx, id, ownerId, principal.canViewPrivate));
     });
     return result;
   }
   async cancel(principal: AuthPrincipal, id: string) {
+    const ownerId = libraryOwnerIdOf(principal);
     return this.prisma.$transaction(async (tx) => {
-      const operation = await this.query.owned(tx, id, principal.sub, principal.canViewPrivate);
+      const operation = await this.query.owned(tx, id, ownerId, principal.canViewPrivate);
       await lockOperationPublication(
         tx,
-        { operationId: operation.id, ownerId: principal.sub, libraryMode: this.libraryMode },
+        { operationId: operation.id, ownerId, libraryMode: this.libraryMode },
         true,
       );
       await tx.eagleAssetOperation.update({
-        where: { id: operation.id, ownerId: principal.sub, libraryMode: this.libraryMode },
+        where: { id: operation.id, ownerId, libraryMode: this.libraryMode },
         data: { cancelRequestedAt: new Date() },
       });
       await tx.eagleAssetOperationItem.updateMany({
         where: {
           operationId: operation.id,
-          ownerId: principal.sub,
+          ownerId,
           libraryMode: this.libraryMode,
           status: 'PENDING',
         },
         data: { status: 'CANCELLED', leaseUntil: null },
       });
-      return this.query.summary(
-        await this.query.owned(tx, id, principal.sub, principal.canViewPrivate),
-      );
+      return this.query.summary(await this.query.owned(tx, id, ownerId, principal.canViewPrivate));
     });
   }
 }

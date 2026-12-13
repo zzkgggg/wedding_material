@@ -22,6 +22,8 @@ export class EagleAssetListResponseDto {
   @ApiPropertyOptional({ type: String, format: 'date-time' }) chronologicalAt?: Date;
   @ApiPropertyOptional({ enum: ['MATERIAL'] }) libraryMode?: LibraryMode;
   @ApiProperty({ type: String }) id!: string;
+  @ApiPropertyOptional({ type: String }) uploadedById?: string;
+  @ApiPropertyOptional({ type: String }) uploadedByUsername?: string;
   @ApiProperty({ type: String }) originalName!: string;
   @ApiProperty({ type: String }) displayName!: string;
   @ApiProperty({ type: String }) mimeType!: string;

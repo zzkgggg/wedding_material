@@ -241,6 +241,7 @@ export function registerBatchEditCommands(registry: LibraryCommandRegistry, db: 
           context.includePrivate,
           tx,
           lutOperationId,
+          context.actorUserId,
         );
       }
     },

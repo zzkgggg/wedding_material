@@ -17,12 +17,10 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { AccessAuthGuard } from '../../auth/access-auth.guard';
-import { PatScopeGuard } from '../../auth/pat-scope.guard';
 import { BrowserPrincipalGuard } from '../../auth/browser-principal.guard';
 import { BrowserOriginGuard } from '../../auth/browser-origin.guard';
-import { RequirePatScopes } from '../../auth/required-scopes';
 import { CurrentPrincipal } from '../../auth/current-principal.decorator';
-import type { AuthPrincipal } from '../../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../../auth/auth.types';
 import { safeMediaResponse } from '../../common/media-response';
 import { EagleMediaService } from '../eagle-media.service';
 import { EagleAssetOperationService } from '../eagle-asset-operations.service';
@@ -45,8 +43,7 @@ import {
 @ApiTags('library-agent')
 @SetMetadata(LIBRARY_MODE, 'MATERIAL')
 @Controller('eagle/agent')
-@UseGuards(AccessAuthGuard, PatScopeGuard)
-@RequirePatScopes('agent:read')
+@UseGuards(AccessAuthGuard, BrowserPrincipalGuard)
 export class LibraryAgentController {
   constructor(
     private readonly agent: LibraryAgentService,
@@ -61,21 +58,21 @@ export class LibraryAgentController {
 
   @Get('instructions')
   instructions(@CurrentPrincipal() p: AuthPrincipal) {
-    return this.agent.instructions(p.sub);
+    return this.agent.instructions(libraryOwnerIdOf(p));
   }
 
   @Put('instructions')
-  @UseGuards(BrowserPrincipalGuard, BrowserOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   saveInstructions(
     @CurrentPrincipal() p: AuthPrincipal,
     @Body() dto: UpdateLibraryAgentInstructionsDto,
   ) {
-    return this.agent.saveInstructions(p.sub, dto);
+    return this.agent.saveInstructions(libraryOwnerIdOf(p), dto);
   }
 
   @Get('assets')
   assets(@CurrentPrincipal() p: AuthPrincipal, @Query() q: LibraryAgentQueryDto) {
-    return this.agent.assets(p.sub, q, p.canViewPrivate);
+    return this.agent.assets(libraryOwnerIdOf(p), q, p.canViewPrivate);
   }
 
   @Get('assets/:id/preview')
@@ -84,8 +81,15 @@ export class LibraryAgentController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const rendition = await this.agent.preview(p.sub, id, p.canViewPrivate);
-    const media = await this.media.getRendition(p.sub, id, rendition, undefined, p.canViewPrivate);
+    const ownerId = libraryOwnerIdOf(p);
+    const rendition = await this.agent.preview(ownerId, id, p.canViewPrivate);
+    const media = await this.media.getRendition(
+      ownerId,
+      id,
+      rendition,
+      undefined,
+      p.canViewPrivate,
+    );
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return new StreamableFile(media.stream!, safeMediaResponse(media.mimeType, media.fileName));
@@ -93,19 +97,19 @@ export class LibraryAgentController {
 
   @Get('requests')
   requests(@CurrentPrincipal() p: AuthPrincipal, @Query() q: LibraryAgentQueryDto) {
-    return this.agent.requests(p.sub, q, p.canViewPrivate);
+    return this.agent.requests(libraryOwnerIdOf(p), q, p.canViewPrivate);
   }
 
   @Post('requests')
-  @RequirePatScopes('agent:read', 'agent:suggest')
+  @UseGuards(BrowserOriginGuard)
   submitRequest(@CurrentPrincipal() p: AuthPrincipal, @Body() dto: SubmitLibraryAgentRequestDto) {
-    return this.agent.submitRequest(p.sub, dto, p.canViewPrivate);
+    return this.agent.submitRequest(libraryOwnerIdOf(p), dto, p.canViewPrivate);
   }
 
   @Post('requests/:id/review')
   @HttpCode(202)
   @ApiAcceptedResponse({ type: EagleOperationSummaryResponseDto })
-  @UseGuards(BrowserPrincipalGuard, BrowserOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   reviewRequest(
     @CurrentPrincipal() p: AuthPrincipal,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
@@ -118,12 +122,12 @@ export class LibraryAgentController {
   }
 
   @Post('requests/:id/cancel')
-  @UseGuards(BrowserPrincipalGuard, BrowserOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   cancel(
     @CurrentPrincipal() p: AuthPrincipal,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.agent.cancel(p.sub, id, p.canViewPrivate);
+    return this.agent.cancel(libraryOwnerIdOf(p), id, p.canViewPrivate);
   }
 
   @Get('requests/by-number/:number')
@@ -131,7 +135,7 @@ export class LibraryAgentController {
     @CurrentPrincipal() p: AuthPrincipal,
     @Param('number', ParseIntPipe) number: number,
   ) {
-    return this.agent.detailByNumber(p.sub, number, p.canViewPrivate);
+    return this.agent.detailByNumber(libraryOwnerIdOf(p), number, p.canViewPrivate);
   }
 
   @Get('requests/:id/history')
@@ -140,7 +144,7 @@ export class LibraryAgentController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Query() q: LibraryAgentQueryDto,
   ) {
-    return this.agent.history(p.sub, id, q, p.canViewPrivate);
+    return this.agent.history(libraryOwnerIdOf(p), id, q, p.canViewPrivate);
   }
 
   @Get('requests/:id')
@@ -148,13 +152,13 @@ export class LibraryAgentController {
     @CurrentPrincipal() p: AuthPrincipal,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.agent.detail(p.sub, id, p.canViewPrivate);
+    return this.agent.detail(libraryOwnerIdOf(p), id, p.canViewPrivate);
   }
 
   @Post('requests/:id/items/:itemId/review')
   @HttpCode(202)
   @ApiAcceptedResponse({ type: EagleOperationSummaryResponseDto })
-  @UseGuards(BrowserPrincipalGuard, BrowserOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   reviewItem(
     @CurrentPrincipal() p: AuthPrincipal,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
@@ -170,7 +174,7 @@ export class LibraryAgentController {
   @Post('requests/:id/items/:itemId/undo')
   @HttpCode(202)
   @ApiAcceptedResponse({ type: EagleOperationSummaryResponseDto })
-  @UseGuards(BrowserPrincipalGuard, BrowserOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   undo(
     @CurrentPrincipal() p: AuthPrincipal,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,

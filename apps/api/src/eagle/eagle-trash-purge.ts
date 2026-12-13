@@ -9,6 +9,8 @@ export interface PurgeBatchInput {
   /** Explicit selection; omitted for the next bounded clear-trash batch. */
   assetIds?: readonly string[];
   cutoff?: Date;
+  /** Non-admin users may only purge assets they uploaded. */
+  actorUploaderId?: string;
 }
 
 /**
@@ -21,6 +23,9 @@ export function purgeBatchSql(input: PurgeBatchInput): Prisma.Sql {
     ? Prisma.sql`AND asset.id = ANY(${input.assetIds}::text[])`
     : Prisma.sql`AND asset."purgeAfter" IS NULL`;
   const cutoff = input.cutoff ? Prisma.sql`AND asset."deletedAt" <= ${input.cutoff}` : Prisma.empty;
+  const uploaderScope = input.actorUploaderId
+    ? Prisma.sql`AND asset."uploadedById" = ${input.actorUploaderId}`
+    : Prisma.empty;
   return Prisma.sql`
     WITH targets AS (
       SELECT asset.id, asset."mediaRevision"
@@ -30,6 +35,7 @@ export function purgeBatchSql(input: PurgeBatchInput): Prisma.Sql {
         AND asset."deletedAt" IS NOT NULL
         ${targetScope}
         ${cutoff}
+        ${uploaderScope}
         AND (${input.includePrivate} OR NOT asset."isPrivate")
       ORDER BY asset.id
       LIMIT ${input.limit}

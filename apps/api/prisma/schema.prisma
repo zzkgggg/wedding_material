@@ -185,6 +185,7 @@ enum EagleImportItemAction {
 model EagleAssetOperation {
   id String @id
   ownerId String
+  actorUserId String?
   libraryMode LibraryMode
   kind String
   inputIds String[]
@@ -208,6 +209,7 @@ model EagleAssetOperation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  actor User? @relation("EagleAssetOperationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
   items EagleAssetOperationItem[]
   editRenderReferences EagleEditRender[]
   @@unique([ownerId, libraryMode, id])
@@ -238,11 +240,13 @@ model EagleAssetOperationItem {
 
 model User {
   assetOperations EagleAssetOperation[]
+  actedAssetOperations EagleAssetOperation[] @relation("EagleAssetOperationActor")
   duplicateGroups EagleDuplicateGroup[]
   duplicateDismissals EagleDuplicateDismissal[]
   libraryAgentPreferences LibraryAgentPreference[]
   id                       String                    @id @default(uuid())
   email                    String                    @unique
+  username                 String                    @default("")
   passwordHash             String
   role                     UserRole                  @default(USER)
   authVersion              Int                       @default(0)
@@ -250,9 +254,11 @@ model User {
   createdAt                DateTime                  @default(now())
   updatedAt                DateTime                  @updatedAt
   refreshTokens            RefreshToken[]
-  personalAccessTokens     PersonalAccessToken[]
   uploadSessions           UploadSession[]
+  createdUploadSessions    UploadSession[]           @relation("UploadSessionCreator")
   eagleAssets              EagleAsset[]
+  uploadedEagleAssets      EagleAsset[]              @relation("EagleAssetUploader")
+  createdEditRenders       EagleEditRender[]         @relation("EagleEditRenderCreator")
   eaglePrivacyPreference   EaglePrivacyPreference[]
   eagleAssetAnnotations    EagleAssetAnnotation[]
   eagleManualTags          EagleManualTag[]
@@ -307,21 +313,6 @@ model EaglePrivacyPreference {
   @@id([ownerId, libraryMode])
 }
 
-model PersonalAccessToken {
-  id         String    @id @default(uuid())
-  tokenHash  String    @unique
-  name       String
-  scopes     String[]
-  expiresAt  DateTime?
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
-  lastUsedAt DateTime?
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, revokedAt, expiresAt])
-}
-
 model UploadSession {
   libraryMode           LibraryMode              @default(MATERIAL)
   id                    String                   @id @default(uuid())
@@ -335,6 +326,7 @@ model UploadSession {
   multipartUploadId     String
   completionParts       Json?
   uploaderId            String
+  createdByUserId       String?
   eagleAssetId          String?
   eagleDuplicatePolicy  String?
   objectCleanupPending  Boolean                  @default(false)
@@ -347,6 +339,7 @@ model UploadSession {
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
   uploader              User                     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  createdBy             User?                    @relation("UploadSessionCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   eagleAsset            EagleAsset?              @relation(fields: [uploaderId, libraryMode, eagleAssetId], references: [ownerId, libraryMode, id], onDelete: Restrict)
   eagleState            EagleUploadSessionState?
   finalizationMode      String?
@@ -435,6 +428,7 @@ model EagleAsset {
   libraryMode                    LibraryMode                    @default(MATERIAL)
   id                             String                         @id @default(uuid())
   ownerId                        String
+  uploadedById                   String?
   originalName                   String
   displayName                    String
   normalizedDisplayName          String
@@ -464,6 +458,7 @@ model EagleAsset {
   createdAt                      DateTime                       @default(now())
   updatedAt                      DateTime                       @updatedAt
   owner                          User                           @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  uploadedBy                     User?                          @relation("EagleAssetUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
   renditions                     EagleAssetRendition[]
   shareRenders                   LibraryShareRender[]
   manualTagLinks                 EagleAssetManualTag[]
@@ -501,6 +496,7 @@ model EagleAsset {
   @@index([normalizedDisplayName(ops: raw("gin_trgm_ops"))], type: Gin, map: "EagleAsset_normalizedDisplayName_trgm_idx")
   @@index([originalName(ops: raw("gin_trgm_ops"))], type: Gin, map: "EagleAsset_originalName_trgm_idx")
   @@index([ownerId, libraryMode, sha256])
+  @@index([ownerId, libraryMode, uploadedById])
 }
 
 model EagleBrowserCapture {
@@ -1587,6 +1583,7 @@ model EagleSmartFolderSemanticMatch {
 model EagleEditRender {
   jobId String @id
   ownerId String
+  createdByUserId String?
   libraryMode LibraryMode
   requestId String
   sourceRowVersion Int
@@ -1595,6 +1592,7 @@ model EagleEditRender {
   commandOperationId String?
   commandOperation EagleAssetOperation? @relation(fields: [ownerId, libraryMode, commandOperationId], references: [ownerId, libraryMode, id], onDelete: NoAction, onUpdate: NoAction)
   resultAssetId String?
+  createdBy User? @relation("EagleEditRenderCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   job EagleAssetProcessingJob @relation(fields: [ownerId, libraryMode, jobId], references: [ownerId, libraryMode, id], onDelete: Cascade)
   result EagleAsset? @relation(fields: [ownerId, libraryMode, resultAssetId], references: [ownerId, libraryMode, id], onDelete: Cascade)
   @@unique([ownerId, libraryMode, requestId])

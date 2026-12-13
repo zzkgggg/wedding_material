@@ -5,12 +5,10 @@ import { AuthController } from './auth.controller';
 import { AccessAuthGuard } from './access-auth.guard';
 import { AdminGuard } from './admin.guard';
 import { BrowserOriginGuard } from './browser-origin.guard';
-import { BrowserOrPatOriginGuard } from './browser-or-pat-origin.guard';
 import { BrowserPrincipalGuard } from './browser-principal.guard';
 import { BrowserSessionService } from './browser-session.service';
+import { LibraryWorkspaceOwnerService } from './library-workspace-owner.service';
 import { PasswordService } from './password.service';
-import { PatService } from './pat.service';
-import { PatScopeGuard } from './pat-scope.guard';
 import { PrivacyVisibilityService } from './privacy-visibility.service';
 import { SessionTokenService } from './session-token.service';
 import { DeploymentIdentityService } from './deployment-identity.service';
@@ -34,12 +32,10 @@ import { DeploymentIdentityService } from './deployment-identity.service';
     AccessAuthGuard,
     AdminGuard,
     BrowserOriginGuard,
-    BrowserOrPatOriginGuard,
     BrowserPrincipalGuard,
     BrowserSessionService,
+    LibraryWorkspaceOwnerService,
     PasswordService,
-    PatService,
-    PatScopeGuard,
     PrivacyVisibilityService,
     SessionTokenService,
     DeploymentIdentityService,
@@ -48,12 +44,10 @@ import { DeploymentIdentityService } from './deployment-identity.service';
     AccessAuthGuard,
     AdminGuard,
     BrowserOriginGuard,
-    BrowserOrPatOriginGuard,
     BrowserPrincipalGuard,
-    PatScopeGuard,
+    LibraryWorkspaceOwnerService,
     PrivacyVisibilityService,
     PasswordService,
-    PatService,
     SessionTokenService,
   ],
 })

@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GUARDS_METADATA, HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { AccessAuthGuard } from '../auth/access-auth.guard';
-import { PatScopeGuard } from '../auth/pat-scope.guard';
+import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { EagleImportController } from './eagle-import.controller';
 import { EagleUploadController } from './eagle-upload.controller';
 
-test('bulk import controllers retain authentication and token scopes without request quotas', () => {
+test('bulk import controllers retain browser authentication without request quotas', () => {
   for (const controller of [EagleImportController, EagleUploadController]) {
     assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, controller), [
       AccessAuthGuard,
-      PatScopeGuard,
+      BrowserPrincipalGuard,
     ]);
   }
 });

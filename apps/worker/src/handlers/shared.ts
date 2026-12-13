@@ -15,8 +15,12 @@ export async function readBoundedBytes(
   return Buffer.concat(chunks, size);
 }
 
-export function assertOwnedKey(ownerId: string, key: string): void {
-  assertOwnedObjectKey(ownerId, key);
+export function assertOwnedKey(
+  ownerId: string,
+  key: string,
+  fallbackOwnerId?: string | null,
+): void {
+  assertOwnedObjectKey(ownerId, key, fallbackOwnerId);
 }
 
 export function assertExpectedHash(expected: string | null | undefined, actual: string): void {

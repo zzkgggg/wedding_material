@@ -2,9 +2,8 @@ import { BrowserOriginGuard } from './browser-origin.guard';
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import { LIBRARY_MODE } from '../eagle/library-mode';
-import { ACCESS_COOKIE_NAME, PAT_PREFIX } from './auth.constants';
+import { ACCESS_COOKIE_NAME } from './auth.constants';
 import type { AuthPrincipal } from './auth.types';
-import { PatService } from './pat.service';
 import { PrivacyVisibilityService } from './privacy-visibility.service';
 import { SessionTokenService } from './session-token.service';
 
@@ -14,7 +13,6 @@ type AuthenticatedRequest = Request & { user?: AuthPrincipal };
 export class AccessAuthGuard implements CanActivate {
   constructor(
     private readonly sessions: SessionTokenService,
-    private readonly pats: PatService,
     private readonly privacyVisibility: PrivacyVisibilityService,
     private readonly browserOrigin: BrowserOriginGuard,
   ) {}
@@ -22,14 +20,8 @@ export class AccessAuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<true> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const authorization = request.headers.authorization?.trim() ?? '';
-    const bearer = authorization.toLowerCase().startsWith('bearer ')
-      ? authorization.slice(7).trim()
-      : '';
-    if (bearer) {
-      if (!bearer.startsWith(PAT_PREFIX))
-        throw new UnauthorizedException('仅接受 SekerGallery PAT。');
-      request.user = await this.pats.authenticate(bearer);
-      return true;
+    if (authorization.toLowerCase().startsWith('bearer ')) {
+      throw new UnauthorizedException('不支持外部连接令牌认证，请使用浏览器登录会话。');
     }
     const token = request.cookies?.[ACCESS_COOKIE_NAME] as string | undefined;
     if (!token) throw new UnauthorizedException('缺少登录状态。');

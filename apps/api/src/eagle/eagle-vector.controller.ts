@@ -20,7 +20,7 @@ import { AccessAuthGuard } from '../auth/access-auth.guard';
 import { BrowserOriginGuard } from '../auth/browser-origin.guard';
 import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import {
   BatchReviewVectorSuggestionsDto,
   ListTagDistanceAssetsDto,
@@ -43,17 +43,17 @@ export class EagleVectorController {
 
   @Get('summary')
   summary(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.vectors.summary(principal.sub, principal.canViewPrivate);
+    return this.vectors.summary(libraryOwnerIdOf(principal), principal.canViewPrivate);
   }
 
   @Get('progress')
   progress(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.vectors.progress(principal.sub, principal.canViewPrivate);
+    return this.vectors.progress(libraryOwnerIdOf(principal), principal.canViewPrivate);
   }
 
   @Get('review-summary')
   reviewSummary(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.vectors.reviewSummary(principal.sub, principal.canViewPrivate);
+    return this.vectors.reviewSummary(libraryOwnerIdOf(principal), principal.canViewPrivate);
   }
 
   @Get('host')
@@ -63,7 +63,11 @@ export class EagleVectorController {
 
   @Get('tags')
   tags(@CurrentPrincipal() principal: AuthPrincipal, @Query() query: ListVectorTagsDto) {
-    return this.vectors.listTagSemantics(principal.sub, query.query, principal.canViewPrivate);
+    return this.vectors.listTagSemantics(
+      libraryOwnerIdOf(principal),
+      query.query,
+      principal.canViewPrivate,
+    );
   }
 
   @Patch('tags/:tagId')
@@ -73,7 +77,11 @@ export class EagleVectorController {
     @Param('tagId', new ParseUUIDPipe({ version: '4' })) tagId: string,
     @Body() input: SetTagRecommendationDto,
   ) {
-    return this.vectors.setRecommendationEnabled(principal.sub, tagId, input.recommendationEnabled);
+    return this.vectors.setRecommendationEnabled(
+      libraryOwnerIdOf(principal),
+      tagId,
+      input.recommendationEnabled,
+    );
   }
 
   @Post('tags/:tagId/rebuild')
@@ -82,7 +90,7 @@ export class EagleVectorController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('tagId', new ParseUUIDPipe({ version: '4' })) tagId: string,
   ) {
-    return this.vectors.requestTagRebuild(principal.sub, tagId);
+    return this.vectors.requestTagRebuild(libraryOwnerIdOf(principal), tagId);
   }
 
   @Get('tags/:tagId/assets')
@@ -92,7 +100,7 @@ export class EagleVectorController {
     @Query() query: ListTagDistanceAssetsDto,
   ) {
     return this.vectors.listTagDistanceAssets(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       tagId,
       query,
       principal.canViewPrivate,
@@ -104,7 +112,11 @@ export class EagleVectorController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Query() query: ListVectorSuggestionsDto,
   ) {
-    return this.vectors.listSuggestions(principal.sub, query, principal.canViewPrivate);
+    return this.vectors.listSuggestions(
+      libraryOwnerIdOf(principal),
+      query,
+      principal.canViewPrivate,
+    );
   }
 
   @Get('unclassified')
@@ -112,7 +124,11 @@ export class EagleVectorController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Query() query: ListUnclassifiedVectorAssetsDto,
   ) {
-    return this.vectors.listUnclassified(principal.sub, query, principal.canViewPrivate);
+    return this.vectors.listUnclassified(
+      libraryOwnerIdOf(principal),
+      query,
+      principal.canViewPrivate,
+    );
   }
 
   @Post('embeddings/retry-failed')

@@ -1,18 +1,6 @@
 {
   "openapi": "3.0.0",
   "paths": {
-    "/api/backup/status": {
-      "get": {
-        "operationId": "BackupController_status",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["backup"]
-      }
-    },
     "/api/library/changes": {
       "get": {
         "operationId": "WorkspaceChangesController_snapshot",
@@ -94,6 +82,28 @@
       "get": {
         "operationId": "AuthController_me",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": ["auth"]
+      }
+    },
+    "/api/auth/me/username": {
+      "patch": {
+        "operationId": "AuthController_updateUsername",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUsernameDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": ""
@@ -232,71 +242,6 @@
             }
           }
         },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["auth"]
-      }
-    },
-    "/api/tokens": {
-      "get": {
-        "operationId": "AuthController_listTokens",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["auth"]
-      },
-      "post": {
-        "operationId": "AuthController_createToken",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreatePatDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": ""
-          }
-        },
-        "tags": ["auth"]
-      }
-    },
-    "/api/tokens/current": {
-      "delete": {
-        "operationId": "AuthController_revokeCurrentToken",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["auth"]
-      }
-    },
-    "/api/tokens/{tokenId}": {
-      "delete": {
-        "operationId": "AuthController_revokeToken",
-        "parameters": [
-          {
-            "name": "tokenId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": ""
@@ -3323,9 +3268,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3352,9 +3294,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3378,9 +3317,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3416,9 +3352,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3444,9 +3377,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3484,9 +3414,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3513,9 +3440,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3551,9 +3475,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3587,9 +3508,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3625,9 +3543,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3654,9 +3569,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3680,9 +3592,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3727,9 +3636,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3753,9 +3659,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3790,9 +3693,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3829,9 +3729,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3897,9 +3794,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3925,9 +3819,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -3944,9 +3835,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -3973,9 +3861,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -4013,9 +3898,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -4041,9 +3923,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -4109,9 +3988,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -4145,9 +4021,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -4183,9 +4056,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -4219,9 +4089,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -4257,9 +4124,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -4286,9 +4150,6 @@
         },
         "security": [
           {
-            "bearer": []
-          },
-          {
             "cookie": []
           }
         ],
@@ -4314,9 +4175,6 @@
           }
         },
         "security": [
-          {
-            "bearer": []
-          },
           {
             "cookie": []
           }
@@ -5355,6 +5213,18 @@
         },
         "required": ["email", "password"]
       },
+      "UpdateUsernameDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "example": "张三",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["username"]
+      },
       "UpdatePrivacyVisibilityDto": {
         "type": "object",
         "properties": {
@@ -5395,6 +5265,12 @@
             "example": "new-user@example.com",
             "format": "email"
           },
+          "username": {
+            "type": "string",
+            "example": "张三",
+            "minLength": 1,
+            "maxLength": 64
+          },
           "password": {
             "type": "string",
             "minLength": 6,
@@ -5429,30 +5305,6 @@
           }
         },
         "required": ["disabled"]
-      },
-      "CreatePatDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "import:read",
-                "import:write",
-                "asset:write",
-                "capture:write",
-                "agent:read",
-                "agent:suggest"
-              ]
-            }
-          }
-        },
-        "required": ["name", "scopes"]
       },
       "DuplicateScanDto": {
         "type": "object",
@@ -6135,6 +5987,12 @@
           "id": {
             "type": "string"
           },
+          "uploadedById": {
+            "type": "string"
+          },
+          "uploadedByUsername": {
+            "type": "string"
+          },
           "originalName": {
             "type": "string"
           },
@@ -6587,6 +6445,12 @@
             "enum": ["MATERIAL"]
           },
           "id": {
+            "type": "string"
+          },
+          "uploadedById": {
+            "type": "string"
+          },
+          "uploadedByUsername": {
             "type": "string"
           },
           "originalName": {

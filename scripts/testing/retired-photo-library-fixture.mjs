@@ -266,7 +266,7 @@ export async function createRetiredPhotoLibraryDatabase({ empty = false } = {}) 
         if (
           entry === 'migration_lock.toml' ||
           entry < RETIRE_MIGRATION ||
-          (includeRetire && entry === RETIRE_MIGRATION)
+          (includeRetire && entry >= RETIRE_MIGRATION)
         )
           cpSync(join('apps/api/prisma/migrations', entry), join(migrations, entry), {
             recursive: true,

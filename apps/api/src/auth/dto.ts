@@ -2,9 +2,6 @@ import { UserRole } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  IsArray,
   IsBoolean,
   IsEnum,
   IsIn,
@@ -16,14 +13,13 @@ import {
   MinLength,
   IsByteLength,
 } from 'class-validator';
-import { PAT_SCOPES, type PatScope } from './auth.types';
 
 function normalizeLowercaseString(value: unknown): unknown {
   return typeof value === 'string' ? value.trim().toLowerCase() : value;
 }
 
-function normalizeString(value: unknown): unknown {
-  return typeof value === 'string' ? value.trim() : value;
+function normalizeUsernameInput(value: unknown): unknown {
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value;
 }
 
 export class LoginDto {
@@ -54,6 +50,15 @@ export class ChangePasswordDto {
   @MaxLength(128)
   @IsByteLength(0, 72, { message: '密码不能超过 72 个 UTF-8 字节。' })
   newPassword!: string;
+}
+
+export class UpdateUsernameDto {
+  @ApiProperty({ example: '张三', minLength: 1, maxLength: 64 })
+  @Transform(({ value }: { value: unknown }) => normalizeUsernameInput(value))
+  @IsString()
+  @MinLength(1, { message: '用户名不能为空。' })
+  @MaxLength(64, { message: '用户名不能超过 64 个字符。' })
+  username!: string;
 }
 
 export class ResetPasswordDto {
@@ -90,6 +95,14 @@ export class CreateUserDto {
   @MaxLength(254)
   email!: string;
 
+  @ApiPropertyOptional({ example: '张三', minLength: 1, maxLength: 64 })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => normalizeUsernameInput(value))
+  @IsString()
+  @MinLength(1, { message: '用户名不能为空。' })
+  @MaxLength(64, { message: '用户名不能超过 64 个字符。' })
+  username?: string;
+
   @ApiProperty({ minLength: 6, maxLength: 128, writeOnly: true })
   @IsString()
   @MinLength(6)
@@ -101,20 +114,4 @@ export class CreateUserDto {
   @IsOptional()
   @IsEnum(UserRole)
   role: UserRole = UserRole.USER;
-}
-
-export class CreatePatDto {
-  @ApiProperty({ maxLength: 80 })
-  @Transform(({ value }: { value: unknown }) => normalizeString(value))
-  @IsString()
-  @MinLength(1)
-  @MaxLength(80)
-  name!: string;
-
-  @ApiProperty({ enum: PAT_SCOPES, isArray: true })
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(PAT_SCOPES.length)
-  @IsEnum(PAT_SCOPES, { each: true })
-  scopes!: PatScope[];
 }

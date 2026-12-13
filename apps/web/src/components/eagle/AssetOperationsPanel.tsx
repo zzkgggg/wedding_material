@@ -39,19 +39,21 @@ export function AssetOperationsPanel({
   const errorLabel = (code: string) =>
     code === 'UNSUPPORTED_OPERATION_KIND'
       ? t('不支持的操作类型，无法执行。')
-      : code === 'NOT_FOUND'
-        ? t('部分内容不存在或不可访问，其余项目继续处理。')
-        : code === 'AUTH_REQUIRED'
-          ? t('账号状态已改变，请重新登录后重试。')
-          : code === 'PRIVATE_LOCKED'
-            ? t('请解锁私密内容后重试。')
-            : code === 'ASSET_CHANGED'
-              ? t('资源已改变，请重新选择。')
-              : code === 'ASSET_UNAVAILABLE'
-                ? t('资源已移除或不再可访问。')
-                : code === 'TRANSACTION_TIMEOUT'
-                  ? t('数据库事务等待超时，未提交的项目可以重试。')
-                  : t('操作失败，请重试。');
+      : code === 'FORBIDDEN'
+        ? t('只能删除或清理自己上传的素材。')
+        : code === 'NOT_FOUND'
+          ? t('部分内容不存在或不可访问，其余项目继续处理。')
+          : code === 'AUTH_REQUIRED'
+            ? t('账号状态已改变，请重新登录后重试。')
+            : code === 'PRIVATE_LOCKED'
+              ? t('请解锁私密内容后重试。')
+              : code === 'ASSET_CHANGED'
+                ? t('资源已改变，请重新选择。')
+                : code === 'ASSET_UNAVAILABLE'
+                  ? t('资源已移除或不再可访问。')
+                  : code === 'TRANSACTION_TIMEOUT'
+                    ? t('数据库事务等待超时，未提交的项目可以重试。')
+                    : t('操作失败，请重试。');
   function card(operation: AssetOperationSummary) {
     const presentation = operationKindPresentation(operation.kind, operation.commandType);
     return (

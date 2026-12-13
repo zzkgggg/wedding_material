@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ExecutionContext } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
-import { PAT_SCOPES, type AuthPrincipal } from './auth.types';
+import type { AuthPrincipal } from './auth.types';
 import { BrowserPrincipalGuard } from './browser-principal.guard';
-import { PatScopeGuard } from './pat-scope.guard';
 
-function contextFor(principal: AuthPrincipal): ExecutionContext {
+function contextFor(principal?: Partial<AuthPrincipal>): ExecutionContext {
   return {
     switchToHttp: () => ({ getRequest: () => ({ user: principal }) }),
     getHandler: () => contextFor,
@@ -17,44 +15,19 @@ function contextFor(principal: AuthPrincipal): ExecutionContext {
 
 const browser: AuthPrincipal = {
   sub: 'browser-user',
+  libraryOwnerId: 'shared-owner',
   email: 'browser@example.com',
+  username: 'browser',
   role: UserRole.USER,
   authVersion: 0,
   kind: 'browser',
-  scopes: [],
   canViewPrivate: false,
   privacyVisibleUntil: null,
 };
 
-const pat: AuthPrincipal = {
-  ...browser,
-  sub: 'pat-user',
-  email: 'pat@example.com',
-  kind: 'pat',
-  scopes: ['import:read'],
-};
-
-void test('browser-only guard rejects PAT principals', () => {
+void test('browser-only guard accepts browser sessions and rejects missing or non-browser principals', () => {
   const guard = new BrowserPrincipalGuard();
   assert.equal(guard.canActivate(contextFor(browser)), true);
-  assert.throws(() => guard.canActivate(contextFor(pat)));
-});
-
-void test('PAT scope guard allows browser sessions and matching PAT scopes', () => {
-  const reflector = new Reflector();
-  Reflect.defineMetadata('sekereagle:required-pat-scopes', ['import:read'], contextFor);
-  const guard = new PatScopeGuard(reflector);
-  assert.equal(guard.canActivate(contextFor(browser)), true);
-  assert.equal(guard.canActivate(contextFor(pat)), true);
-});
-
-void test('PAT scope guard rejects missing scopes', () => {
-  const reflector = new Reflector();
-  Reflect.defineMetadata('sekereagle:required-pat-scopes', ['asset:write'], contextFor);
-  const guard = new PatScopeGuard(reflector);
-  assert.throws(() => guard.canActivate(contextFor(pat)));
-});
-
-void test('browser capture uses a dedicated least-privilege PAT scope', () => {
-  assert.equal(PAT_SCOPES.includes('capture:write' as never), true);
+  assert.throws(() => guard.canActivate(contextFor(undefined)));
+  assert.throws(() => guard.canActivate(contextFor({ ...browser, kind: 'pat' as never })));
 });

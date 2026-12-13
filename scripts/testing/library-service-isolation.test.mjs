@@ -303,27 +303,69 @@ test('real Nest routes preserve guards and inject the service graph', async () =
   );
   try {
     await app.listen(0, '127.0.0.1');
-    const f = await fixtures();
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: f.ownerId } });
-    const session = await app.get(SessionTokenService).createSession(user);
+    const uploader = await prisma.user.create({
+      data: {
+        email: `uploader-${randomUUID()}@example.invalid`,
+        username: '设计部-小王',
+        passwordHash: 'test-only',
+      },
+    });
+    const viewer = await prisma.user.create({
+      data: {
+        email: `viewer-${randomUUID()}@example.invalid`,
+        username: '产品部-小李',
+        passwordHash: 'test-only',
+      },
+    });
+    const { LibraryWorkspaceOwnerService } =
+      await import('../../apps/api/dist/auth/library-workspace-owner.service.js');
+    const sharedOwnerId = await app.get(LibraryWorkspaceOwnerService).resolve(uploader.id);
+    const sharedAssetId = randomUUID();
+    await prisma.eagleAsset.create({
+      data: {
+        id: sharedAssetId,
+        ownerId: sharedOwnerId,
+        uploadedById: uploader.id,
+        libraryMode: 'MATERIAL',
+        originalName: 'shared.jpg',
+        displayName: 'Shared Company Asset',
+        normalizedDisplayName: 'shared company asset',
+        mimeType: 'image/jpeg',
+        format: 'jpg',
+        byteSize: 10n,
+        originalObjectKey: `users/${sharedOwnerId}/assets/${sharedAssetId}/original.jpg`,
+        lifecycleStatus: 'READY',
+        mediaRevision: 1,
+      },
+    });
+    const session = await app.get(SessionTokenService).createSession(viewer);
     const { ACCESS_COOKIE_NAME } = await import('../../apps/api/dist/auth/auth.constants.js');
-    const headers = { cookie: `${ACCESS_COOKIE_NAME}=${session.accessToken}` };
+    const headers = {
+      cookie: `${ACCESS_COOKIE_NAME}=${session.accessToken}`,
+      origin: 'http://localhost:8180',
+    };
     const base = await app.getUrl();
-    const response = await fetch(`${base}/api/eagle/assets?limit=10`, { headers });
+    const response = await fetch(`${base}/api/eagle/assets?limit=20`, { headers });
     assert.equal(response.status, 200);
-    assert.deepEqual(
-      (await response.json()).items.map((row) => row.id),
-      [f.material.id],
-    );
-    assert.equal((await fetch(`${base}/api/eagle/assets/${f.material.id}/location`)).status, 401);
-    const location = await fetch(`${base}/api/eagle/assets/${f.material.id}/location`, { headers });
+    const listed = (await response.json()).items.find((row) => row.id === sharedAssetId);
+    assert.ok(listed, 'other logged-in user must see assets in the shared company library');
+    assert.equal(listed.uploadedById, uploader.id);
+    assert.equal(listed.uploadedByUsername, '设计部-小王');
+    assert.equal((await fetch(`${base}/api/eagle/assets/${sharedAssetId}/location`)).status, 401);
+    const location = await fetch(`${base}/api/eagle/assets/${sharedAssetId}/location`, { headers });
     assert.equal(location.status, 200);
-    assert.equal((await location.json()).assetId, f.material.id);
+    assert.equal((await location.json()).assetId, sharedAssetId);
+    const forbiddenTrash = await fetch(`${base}/api/eagle/assets/trash`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ assetIds: [sharedAssetId] }),
+    });
+    assert.equal(forbiddenTrash.status, 403);
+    assert.equal((await fetch(`${base}/api/tokens`, { headers })).status, 404);
+    assert.equal((await fetch(`${base}/api/backup/status`, { headers })).status, 404);
     assert.equal((await fetch(`${base}/api/eagle/assets`)).status, 401);
     for (const path of [
       '/api/auth/me',
-      '/api/tokens',
-      '/api/backup/status',
       '/api/eagle/agent/requests',
       '/api/auth/privacy-visibility',
     ]) {
@@ -989,30 +1031,16 @@ test('reconcile reuses pruned durable outputs and repairs completed jobs with mi
   );
 });
 
-test('PAT usage updates remain bounded in PostgreSQL while revocation takes effect immediately', async () => {
-  const { PatService } = await import('../../apps/api/dist/auth/pat.service.js');
+test('account username updates persist immediately in PostgreSQL', async () => {
+  const { PasswordService } = await import('../../apps/api/dist/auth/password.service.js');
   const f = await fixtures();
-  const service = new PatService(prisma);
-  const token = await service.create(f.ownerId, 'isolated import test', ['import:write']);
-  const recentlyUsed = new Date(Date.now() - 30_000);
-  await prisma.personalAccessToken.update({
-    where: { id: token.id },
-    data: { lastUsedAt: recentlyUsed },
-  });
-  assert.equal((await service.authenticate(token.token)).sub, f.ownerId);
+  const passwords = new PasswordService(prisma);
+  const updated = await passwords.updateUsername(f.ownerId, '设计部-张三');
+  assert.equal(updated.username, '设计部-张三');
   assert.equal(
-    (
-      await prisma.personalAccessToken.findUniqueOrThrow({ where: { id: token.id } })
-    ).lastUsedAt.getTime(),
-    recentlyUsed.getTime(),
+    (await prisma.user.findUniqueOrThrow({ where: { id: f.ownerId } })).username,
+    '设计部-张三',
   );
-  await prisma.personalAccessToken.update({ where: { id: token.id }, data: { lastUsedAt: null } });
-  await Promise.all(Array.from({ length: 8 }, () => service.authenticate(token.token)));
-  assert.ok(
-    (await prisma.personalAccessToken.findUniqueOrThrow({ where: { id: token.id } })).lastUsedAt,
-  );
-  await service.revoke(f.ownerId, token.id);
-  await assert.rejects(() => service.authenticate(token.token), /PAT 无效或已过期/);
 });
 
 test('concurrent semantic builders reclaim stale leases and cannot publish through an old lease', async () => {
@@ -1157,29 +1185,14 @@ test('public chronological search has a covering owner-mode-visibility index', a
   );
 });
 
-test('PAT issuance rejects stale accounts and self-revocation preserves other credentials in PostgreSQL', async () => {
-  const { PatService } = await import('../../apps/api/dist/auth/pat.service.js');
+test('password reset and disabling revoke refresh sessions in PostgreSQL', async () => {
   const { PasswordService } = await import('../../apps/api/dist/auth/password.service.js');
   const f = await fixtures();
-  const service = new PatService(prisma);
-  const first = await service.create(f.ownerId, 'phone', ['asset:write'], 0);
-  const second = await service.create(f.ownerId, 'other-client', ['capture:write'], 0);
-  await service.revokeCurrent(randomUUID(), first.token);
-  assert.equal((await service.authenticate(first.token)).sub, f.ownerId);
-  await service.revokeCurrent(f.ownerId, first.token);
-  await assert.rejects(service.authenticate(first.token), /PAT 无效或已过期/);
-  assert.equal((await service.authenticate(second.token)).sub, f.ownerId);
   const passwords = new PasswordService(prisma);
   await passwords.resetPassword(f.ownerId, 'isolated-new-password');
-  await assert.rejects(service.authenticate(second.token), /PAT 无效或已过期/);
-  await assert.rejects(
-    service.create(f.ownerId, 'stale-request', ['asset:write'], 0),
-    /登录状态已失效/,
-  );
-  const current = await service.create(f.ownerId, 'fresh-request', ['asset:write'], 1);
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: f.ownerId } })).authVersion, 1);
   await passwords.setDisabled(f.ownerId, true);
-  await assert.rejects(service.authenticate(current.token), /PAT 无效或已过期/);
-  await assert.rejects(service.create(f.ownerId, 'disabled', ['asset:write'], 2), /登录状态已失效/);
+  assert.ok((await prisma.user.findUniqueOrThrow({ where: { id: f.ownerId } })).disabledAt);
 });
 
 test('Live Photo pairs enforce scope, privacy, uniqueness, revision and component lifecycle', async () => {

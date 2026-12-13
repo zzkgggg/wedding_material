@@ -7,7 +7,7 @@ import {
   type AssetOperationResults,
   type AssetOperationSummary,
 } from '@sekereagle/library-core';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { databaseBatches, databaseBatchSize, DATABASE_STATEMENTS } from './eagle-database-batches';
 import { LIBRARY_MODE } from './library-mode';
@@ -136,8 +136,9 @@ export class LibraryOperationQueryService {
     id: string,
     query: { cursor?: number; revision?: string },
   ): Promise<AssetOperationResults> {
+    const ownerId = libraryOwnerIdOf(principal);
     const operation = await this.prisma.eagleAssetOperation.findFirst({
-      where: { id, ...this.libraryModeWhere(principal.sub, principal.canViewPrivate) },
+      where: { id, ...this.libraryModeWhere(ownerId, principal.canViewPrivate) },
       select: {
         id: true,
         ownerId: true,
@@ -157,7 +158,7 @@ export class LibraryOperationQueryService {
       },
     });
     if (!operation) throw new NotFoundException('操作不存在。');
-    const scope = { operationId: id, ownerId: principal.sub, libraryMode: this.libraryMode };
+    const scope = { operationId: id, ownerId, libraryMode: this.libraryMode };
     const operationSummary = this.summary(operation);
     const revision = JSON.stringify([operation.updatedAt.toISOString(), operationSummary]);
     if (query.revision && query.revision !== revision)
@@ -196,7 +197,7 @@ export class LibraryOperationQueryService {
           CASE WHEN a.id IS NULL OR a."storageTransferredOut" OR a."purgeAfter" IS NOT NULL THEN 'UNAVAILABLE'
                WHEN a."deletedAt" IS NOT NULL THEN 'TRASH' ELSE 'ACTIVE' END AS state
         FROM unnest(${ids}::text[]) AS requested(id)
-        LEFT JOIN "EagleAsset" a ON a.id=requested.id AND a."ownerId"=${principal.sub}
+        LEFT JOIN "EagleAsset" a ON a.id=requested.id AND a."ownerId"=${ownerId}
           AND a."libraryMode"=${this.libraryMode}::"LibraryMode"
           AND (${principal.canViewPrivate} OR NOT a."isPrivate")
       `),

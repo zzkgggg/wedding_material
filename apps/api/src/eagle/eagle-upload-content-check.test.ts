@@ -105,10 +105,10 @@ test('preflight DTO rejects malformed hashes, unbounded sizes and owner injectio
 
 test('preflight has a typed contract and keeps same-origin protection', async () => {
   const { CheckUploadContentResultDto } = await import('./eagle-upload.dto');
-  const { BrowserOrPatOriginGuard } = await import('../auth/browser-or-pat-origin.guard');
+  const { BrowserOriginGuard } = await import('../auth/browser-origin.guard');
   const { GUARDS_METADATA } = await import('@nestjs/common/constants');
   assert.ok(CheckUploadContentResultDto);
   const handler = Reflect.get(EagleUploadController.prototype, 'checkContent') as object;
   const guards = Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[];
-  assert.deepEqual(guards, [BrowserOrPatOriginGuard]);
+  assert.deepEqual(guards, [BrowserOriginGuard]);
 });

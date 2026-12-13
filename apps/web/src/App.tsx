@@ -25,6 +25,7 @@ const AccountHome = lazy(() =>
 export interface User {
   id: string;
   email: string;
+  username: string;
   role: 'USER' | 'ADMIN';
 }
 export function App() {
@@ -70,6 +71,7 @@ export function App() {
         setUser((previous) =>
           previous?.id === current.id &&
           previous.email === current.email &&
+          previous.username === current.username &&
           previous.role === current.role
             ? previous
             : current,
@@ -308,12 +310,17 @@ export function App() {
         key={user.id}
         libraryMode="MATERIAL"
         ownerId={user.id}
+        userRole={user.role}
         includePrivate={privacyVisibility.enabled}
       >
         <div className="standalone-eagle-shell">
           <AsyncViewBoundary>
             <SekerEaglePage
-              accountSummary={{ email: user.email, onLogout: () => void logout() }}
+              accountSummary={{
+                email: user.email,
+                username: user.username,
+                onLogout: () => void logout(),
+              }}
               ownerId={user.id}
               canManageProcessing={user.role === 'ADMIN'}
               privacyVisibility={privacyVisibility}
@@ -323,6 +330,7 @@ export function App() {
                 <AsyncViewBoundary>
                   <AccountHome
                     user={user}
+                    onUserUpdated={(updated) => setUser(updated)}
                     onPasswordChanged={() => logout(t('密码已修改，请使用新密码重新登录。'))}
                     onLogout={() => void logout()}
                     privacyVisibility={privacyVisibility}

@@ -45,10 +45,35 @@ export async function prepareAssetPurge(
       ...new Set([asset.originalObjectKey, ...asset.renditions.map((r) => r.storageKey)]),
     ];
     const prefixes = asset.imagePyramids.map((p) => `${p.storagePrefix}/`);
-    for (const key of [...objectKeys, ...prefixes]) assertDeletionKey(asset.ownerId, key);
-    await tx.eagleObjectDeletion.create({
-      data: { ownerId: asset.ownerId, libraryMode: asset.libraryMode, objectKeys, prefixes },
-    });
+    const grouped = new Map<string, { objectKeys: string[]; prefixes: string[] }>();
+    const ownerFor = (key: string) => {
+      assertOwnedObjectKey(asset.ownerId, key, asset.uploadedById);
+      if (asset.uploadedById && key.startsWith(`users/${asset.uploadedById}/`))
+        return asset.uploadedById;
+      return asset.ownerId;
+    };
+    for (const key of objectKeys) {
+      const targetOwner = ownerFor(key);
+      const bucket = grouped.get(targetOwner) ?? { objectKeys: [], prefixes: [] };
+      bucket.objectKeys.push(key);
+      grouped.set(targetOwner, bucket);
+    }
+    for (const prefix of prefixes) {
+      const targetOwner = ownerFor(prefix);
+      const bucket = grouped.get(targetOwner) ?? { objectKeys: [], prefixes: [] };
+      bucket.prefixes.push(prefix);
+      grouped.set(targetOwner, bucket);
+    }
+    for (const [targetOwner, bucket] of grouped) {
+      await tx.eagleObjectDeletion.create({
+        data: {
+          ownerId: targetOwner,
+          libraryMode: asset.libraryMode,
+          objectKeys: bucket.objectKeys,
+          prefixes: bucket.prefixes,
+        },
+      });
+    }
   }
   await tx.uploadSession.updateMany({
     where: { uploaderId: asset.ownerId, libraryMode: asset.libraryMode, eagleAssetId: asset.id },

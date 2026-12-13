@@ -106,7 +106,7 @@ export async function executeDuplicateIndex(
           (r) => r.revision === row.mediaRevision && r.mimeType.startsWith('image/'),
         );
         if (!rendition) throw new ConflictException('缩略图尚未就绪，请稍后重试。');
-        assertOwnedObjectKey(item.ownerId, rendition.storageKey);
+        assertOwnedObjectKey(item.ownerId, rendition.storageKey, row.uploadedById);
         const signal = AbortSignal.timeout(10_000);
         const response = await storage.getObject(rendition.storageKey, {
           abortSignal: signal,

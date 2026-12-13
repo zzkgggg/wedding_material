@@ -4,8 +4,8 @@ import { AccessAuthGuard } from './access-auth.guard';
 import { ACCESS_COOKIE_NAME } from './auth.constants';
 import { LIBRARY_MODE } from '../eagle/library-mode';
 
-function context(controller: object) {
-  const request = { method: 'GET', headers: {}, cookies: { [ACCESS_COOKIE_NAME]: 'token' } };
+function context(controller: object, headers: Record<string, string> = {}) {
+  const request = { method: 'GET', headers, cookies: { [ACCESS_COOKIE_NAME]: 'token' } };
   return {
     request,
     value: {
@@ -17,8 +17,7 @@ function context(controller: object) {
 
 function guard(grants: Array<string>) {
   return new AccessAuthGuard(
-    { verifyAccessToken: async () => ({ sub: 'owner' }) } as never,
-    {} as never,
+    { verifyAccessToken: async () => ({ sub: 'owner', libraryOwnerId: 'shared-owner' }) } as never,
     {
       readGrant: async (_owner: string, _request: unknown, mode: string) => {
         grants.push(mode);
@@ -28,6 +27,14 @@ function guard(grants: Array<string>) {
     { canActivate: () => true } as never,
   );
 }
+
+test('bearer token authentication is rejected now that external connection tokens are removed', async () => {
+  class MaterialController {}
+  const grants: string[] = [];
+  const { value } = context(MaterialController, { authorization: 'Bearer sea_pat_removed' });
+  await assert.rejects(() => guard(grants).canActivate(value as never), /不支持外部连接令牌认证/);
+  assert.equal(grants.length, 0);
+});
 
 test('unknown controllers fail closed instead of inheriting material private access', async () => {
   class UnknownController {}

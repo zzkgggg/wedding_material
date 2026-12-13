@@ -148,7 +148,7 @@ export class LibraryShareRenderWorker {
         mediaRevision: job.assetRevision,
         purgeAfter: null,
       },
-      select: { originalObjectKey: true, mimeType: true },
+      select: { originalObjectKey: true, mimeType: true, uploadedById: true },
     });
     if (!asset) {
       await this.fail(job, 'ASSET_CHANGED');
@@ -159,7 +159,7 @@ export class LibraryShareRenderWorker {
       return;
     }
     try {
-      assertOwnedObjectKey(job.ownerId, asset.originalObjectKey);
+      assertOwnedObjectKey(job.ownerId, asset.originalObjectKey, asset.uploadedById);
     } catch {
       await this.fail(job, 'SOURCE_MISSING');
       return;

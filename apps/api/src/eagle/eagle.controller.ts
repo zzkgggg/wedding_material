@@ -79,7 +79,7 @@ import { AccessAuthGuard } from '../auth/access-auth.guard';
 import { BrowserOriginGuard } from '../auth/browser-origin.guard';
 import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import {
   CreateManualTagDto,
   BatchChangeEagleManualTagsDto,
@@ -132,12 +132,16 @@ export class EagleController {
     @Param('assetId', new ParseUUIDPipe({ version: '4' })) assetId: string,
   ) {
     if (!this.processing) throw new Error('Processing service is unavailable');
-    return this.processing.retryAsset(principal.sub, assetId, principal.canViewPrivate);
+    return this.processing.retryAsset(
+      libraryOwnerIdOf(principal),
+      assetId,
+      principal.canViewPrivate,
+    );
   }
 
   @Get('duplicates')
   listDuplicates(@CurrentPrincipal() principal: AuthPrincipal, @Query() input: DuplicateListDto) {
-    return this.duplicates!.list(principal.sub, principal.canViewPrivate, input);
+    return this.duplicates!.list(libraryOwnerIdOf(principal), principal.canViewPrivate, input);
   }
   @Get('duplicates/:signature/members')
   duplicateMembers(
@@ -146,7 +150,7 @@ export class EagleController {
     @Query() input: DuplicateListDto,
   ) {
     return this.duplicates!.members(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       principal.canViewPrivate,
       signature,
       Number(input.cursor ?? 0),
@@ -202,7 +206,7 @@ export class EagleController {
   ) {
     if (!this.operations) throw new Error('Asset operation service is unavailable');
     return this.operations.list(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       principal.canViewPrivate && query.publicOnly !== 'true',
     );
   }
@@ -261,7 +265,7 @@ export class EagleController {
     @Body() input: BatchEditRenderContextDto,
   ) {
     return this.eagle.batchEditRenderContext(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       input.assetIds,
       principal.canViewPrivate,
     );
@@ -269,7 +273,7 @@ export class EagleController {
 
   @Get('watermark-presets')
   listWatermarkPresets(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.eagle.listWatermarkPresets(principal.sub);
+    return this.eagle.listWatermarkPresets(libraryOwnerIdOf(principal));
   }
 
   @Put('watermark-presets/:templateId')
@@ -279,7 +283,7 @@ export class EagleController {
     @Param('templateId') templateId: string,
     @Body() input: SaveWatermarkPresetDto,
   ) {
-    return this.eagle.saveWatermarkPreset(principal.sub, templateId, input.settings);
+    return this.eagle.saveWatermarkPreset(libraryOwnerIdOf(principal), templateId, input.settings);
   }
 
   @Post('assets/batch/edit-renders')
@@ -306,7 +310,13 @@ export class EagleController {
     @Param('assetId', ParseUUIDPipe) id: string,
     @Body() input: CreateEditRenderDto,
   ) {
-    return this.eagle.createEditRender(principal.sub, id, input, principal.canViewPrivate);
+    return this.eagle.createEditRender(
+      libraryOwnerIdOf(principal),
+      id,
+      input,
+      principal.canViewPrivate,
+      principal.sub,
+    );
   }
   @Get('assets/:assetId/edit-renders/:jobId')
   readEditRender(
@@ -314,7 +324,12 @@ export class EagleController {
     @Param('assetId', ParseUUIDPipe) id: string,
     @Param('jobId', ParseUUIDPipe) jobId: string,
   ) {
-    return this.eagle.readEditRender(principal.sub, id, jobId, principal.canViewPrivate);
+    return this.eagle.readEditRender(
+      libraryOwnerIdOf(principal),
+      id,
+      jobId,
+      principal.canViewPrivate,
+    );
   }
   @Get('assets/:assetId/edit-recipe')
   getEditRecipe(
@@ -322,7 +337,7 @@ export class EagleController {
     @Param('assetId', ParseUUIDPipe) id: string,
   ) {
     return this.eagle
-      .getEditRecipe(principal.sub, id, principal.canViewPrivate)
+      .getEditRecipe(libraryOwnerIdOf(principal), id, principal.canViewPrivate)
       .then((entry) => ({ entry }));
   }
   @Put('assets/:assetId/edit-recipe')
@@ -332,7 +347,12 @@ export class EagleController {
     @Param('assetId', ParseUUIDPipe) id: string,
     @Body() input: SaveEagleEditRecipeDto,
   ) {
-    return this.eagle.saveEditRecipe(principal.sub, id, input, principal.canViewPrivate);
+    return this.eagle.saveEditRecipe(
+      libraryOwnerIdOf(principal),
+      id,
+      input,
+      principal.canViewPrivate,
+    );
   }
   @ApiOkResponse({ type: EagleAssetPageResponseDto })
   @Get('assets')
@@ -340,7 +360,7 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Query() query: ListEagleAssetsDto,
   ): Promise<EagleAssetPageResponseDto> {
-    return this.eagle.listAssets(principal.sub, query, {
+    return this.eagle.listAssets(libraryOwnerIdOf(principal), query, {
       includePrivate: principal.canViewPrivate,
     });
   }
@@ -354,7 +374,7 @@ export class EagleController {
     @Body() input: ResolveAssetSelectionDto,
   ): Promise<AssetSelectionResponseDto> {
     const { trash, ...query } = input;
-    return this.eagle.resolveSelection(principal.sub, query, {
+    return this.eagle.resolveSelection(libraryOwnerIdOf(principal), query, {
       includePrivate: principal.canViewPrivate,
       trash: Boolean(trash),
     });
@@ -363,7 +383,11 @@ export class EagleController {
   @Post('assets/filter-count')
   @UseGuards(BrowserOriginGuard)
   countAssets(@CurrentPrincipal() principal: AuthPrincipal, @Body() input: CountEagleAssetsDto) {
-    return this.eagle.countAssets(principal.sub, input.query, principal.canViewPrivate);
+    return this.eagle.countAssets(
+      libraryOwnerIdOf(principal),
+      input.query,
+      principal.canViewPrivate,
+    );
   }
 
   @ApiOkResponse({ type: [EagleAssetUpdateResponseDto] })
@@ -372,7 +396,11 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Query() query: ListEagleAssetUpdatesDto,
   ) {
-    return this.eagle.listUpdates(principal.sub, query.assetIds, principal.canViewPrivate);
+    return this.eagle.listUpdates(
+      libraryOwnerIdOf(principal),
+      query.assetIds,
+      principal.canViewPrivate,
+    );
   }
 
   @ApiOkResponse({ type: [EagleAssetUpdateResponseDto] })
@@ -382,7 +410,11 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: EagleAssetIdsDto,
   ) {
-    return this.eagle.listUpdates(principal.sub, input.assetIds, principal.canViewPrivate);
+    return this.eagle.listUpdates(
+      libraryOwnerIdOf(principal),
+      input.assetIds,
+      principal.canViewPrivate,
+    );
   }
 
   @Get('assets/:assetId/location')
@@ -391,7 +423,12 @@ export class EagleController {
     @Param('assetId', new ParseUUIDPipe({ version: '4' })) assetId: string,
     @Query() query: AssetLocationDto,
   ) {
-    return this.eagle.locateAsset(principal.sub, assetId, principal.canViewPrivate, query.sort);
+    return this.eagle.locateAsset(
+      libraryOwnerIdOf(principal),
+      assetId,
+      principal.canViewPrivate,
+      query.sort,
+    );
   }
 
   @ApiOkResponse({ type: EagleAssetResponseDto })
@@ -400,7 +437,7 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('assetId', new ParseUUIDPipe({ version: '4' })) assetId: string,
   ) {
-    return this.eagle.getAsset(principal.sub, assetId, {
+    return this.eagle.getAsset(libraryOwnerIdOf(principal), assetId, {
       includePrivate: principal.canViewPrivate,
     });
   }
@@ -411,7 +448,7 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('assetId', new ParseUUIDPipe({ version: '4' })) assetId: string,
   ) {
-    return this.eagle.getAsset(principal.sub, assetId, {
+    return this.eagle.getAsset(libraryOwnerIdOf(principal), assetId, {
       trash: true,
       includePrivate: principal.canViewPrivate,
     });
@@ -425,13 +462,14 @@ export class EagleController {
     @Headers('if-none-match') ifNoneMatch: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
+    const ownerId = libraryOwnerIdOf(principal);
     const abortSignal = createMediaAbortSignal(response);
     let parsedRange: string | undefined;
     try {
       parsedRange = parseRangeHeader(range);
     } catch {
       const metadata = await this.media.getOriginalMetadata(
-        principal.sub,
+        ownerId,
         assetId,
         principal.canViewPrivate,
       );
@@ -441,7 +479,7 @@ export class EagleController {
     let media: Awaited<ReturnType<EagleMediaService['getOriginal']>>;
     try {
       media = await this.media.getOriginal(
-        principal.sub,
+        ownerId,
         assetId,
         parsedRange,
         ifNoneMatch,
@@ -451,7 +489,7 @@ export class EagleController {
     } catch (error) {
       if (!isObjectRangeNotSatisfiableError(error)) throw error;
       const metadata = await this.media.getOriginalMetadata(
-        principal.sub,
+        ownerId,
         assetId,
         principal.canViewPrivate,
       );
@@ -508,7 +546,7 @@ export class EagleController {
     let media: Awaited<ReturnType<EagleMediaService['getRendition']>>;
     try {
       media = await this.media.getRendition(
-        principal.sub,
+        libraryOwnerIdOf(principal),
         assetId,
         renditionId,
         ifNoneMatch,
@@ -568,7 +606,11 @@ export class EagleController {
     @Param('assetId', new ParseUUIDPipe({ version: '4' })) assetId: string,
   ) {
     if (!this.shareRenders) throw new Error('Share render service is unavailable');
-    return this.shareRenders.request(principal.sub, assetId, principal.canViewPrivate);
+    return this.shareRenders.request(
+      libraryOwnerIdOf(principal),
+      assetId,
+      principal.canViewPrivate,
+    );
   }
 
   @Get('assets/:assetId/share-renders/:renderId')
@@ -579,7 +621,12 @@ export class EagleController {
     @Param('renderId', new ParseUUIDPipe({ version: '4' })) renderId: string,
   ) {
     if (!this.shareRenders) throw new Error('Share render service is unavailable');
-    return this.shareRenders.status(principal.sub, assetId, renderId, principal.canViewPrivate);
+    return this.shareRenders.status(
+      libraryOwnerIdOf(principal),
+      assetId,
+      renderId,
+      principal.canViewPrivate,
+    );
   }
 
   @Delete('assets/:assetId/share-renders/:renderId')
@@ -591,7 +638,12 @@ export class EagleController {
     @Param('renderId', new ParseUUIDPipe({ version: '4' })) renderId: string,
   ) {
     if (!this.shareRenders) throw new Error('Share render service is unavailable');
-    return this.shareRenders.cancel(principal.sub, assetId, renderId, principal.canViewPrivate);
+    return this.shareRenders.cancel(
+      libraryOwnerIdOf(principal),
+      assetId,
+      renderId,
+      principal.canViewPrivate,
+    );
   }
 
   @Get('assets/:assetId/pyramid')
@@ -599,7 +651,11 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('assetId', new ParseUUIDPipe({ version: '4' })) assetId: string,
   ) {
-    return this.media.getPyramidDescriptor(principal.sub, assetId, principal.canViewPrivate);
+    return this.media.getPyramidDescriptor(
+      libraryOwnerIdOf(principal),
+      assetId,
+      principal.canViewPrivate,
+    );
   }
 
   @Get('assets/:assetId/pyramids/:pyramidId/tiles/:level/:x/:y')
@@ -615,7 +671,7 @@ export class EagleController {
   ) {
     const abortSignal = createMediaAbortSignal(response);
     const media = await this.media.getPyramidTile(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       assetId,
       pyramidId,
       level,
@@ -648,7 +704,7 @@ export class EagleController {
     @Query('publicOnly') publicOnly?: string,
   ) {
     return this.eagle.listAssetFacts(
-      principal.sub,
+      libraryOwnerIdOf(principal),
       input.assetIds,
       principal.canViewPrivate && publicOnly !== 'true',
     );
@@ -689,7 +745,7 @@ export class EagleController {
   @Get('privacy-settings')
   @ApiOkResponse({ type: EaglePrivacySettingsDto })
   getPrivacySettings(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.privacy.getSettings(principal.sub);
+    return this.privacy.getSettings(libraryOwnerIdOf(principal));
   }
 
   @Put('privacy-settings')
@@ -760,7 +816,7 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Query() query: ListEagleAssetsDto,
   ): Promise<EagleAssetPageResponseDto> {
-    return this.eagle.listAssets(principal.sub, query, {
+    return this.eagle.listAssets(libraryOwnerIdOf(principal), query, {
       trash: true,
       includePrivate: principal.canViewPrivate,
     });
@@ -800,13 +856,13 @@ export class EagleController {
 
   @Get(['tags', 'manual-tags'])
   listTags(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.eagle.listManualTags(principal.sub, principal.canViewPrivate);
+    return this.eagle.listManualTags(libraryOwnerIdOf(principal), principal.canViewPrivate);
   }
 
   @Post(['tags', 'manual-tags'])
   @UseGuards(BrowserOriginGuard)
   createTag(@CurrentPrincipal() principal: AuthPrincipal, @Body() input: CreateManualTagDto) {
-    return this.eagle.createManualTag(principal.sub, input);
+    return this.eagle.createManualTag(libraryOwnerIdOf(principal), input);
   }
 
   @Post(['tags/merge', 'manual-tags/merge'])
@@ -848,7 +904,7 @@ export class EagleController {
 
   @Get(['tag-groups', 'manual-tag-groups'])
   listTagGroups(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.eagle.listManualTagGroups(principal.sub, principal.canViewPrivate);
+    return this.eagle.listManualTagGroups(libraryOwnerIdOf(principal), principal.canViewPrivate);
   }
 
   @Post(['tag-groups', 'manual-tag-groups'])
@@ -857,7 +913,7 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: CreateManualTagGroupDto,
   ) {
-    return this.eagle.createManualTagGroup(principal.sub, input);
+    return this.eagle.createManualTagGroup(libraryOwnerIdOf(principal), input);
   }
 
   @Patch(['tag-groups/:groupId', 'manual-tag-groups/:groupId'])
@@ -867,7 +923,7 @@ export class EagleController {
     @Param('groupId', new ParseUUIDPipe({ version: '4' })) groupId: string,
     @Body() input: UpdateManualTagGroupDto,
   ) {
-    return this.eagle.updateManualTagGroup(principal.sub, groupId, input);
+    return this.eagle.updateManualTagGroup(libraryOwnerIdOf(principal), groupId, input);
   }
 
   @Delete(['tag-groups/:groupId', 'manual-tag-groups/:groupId'])
@@ -934,7 +990,7 @@ export class EagleController {
 
   @Get('smart-folders')
   listSmartFolders(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.eagle.listSmartFolders(principal.sub);
+    return this.eagle.listSmartFolders(libraryOwnerIdOf(principal));
   }
 
   @Post('smart-folders')
@@ -943,7 +999,7 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: CreateSmartFolderDto,
   ) {
-    return this.eagle.createSmartFolder(principal.sub, input);
+    return this.eagle.createSmartFolder(libraryOwnerIdOf(principal), input);
   }
 
   @Patch('smart-folders/:folderId')
@@ -953,7 +1009,7 @@ export class EagleController {
     @Param('folderId', new ParseUUIDPipe({ version: '4' })) folderId: string,
     @Body() input: UpdateSmartFolderDto,
   ) {
-    return this.eagle.updateSmartFolder(principal.sub, folderId, input);
+    return this.eagle.updateSmartFolder(libraryOwnerIdOf(principal), folderId, input);
   }
 
   @Post('smart-folders/:folderId/move')
@@ -963,7 +1019,7 @@ export class EagleController {
     @Param('folderId', new ParseUUIDPipe({ version: '4' })) folderId: string,
     @Body() input: MoveSmartFolderDto,
   ) {
-    return this.eagle.moveSmartFolder(principal.sub, folderId, input);
+    return this.eagle.moveSmartFolder(libraryOwnerIdOf(principal), folderId, input);
   }
 
   @Delete('smart-folders/:folderId')
@@ -972,7 +1028,7 @@ export class EagleController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('folderId', new ParseUUIDPipe({ version: '4' })) folderId: string,
   ) {
-    return this.eagle.deleteSmartFolder(principal.sub, folderId);
+    return this.eagle.deleteSmartFolder(libraryOwnerIdOf(principal), folderId);
   }
 }
 

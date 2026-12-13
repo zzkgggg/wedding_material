@@ -134,8 +134,19 @@ export class EagleService {
     assetId: string,
     input: CreateEditRenderDto,
     includePrivate = false,
+    actorUserId?: string,
   ) {
-    return createEditRender(this.prisma, ownerId, this.libraryMode, assetId, input, includePrivate);
+    return createEditRender(
+      this.prisma,
+      ownerId,
+      this.libraryMode,
+      assetId,
+      input,
+      includePrivate,
+      undefined,
+      undefined,
+      actorUserId,
+    );
   }
   readEditRender(ownerId: string, assetId: string, id: string, includePrivate = false) {
     return readEditRender(this.prisma, ownerId, this.libraryMode, assetId, id, includePrivate);
@@ -1016,6 +1027,7 @@ export class EagleService {
     ownerId: string,
     assetIds: string[],
     includePrivate: boolean,
+    actorUploaderId?: string,
   ) {
     const ids = [...new Set(assetIds)];
     if (!ids.length) return 0;
@@ -1027,6 +1039,7 @@ export class EagleService {
         purgeAfter: new Date(),
         limit: ids.length,
         assetIds: ids,
+        actorUploaderId,
       }),
     );
     // Locking and enqueueing share one statement; a row restored concurrently is
@@ -1041,6 +1054,7 @@ export class EagleService {
     includePrivate = false,
     cutoff?: Date,
     assertPublication?: (tx: Prisma.TransactionClient) => Promise<void>,
+    actorUploaderId?: string,
   ) {
     // Below the existing 15-second gateway deadline; never a global Prisma override.
     const timeout = Number(process.env.EAGLE_EMPTY_TRASH_TIMEOUT_MS ?? 12_000);
@@ -1060,6 +1074,7 @@ export class EagleService {
               purgeAfter: new Date(),
               limit: OPERATION_EMPTY_TRASH_BATCH_SIZE,
               cutoff,
+              actorUploaderId,
             }),
           );
           if (assertPublication) await assertPublication(transaction);

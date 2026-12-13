@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { prepareQueuedMetadata, applyQueuedMetadata } from './eagle-queued-metadata';
 import type { Prisma } from '@prisma/client';
 import { libraryCommandPayload } from './eagle-library-command';
@@ -84,7 +85,27 @@ export function registerSharedLibraryCommands(
     resourceState: 'TRASH',
     partition: assetPartitions,
     apply: async (tx, context, _payload, assetIds) => {
-      await eagle.markTrashForPurge(tx, context.ownerId, assetIds, context.includePrivate);
+      const actorUploaderId =
+        context.actorRole && context.actorRole !== 'ADMIN' ? context.actorUserId : undefined;
+      if (actorUploaderId) {
+        const forbidden = await tx.eagleAsset.findFirst({
+          where: {
+            ownerId: context.ownerId,
+            libraryMode: context.libraryMode,
+            id: { in: assetIds },
+            uploadedById: { not: actorUploaderId },
+          },
+          select: { id: true },
+        });
+        if (forbidden) throw new ForbiddenException('只能删除或清理自己上传的素材。');
+      }
+      await eagle.markTrashForPurge(
+        tx,
+        context.ownerId,
+        assetIds,
+        context.includePrivate,
+        actorUploaderId,
+      );
     },
   });
   registry.register('ASSET_UPDATE', {

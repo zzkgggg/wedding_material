@@ -11,34 +11,31 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import { LIBRARY_MODE } from './library-mode';
-import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { AccessAuthGuard } from '../auth/access-auth.guard';
-import { BrowserOrPatOriginGuard } from '../auth/browser-or-pat-origin.guard';
+import { BrowserOriginGuard } from '../auth/browser-origin.guard';
+import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
-import { PatScopeGuard } from '../auth/pat-scope.guard';
-import { RequirePatScopes } from '../auth/required-scopes';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import { InitiateEagleBrowserCaptureDto } from './eagle-browser-capture.dto';
 import { EagleBrowserCaptureService } from './eagle-browser-capture.service';
 import { CompleteEagleUploadDto } from './eagle-upload.dto';
 
 @ApiTags('eagle-browser-captures')
 @ApiCookieAuth()
-@ApiBearerAuth()
 @SetMetadata(LIBRARY_MODE, 'MATERIAL')
 @Controller('eagle/browser-captures')
-@UseGuards(AccessAuthGuard, PatScopeGuard)
-@RequirePatScopes('capture:write')
+@UseGuards(AccessAuthGuard, BrowserPrincipalGuard)
 export class EagleBrowserCaptureController {
   constructor(private readonly captures: EagleBrowserCaptureService) {}
 
   @Post()
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   initiate(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: InitiateEagleBrowserCaptureDto,
   ) {
-    return this.captures.initiate(principal.sub, input);
+    return this.captures.initiate(libraryOwnerIdOf(principal), input, principal.sub);
   }
 
   @Get(':clientCaptureId')
@@ -46,17 +43,17 @@ export class EagleBrowserCaptureController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('clientCaptureId', new ParseUUIDPipe({ version: '4' })) clientCaptureId: string,
   ) {
-    return this.captures.get(principal.sub, clientCaptureId);
+    return this.captures.get(libraryOwnerIdOf(principal), clientCaptureId);
   }
 
   @Post(':clientCaptureId/parts/:partNumber')
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   presignPart(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('clientCaptureId', new ParseUUIDPipe({ version: '4' })) clientCaptureId: string,
     @Param('partNumber', ParseIntPipe) partNumber: number,
   ) {
-    return this.captures.presignPart(principal.sub, clientCaptureId, partNumber);
+    return this.captures.presignPart(libraryOwnerIdOf(principal), clientCaptureId, partNumber);
   }
 
   @Get(':clientCaptureId/parts')
@@ -64,25 +61,25 @@ export class EagleBrowserCaptureController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('clientCaptureId', new ParseUUIDPipe({ version: '4' })) clientCaptureId: string,
   ) {
-    return this.captures.listParts(principal.sub, clientCaptureId);
+    return this.captures.listParts(libraryOwnerIdOf(principal), clientCaptureId);
   }
 
   @Post(':clientCaptureId/complete')
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   complete(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('clientCaptureId', new ParseUUIDPipe({ version: '4' })) clientCaptureId: string,
     @Body() input: CompleteEagleUploadDto,
   ) {
-    return this.captures.complete(principal.sub, clientCaptureId, input);
+    return this.captures.complete(libraryOwnerIdOf(principal), clientCaptureId, input);
   }
 
   @Delete(':clientCaptureId')
-  @UseGuards(BrowserOrPatOriginGuard)
+  @UseGuards(BrowserOriginGuard)
   abort(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('clientCaptureId', new ParseUUIDPipe({ version: '4' })) clientCaptureId: string,
   ) {
-    return this.captures.abort(principal.sub, clientCaptureId);
+    return this.captures.abort(libraryOwnerIdOf(principal), clientCaptureId);
   }
 }

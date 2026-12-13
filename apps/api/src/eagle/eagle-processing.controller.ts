@@ -22,7 +22,7 @@ import { AccessAuthGuard } from '../auth/access-auth.guard';
 import { BrowserOriginGuard } from '../auth/browser-origin.guard';
 import { BrowserPrincipalGuard } from '../auth/browser-principal.guard';
 import { CurrentPrincipal } from '../auth/current-principal.decorator';
-import type { AuthPrincipal } from '../auth/auth.types';
+import { libraryOwnerIdOf, type AuthPrincipal } from '../auth/auth.types';
 import { EagleProcessingService } from './eagle-processing.service';
 import {
   ListEagleProcessingJobsDto,
@@ -43,16 +43,16 @@ export class EagleProcessingController {
   }
 
   @Get('summary') summary(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.processing.summary(principal.sub, principal.canViewPrivate);
+    return this.processing.summary(libraryOwnerIdOf(principal), principal.canViewPrivate);
   }
   @Get('jobs') jobs(
     @CurrentPrincipal() principal: AuthPrincipal,
     @Query() query: ListEagleProcessingJobsDto,
   ) {
-    return this.processing.jobs(principal.sub, query, principal.canViewPrivate);
+    return this.processing.jobs(libraryOwnerIdOf(principal), query, principal.canViewPrivate);
   }
   @Get('settings') settings(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.processing.getSettings(principal.sub);
+    return this.processing.getSettings(libraryOwnerIdOf(principal));
   }
 
   @Post('jobs/:jobId/retry')
@@ -61,7 +61,7 @@ export class EagleProcessingController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Param('jobId', new ParseUUIDPipe({ version: '4' })) jobId: string,
   ) {
-    return this.processing.retry(principal.sub, jobId, principal.canViewPrivate);
+    return this.processing.retry(libraryOwnerIdOf(principal), jobId, principal.canViewPrivate);
   }
 
   @Post('retry-failed')
@@ -92,6 +92,6 @@ export class EagleProcessingController {
     @CurrentPrincipal() principal: AuthPrincipal,
     @Body() input: UpdateEagleProcessingSettingsDto,
   ) {
-    return this.processing.updateSettings(principal.sub, input);
+    return this.processing.updateSettings(libraryOwnerIdOf(principal), input);
   }
 }

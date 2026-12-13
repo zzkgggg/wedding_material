@@ -41,9 +41,21 @@ export function editedCopyKey(ownerId: string, assetId: string, extension: strin
   return `users/${ownerId}/assets/${assetId}/original.${extension}`;
 }
 
-/** Keys are always owner scoped and may never traverse segments. */
-export function assertOwnedObjectKey(ownerId: string, objectKey: string): void {
-  if (!safeSegment(ownerId) || !objectKey.startsWith(`users/${ownerId}/`))
+/** Keys are always scoped to an authorized library/uploader owner and may never traverse segments. */
+export function assertOwnedObjectKey(
+  ownerId: string,
+  objectKey: string,
+  fallbackOwnerId?: string | null,
+): void {
+  const allowedOwners = [
+    ownerId,
+    ...(fallbackOwnerId && fallbackOwnerId !== ownerId ? [fallbackOwnerId] : []),
+  ];
+  if (
+    !allowedOwners.some(
+      (candidate) => safeSegment(candidate) && objectKey.startsWith(`users/${candidate}/`),
+    )
+  )
     throw new Error('对象不属于当前用户');
   if (
     objectKey.length > 1024 ||

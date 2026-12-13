@@ -1664,4 +1664,20 @@ export const enUS = {
   '按在 SekerGallery 中的更新时间筛选。':
     'Filter by when the asset was last updated in SekerGallery.',
   '按加入 SekerGallery 的时间筛选。': 'Filter by when the asset joined SekerGallery.',
+  资料: 'Profile',
+  基本资料: 'Profile',
+  用户名: 'Username',
+  '例如：张三': 'e.g. Alex Chen',
+  保存用户名: 'Save username',
+  '用户名不能为空。': 'Username cannot be empty.',
+  '用户名已更新。': 'Username updated.',
+  更新用户名失败: 'Failed to update username',
+  '用户名会显示在你上传的每一张素材详情与查看器中。':
+    'Your username is shown in the details panel and viewer for every asset you upload.',
+  '修改成功后会退出所有登录设备。':
+    'After updating your password, all signed-in devices will be signed out.',
+  上传者: 'Uploader',
+  '上传者：{{value1}}': 'Uploader: {{value1}}',
+  仅上传者本人或管理员可删除: 'Only the uploader or an admin can delete this asset',
+  '只能删除或清理自己上传的素材。': 'You can only delete or purge assets you uploaded.',
 } as const;

@@ -33,6 +33,7 @@ export async function executeDuplicateVerification(
       originalObjectKey: true,
       sha256: true,
       format: true,
+      uploadedById: true,
       livePhotoIdentifier: true,
       editRecipe: { select: { baseAssetId: true } },
     },
@@ -50,7 +51,7 @@ export async function executeDuplicateVerification(
         const timeout = Number(process.env.EAGLE_DUPLICATE_ORIGINAL_TIMEOUT_MS ?? 120_000);
         if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 4_294_967_295)
           throw new Error('INVALID_DUPLICATE_ORIGINAL_BUDGET');
-        assertOwnedObjectKey(item.ownerId, row.originalObjectKey);
+        assertOwnedObjectKey(item.ownerId, row.originalObjectKey, row.uploadedById);
         const signal = AbortSignal.timeout(timeout);
         const response = await storage.getObject(row.originalObjectKey, { abortSignal: signal });
         return verifyDuplicateOriginal(response.Body as Readable, row.sha256!, { signal });

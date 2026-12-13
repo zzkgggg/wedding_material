@@ -38,6 +38,8 @@ function createWorkspaceApi(mode: LibraryMode, observe: (value: unknown) => void
 interface LibraryWorkspace {
   libraryMode: LibraryMode;
   ownerId: string;
+  userRole: 'USER' | 'ADMIN';
+  canDeleteAsset: (asset: { uploadedById?: string }) => boolean;
   includePrivate: boolean;
   api: ReturnType<typeof createWorkspaceApi>;
 }
@@ -45,11 +47,13 @@ const LibraryWorkspaceContext = createContext<LibraryWorkspace | null>(null);
 export function LibraryWorkspaceProvider({
   libraryMode,
   ownerId,
+  userRole = 'USER',
   includePrivate = false,
   children,
 }: {
   libraryMode: LibraryMode;
   ownerId: string;
+  userRole?: 'USER' | 'ADMIN';
   includePrivate?: boolean;
   children: ReactNode;
 }) {
@@ -58,12 +62,15 @@ export function LibraryWorkspaceProvider({
     () => ({
       libraryMode,
       ownerId,
+      userRole,
+      canDeleteAsset: (asset: { uploadedById?: string }) =>
+        userRole === 'ADMIN' || !asset.uploadedById || asset.uploadedById === ownerId,
       includePrivate,
       api: createWorkspaceApi(libraryMode, (result) => {
         observeAcceptedOperation(client, ownerId, libraryMode, result);
       }),
     }),
-    [client, libraryMode, ownerId, includePrivate],
+    [client, libraryMode, ownerId, userRole, includePrivate],
   );
   return (
     <LibraryWorkspaceContext.Provider value={value}>{children}</LibraryWorkspaceContext.Provider>

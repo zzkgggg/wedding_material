@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Body,
   Controller,
-  Delete,
   Get,
   Param,
   Patch,
@@ -23,15 +22,14 @@ import { BrowserSessionService } from './browser-session.service';
 import { CurrentPrincipal } from './current-principal.decorator';
 import {
   ChangePasswordDto,
-  CreatePatDto,
   CreateUserDto,
   LoginDto,
   ResetPasswordDto,
   SetUserDisabledDto,
   UpdatePrivacyVisibilityDto,
+  UpdateUsernameDto,
 } from './dto';
 import { PasswordService } from './password.service';
-import { PatService } from './pat.service';
 import { PrivacyVisibilityService } from './privacy-visibility.service';
 import { SessionTokenService } from './session-token.service';
 import type { AuthPrincipal } from './auth.types';
@@ -44,7 +42,6 @@ export class AuthController {
     private readonly passwords: PasswordService,
     private readonly tokens: SessionTokenService,
     private readonly browser: BrowserSessionService,
-    private readonly pats: PatService,
     private readonly privacyVisibility: PrivacyVisibilityService,
     private readonly deploymentIdentity: DeploymentIdentityService,
   ) {}
@@ -80,10 +77,32 @@ export class AuthController {
   @UseGuards(AccessAuthGuard)
   async me(@CurrentPrincipal() principal: AuthPrincipal) {
     return {
-      user: { id: principal.sub, email: principal.email, role: principal.role },
+      user: {
+        id: principal.sub,
+        email: principal.email,
+        username: principal.username,
+        role: principal.role,
+      },
       // Import tools bind their resume journals to this identity: a different
       // deployment must never continue a transfer started against another one.
       deploymentId: await this.deploymentIdentity.get(),
+    };
+  }
+
+  @Patch('auth/me/username')
+  @UseGuards(AccessAuthGuard, BrowserPrincipalGuard, BrowserOriginGuard)
+  async updateUsername(
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Body() dto: UpdateUsernameDto,
+  ) {
+    const user = await this.passwords.updateUsername(principal.sub, dto.username);
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        role: user.role,
+      },
     };
   }
 
@@ -116,8 +135,10 @@ export class AuthController {
   @Post('admin/users')
   @UseGuards(AccessAuthGuard, AdminGuard, BrowserOriginGuard)
   async createUser(@Body() dto: CreateUserDto) {
-    const user = await this.passwords.createUser(dto.email, dto.password, dto.role);
-    return { user: { id: user.id, email: user.email, role: user.role } };
+    const user = await this.passwords.createUser(dto.email, dto.password, dto.role, dto.username);
+    return {
+      user: { id: user.id, email: user.email, username: user.username, role: user.role },
+    };
   }
 
   @Patch('admin/users/:userId/password')
@@ -138,37 +159,6 @@ export class AuthController {
       throw new BadRequestException('不能停用当前管理员账号。');
     }
     await this.passwords.setDisabled(userId, dto.disabled);
-    return { ok: true };
-  }
-
-  @Get('tokens')
-  @UseGuards(AccessAuthGuard, BrowserPrincipalGuard)
-  listTokens(@CurrentPrincipal() principal: AuthPrincipal) {
-    return this.pats.list(principal.sub);
-  }
-
-  @Post('tokens')
-  @UseGuards(AccessAuthGuard, BrowserPrincipalGuard, BrowserOriginGuard)
-  createToken(@CurrentPrincipal() principal: AuthPrincipal, @Body() dto: CreatePatDto) {
-    return this.pats.create(principal.sub, dto.name, dto.scopes, principal.authVersion);
-  }
-
-  @Delete('tokens/current')
-  @UseGuards(AccessAuthGuard)
-  async revokeCurrentToken(@CurrentPrincipal() principal: AuthPrincipal, @Req() request: Request) {
-    if (principal.kind !== 'pat') throw new UnauthorizedException('此入口仅撤销当前 PAT。');
-    const token = request.headers.authorization!.trim().slice(7).trim();
-    await this.pats.revokeCurrent(principal.sub, token);
-    return { ok: true };
-  }
-
-  @Delete('tokens/:tokenId')
-  @UseGuards(AccessAuthGuard, BrowserPrincipalGuard, BrowserOriginGuard)
-  async revokeToken(
-    @CurrentPrincipal() principal: AuthPrincipal,
-    @Param('tokenId') tokenId: string,
-  ) {
-    await this.pats.revoke(principal.sub, tokenId);
     return { ok: true };
   }
 }

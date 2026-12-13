@@ -33,7 +33,13 @@ export class EagleMediaService {
         ...visibleAssetWhere(ownerId, this.libraryMode, includePrivate, 'media'),
         id: assetId,
       },
-      select: { originalObjectKey: true, originalName: true, mimeType: true, byteSize: true },
+      select: {
+        originalObjectKey: true,
+        originalName: true,
+        mimeType: true,
+        byteSize: true,
+        uploadedById: true,
+      },
     });
     if (!asset) throw new NotFoundException('素材不存在。');
     return this.open(ownerId, asset.originalObjectKey, asset.originalName, asset.mimeType, {
@@ -41,6 +47,7 @@ export class EagleMediaService {
       ifNoneMatch,
       fullSize: asset.byteSize,
       abortSignal,
+      fallbackOwnerId: asset.uploadedById,
     });
   }
 
@@ -80,7 +87,7 @@ export class EagleMediaService {
         kind: true,
         revision: true,
         byteSize: true,
-        asset: { select: { isPrivate: true, mediaRevision: true } },
+        asset: { select: { isPrivate: true, mediaRevision: true, uploadedById: true } },
       },
     });
     if (!rendition || rendition.revision !== rendition.asset.mediaRevision) {
@@ -110,6 +117,7 @@ export class EagleMediaService {
           ifNoneMatch,
           revalidatable: !rendition.asset.isPrivate && rendition.mimeType.startsWith('image/'),
           abortSignal,
+          fallbackOwnerId: rendition.asset.uploadedById,
         },
       );
     } catch (error) {
@@ -185,7 +193,7 @@ export class EagleMediaService {
         maxLevel: true,
         format: true,
         revision: true,
-        asset: { select: { isPrivate: true, mediaRevision: true } },
+        asset: { select: { isPrivate: true, mediaRevision: true, uploadedById: true } },
       },
     });
     if (!pyramid || pyramid.format !== 'webp' || pyramid.revision !== pyramid.asset.mediaRevision) {
@@ -207,7 +215,12 @@ export class EagleMediaService {
       `${pyramid.storagePrefix}/${level}/${x}_${y}.webp`,
       `${level}-${x}-${y}.webp`,
       'image/webp',
-      { ifNoneMatch, revalidatable: !pyramid.asset.isPrivate, abortSignal },
+      {
+        ifNoneMatch,
+        revalidatable: !pyramid.asset.isPrivate,
+        abortSignal,
+        fallbackOwnerId: pyramid.asset.uploadedById,
+      },
     );
   }
 
@@ -222,9 +235,10 @@ export class EagleMediaService {
       fullSize?: bigint;
       revalidatable?: boolean;
       abortSignal?: AbortSignal;
+      fallbackOwnerId?: string | null;
     },
   ): Promise<OpenedEagleMedia> {
-    assertOwnedObjectKey(ownerId, key);
+    assertOwnedObjectKey(ownerId, key, options?.fallbackOwnerId);
     let object;
     try {
       object = await this.storage.getObject(key, {

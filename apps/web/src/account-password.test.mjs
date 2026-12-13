@@ -7,8 +7,9 @@ const accountSource = await readFile(
   'utf8',
 );
 
-void test('账号页提供完整的修改密码入口', () => {
+void test('账号页提供完整的修改密码与用户名入口', () => {
   assert.match(accountSource, /\/api\/auth\/me\/password/);
+  assert.match(accountSource, /\/api\/auth\/me\/username/);
   assert.match(accountSource, /当前密码/);
   assert.match(accountSource, /新密码/);
   assert.match(accountSource, /确认新密码/);
@@ -16,9 +17,7 @@ void test('账号页提供完整的修改密码入口', () => {
   assert.match(accountSource, /autoComplete="new-password"/);
 });
 
-void test('账号页提供令牌列表、创建、复制与撤销能力', () => {
-  assert.match(accountSource, /request<PersonalAccessToken\[]>\('\/api\/tokens'\)/);
-  assert.match(accountSource, /创建令牌/);
-  assert.match(accountSource, /navigator\.clipboard\.writeText/);
-  assert.match(accountSource, /method: 'DELETE'/);
+void test('账号页已移除连接令牌与备份模块', () => {
+  assert.doesNotMatch(accountSource, /\/api\/tokens/);
+  assert.doesNotMatch(accountSource, /BackupPanel/);
 });

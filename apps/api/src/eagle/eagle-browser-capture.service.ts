@@ -13,17 +13,22 @@ export class EagleBrowserCaptureService {
     private readonly uploads: EagleUploadService,
   ) {}
 
-  async initiate(ownerId: string, input: InitiateEagleBrowserCaptureDto) {
+  async initiate(ownerId: string, input: InitiateEagleBrowserCaptureDto, actorUserId?: string) {
     const declaration = normalizeDeclaration(input);
     const existing = await this.find(ownerId, input.clientCaptureId);
     if (existing) return this.replay(existing, declaration, input);
 
-    const session = await this.uploads.initiate(ownerId, {
-      originalName: input.originalName,
-      mimeType: input.mimeType,
-      size: input.size,
-      contentSha256: input.contentSha256,
-    });
+    const session = await this.uploads.initiate(
+      ownerId,
+      {
+        originalName: input.originalName,
+        mimeType: input.mimeType,
+        size: input.size,
+        contentSha256: input.contentSha256,
+      },
+      false,
+      actorUserId,
+    );
     try {
       const capture = await this.prisma.eagleBrowserCapture.create({
         data: {

@@ -4,7 +4,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { BrowserOrPatOriginGuard } from '../auth/browser-or-pat-origin.guard';
+import { BrowserOriginGuard } from '../auth/browser-origin.guard';
 import { PresignUploadPartsDto } from './eagle-upload.dto';
 import { EagleUploadService } from './eagle-upload.service';
 import { EagleUploadController } from './eagle-upload.controller';
@@ -192,5 +192,5 @@ test('part-number batch DTO rejects empty, out-of-range and injected payloads', 
 
 test('batch presign keeps same-origin protection on the uploads controller', () => {
   const handler = Reflect.get(EagleUploadController.prototype, 'presignParts') as object;
-  assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOrPatOriginGuard]);
+  assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, handler), [BrowserOriginGuard]);
 });

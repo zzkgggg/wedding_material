@@ -38,7 +38,7 @@ vi.mock('./components/account/AccountHome', () => ({
 }));
 
 function userResponse() {
-  return { user: { id: 'owner-1', email: 'owner@example.com', role: 'USER' } };
+  return { user: { id: 'owner-1', email: 'owner@example.com', username: 'owner', role: 'USER' } };
 }
 
 afterEach(() => {

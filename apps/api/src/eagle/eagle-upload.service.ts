@@ -93,7 +93,12 @@ export class EagleUploadService {
     };
   }
 
-  async initiate(ownerId: string, input: InitiateEagleUploadDto, includePrivate = false) {
+  async initiate(
+    ownerId: string,
+    input: InitiateEagleUploadDto,
+    includePrivate = false,
+    actorUserId?: string,
+  ) {
     if (input.editRecipe && !input.copySourceAssetId)
       throw new BadRequestException('编辑参数必须关联原照片。');
     const editRecipe = input.editRecipe ? validatedEditRecipe(input.editRecipe) : undefined;
@@ -130,6 +135,7 @@ export class EagleUploadService {
       const session = await this.prisma.uploadSession.create({
         data: {
           uploaderId: ownerId,
+          createdByUserId: actorUserId ?? ownerId,
           originalName,
           mimeType,
           size: BigInt(input.size),
@@ -751,6 +757,7 @@ export class EagleUploadService {
                 data: {
                   id: assetId,
                   ownerId: session.uploaderId,
+                  uploadedById: session.createdByUserId ?? session.uploaderId,
                   originalName: session.originalName,
                   displayName: assetDisplayName,
                   normalizedDisplayName: normalizeKey(assetDisplayName),

@@ -55,7 +55,14 @@ const mocks = vi.hoisted(() => ({
   startShare: vi.fn(),
 }));
 vi.mock('../../lib/library-workspace', () => ({
-  useLibraryWorkspace: () => ({ api: mocks.api, ownerId: 'owner', libraryMode: 'MATERIAL' }),
+  useLibraryWorkspace: () => ({
+    api: mocks.api,
+    ownerId: 'owner',
+    userRole: 'USER',
+    canDeleteAsset: (asset: { uploadedById?: string }) =>
+      !asset.uploadedById || asset.uploadedById === 'owner',
+    libraryMode: 'MATERIAL',
+  }),
 }));
 vi.mock('../../lib/eagle-api', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -289,4 +296,10 @@ it('uses a safe title when capture and import dates are invalid', () => {
   );
   expect(presentation.date).toBe('Photo');
   expect(presentation.time).toBeUndefined();
+});
+
+it('displays uploader username and disables delete for another user asset in mobile viewer', () => {
+  show({ ...photo, uploadedById: 'other-user', uploadedByUsername: '摄影师小李' });
+  expect(screen.getAllByText(/上传者：摄影师小李/).length).toBeGreaterThan(0);
+  expect(screen.getByRole('button', { name: '删除' })).toBeDisabled();
 });
