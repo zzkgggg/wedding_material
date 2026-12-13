@@ -1,7 +1,5 @@
 import { publishWorkspaceCommandCompletion } from '../../lib/workspace-refresh';
-import { getDesktopCacheBridge } from '../../lib/media-resolver';
 import { createEagleApi } from '../../lib/eagle-api';
-import { invalidateDesktopAssets } from '../../lib/desktop-cache';
 import { assetOperationProtocol } from '@sekereagle/library-core';
 import {
   createEagleQueryKeys,
@@ -22,49 +20,7 @@ import { createAssetOperationsApi } from '../../lib/asset-operations-api';
 import { getEagleWorkspaceCache } from './eagle-workspace-cache';
 import type { NormalizedEagleAssetPage } from './eagle-asset-entity-store';
 
-const PRIVACY_COMMAND_TYPES = new Set([
-  'ASSET_TAGS',
-  'ASSET_TAGS_REPLACE',
-  'TAG_UPDATE',
-  'TAG_DELETE',
-  'TAG_GROUP_DELETE',
-  'PRIVACY_SETTINGS',
-  'VECTOR_REVIEW',
-]);
-
 type AssetListView = 'ACTIVE' | 'PRIVATE' | 'TRASH';
-
-const TAG_COMMAND_TYPES = new Set([
-  'ASSET_TAGS',
-  'ASSET_TAGS_REPLACE',
-  'TAG_UPDATE',
-  'TAG_DELETE',
-  'TAG_GROUP_DELETE',
-]);
-
-/** Only commands that can change asset visibility need the whole disk cache flushed. */
-export function requiresPrivacyCacheClear(
-  commandType: string | undefined,
-  privacyChanged: boolean | undefined,
-): boolean {
-  if (privacyChanged === true) return true;
-  return (
-    !!commandType && PRIVACY_COMMAND_TYPES.has(commandType) && !TAG_COMMAND_TYPES.has(commandType)
-  );
-}
-
-/** Only facts that can change a cached derived file invalidate the desktop cache. */
-function mediaCacheSignature(asset: {
-  mediaRevision: number;
-  isPrivate?: boolean;
-  renditions?: ReadonlyArray<{ id: string; revision: number; byteSize: number }>;
-}) {
-  return JSON.stringify([
-    asset.mediaRevision,
-    asset.isPrivate === true,
-    (asset.renditions ?? []).map(({ id, revision, byteSize }) => [id, revision, byteSize]),
-  ]);
-}
 
 const coordinators = new WeakMap<QueryClient, Map<string, AssetOperationRefresher>>();
 export function getAssetOperationRefresher(client: QueryClient, ownerId: string) {
@@ -224,11 +180,7 @@ export class AssetOperationRefresher {
         cursor = result.nextCursor ?? undefined;
       } while (cursor !== undefined);
       if (actual.kind === 'METADATA_COMMAND' || actual.kind === 'BACKGROUND_COMMAND') {
-        // Tag commands report whether they actually changed visibility; a plain tag
-        // rename, color change or deletion must not flush the whole account's disk cache.
-        const privacyTouched = requiresPrivacyCacheClear(actual.commandType, actual.privacyChanged);
         if (actual.commandType !== 'DUPLICATE_IGNORE') await this.refreshLoadedFacts(mode, epoch);
-        if (privacyTouched) await getDesktopCacheBridge()?.clearCache();
         if (changes.epoch !== epoch || this.disposed) return;
       }
       changes.finish(
@@ -299,7 +251,6 @@ export class AssetOperationRefresher {
     // remains one durable command, with no manual splitting or pagination reset.
     for (let offset = 0; offset < ids.length; offset += 100) {
       const batch = ids.slice(offset, offset + 100);
-      const previous = new Map(batch.map((id) => [id, cache.store.get(id)]));
       const facts = await api.listEagleAssetFacts(batch);
       if (this.disposed || cache.operations.epoch !== epoch) return;
       cache.store.upsertMany(facts);
@@ -334,13 +285,6 @@ export class AssetOperationRefresher {
                 : data,
           );
       }
-      const changed = batch.filter((id) => {
-        const before = previous.get(id);
-        const after = cache.store.get(id);
-        return !!before && !!after && mediaCacheSignature(before) !== mediaCacheSignature(after);
-      });
-      const expired = [...missing, ...changed];
-      if (expired.length) await invalidateDesktopAssets(expired);
     }
   }
   private addDestination(mode: LibraryMode, views: readonly AssetListView[]) {

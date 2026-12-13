@@ -1,5 +1,5 @@
 # Only runtime build inputs belong in a Docker context. Never include backup
-# archives, recovery passwords, local model caches or packaged desktop releases.
+# archives, recovery passwords or local model caches.
 **
 !package.json
 !package-lock.json

@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { t } from '../../i18n';
 import { downloadOriginalFiles, saveOriginalFile } from '../../lib/original-file-export';
 import type { EagleAssetListItem } from '../../lib/eagle-api';
-import type { EagleSelectionGesture } from './eagle-selection';
-import { getAssetDragIds, getDesktopAssetDragBridge, isFileDrag } from './eagle-asset-drag';
-import { DesktopAssetDragSession, type DesktopAssetDragStatus } from './eagle-asset-drag-session';
 import { useLibraryShareCopy } from './useLibraryShareCopy';
 import type { getEagleWorkspaceCache, EagleLibraryView } from './eagle-workspace-cache';
 
 interface TransferContextMenu {
   x: number;
   y: number;
+}
+
+export function isFileDrag(event: DragEvent<HTMLElement>): boolean {
+  return event.dataTransfer?.types?.includes('Files') === true;
 }
 
 export function useEagleAssetTransferActions(options: {
@@ -21,7 +22,6 @@ export function useEagleAssetTransferActions(options: {
   contextMenuAsset: EagleAssetListItem | null | undefined;
   workspaceCache: ReturnType<typeof getEagleWorkspaceCache>;
   getEagleAsset: (id: string) => Promise<EagleAssetListItem>;
-  selectAsset: (assetId: string, gesture: EagleSelectionGesture) => void;
   setAssetContextMenu: (position: TransferContextMenu | null) => void;
   importFiles: (files: File[]) => void | Promise<void>;
 }) {
@@ -33,7 +33,6 @@ export function useEagleAssetTransferActions(options: {
     contextMenuAsset,
     workspaceCache,
     getEagleAsset,
-    selectAsset,
     setAssetContextMenu,
     importFiles,
   } = options;
@@ -45,7 +44,6 @@ export function useEagleAssetTransferActions(options: {
     message: string;
     id: number;
   } | null>(null);
-  const [assetDragStatus, setAssetDragStatus] = useState<DesktopAssetDragStatus>(null);
   const [isBatchDownloading, setIsBatchDownloading] = useState(false);
   const [assetActionPending, setAssetActionPending] = useState<'copy' | 'save' | null>(null);
   const [assetActionError, setAssetActionError] = useState<string | null>(null);
@@ -53,7 +51,6 @@ export function useEagleAssetTransferActions(options: {
 
   useEffect(() => {
     setOriginalFileError(null);
-    setAssetDragStatus(null);
   }, [ownerId]);
 
   useEffect(() => {
@@ -61,53 +58,6 @@ export function useEagleAssetTransferActions(options: {
     const timer = window.setTimeout(() => setOriginalFileError(null), 6_000);
     return () => window.clearTimeout(timer);
   }, [originalFileError]);
-
-  const desktopAssetDragBridge = useMemo(() => getDesktopAssetDragBridge(), []);
-  const assetDragSession = useMemo(
-    () =>
-      desktopAssetDragBridge
-        ? new DesktopAssetDragSession(
-            desktopAssetDragBridge,
-            (error) => {
-              setAssetDragStatus(null);
-              const message = error instanceof Error ? error.message : t('原文件拖出失败。');
-              setOriginalFileError((current) => ({
-                message,
-                id: (current?.id ?? 0) + 1,
-              }));
-            },
-            setAssetDragStatus,
-          )
-        : null,
-    [desktopAssetDragBridge, ownerId],
-  );
-
-  useEffect(
-    () => () => {
-      assetDragSession?.reset();
-    },
-    [assetDragSession],
-  );
-
-  useEffect(() => {
-    if (!assetDragSession) return undefined;
-    const endPendingGesture = () => {
-      if (!assetDragSession.hasNativeDragStarted()) assetDragSession.end('cancelled');
-    };
-    window.addEventListener('pointerup', endPendingGesture, true);
-    window.addEventListener('pointercancel', endPendingGesture, true);
-    return () => {
-      window.removeEventListener('pointerup', endPendingGesture, true);
-      window.removeEventListener('pointercancel', endPendingGesture, true);
-    };
-  }, [assetDragSession]);
-
-  const getDragAssetIds = (assetId: string) =>
-    getAssetDragIds({
-      orderedIds: assets.map((asset) => asset.id),
-      selectedIds: selectedAssetIds,
-      draggedId: assetId,
-    });
 
   const queueOriginalDownloads = async (selected: EagleAssetListItem[]) => {
     const epoch = workspaceCache.downloads.epoch;
@@ -154,16 +104,6 @@ export function useEagleAssetTransferActions(options: {
     void shareCopy.copy(asset);
   };
 
-  const handleAssetDragStart = (event: DragEvent<HTMLButtonElement>, assetId: string) => {
-    event.preventDefault();
-    if (!assetDragSession || libraryView === 'TRASH') return;
-    const assetIds = getDragAssetIds(assetId);
-    if (!selectedAssetIds.includes(assetId)) selectAsset(assetId, 'single');
-    setAssetContextMenu(null);
-    setOriginalFileError(null);
-    assetDragSession.begin(assetIds);
-  };
-
   const batchDownloadSelectedOriginals = () => {
     if (isBatchDownloading) return;
     const selected = new Set(selectedAssetIds);
@@ -187,15 +127,8 @@ export function useEagleAssetTransferActions(options: {
     );
   };
 
-  const handleAssetDragEnd = () => {
-    assetDragSession?.end();
-    dragDepthRef.current = 0;
-    setIsDragging(false);
-  };
-
   const handleDragEnter = (event: DragEvent<HTMLElement>) => {
     if (libraryView === 'PROCESSING' || libraryView === 'ACCOUNT') return;
-    if (assetDragSession?.isOutboundDrag()) return;
     if (!isFileDrag(event)) return;
     event.preventDefault();
     importDragActiveRef.current = true;
@@ -215,14 +148,6 @@ export function useEagleAssetTransferActions(options: {
 
   const handleDrop = (event: DragEvent<HTMLElement>) => {
     if (libraryView === 'PROCESSING' || libraryView === 'ACCOUNT') return;
-    if (assetDragSession?.isOutboundDrag()) {
-      event.preventDefault();
-      assetDragSession.end();
-      importDragActiveRef.current = false;
-      dragDepthRef.current = 0;
-      setIsDragging(false);
-      return;
-    }
     if (!isFileDrag(event) && event.dataTransfer.files.length === 0) return;
     event.preventDefault();
     importDragActiveRef.current = false;
@@ -232,12 +157,9 @@ export function useEagleAssetTransferActions(options: {
   };
 
   return {
-    desktopAssetDragBridge,
-    assetDragSession,
     isDragging,
     originalFileError,
     setOriginalFileError,
-    assetDragStatus,
     isBatchDownloading,
     assetActionPending,
     assetActionError,
@@ -245,9 +167,7 @@ export function useEagleAssetTransferActions(options: {
     shareCopy,
     saveSelectedOriginal,
     copySelectedImage,
-    handleAssetDragStart,
     batchDownloadSelectedOriginals,
-    handleAssetDragEnd,
     handleDragEnter,
     handleDragLeave,
     handleDrop,

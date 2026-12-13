@@ -36,9 +36,6 @@ vi.mock('./components/account/AccountHome', () => ({
     return <button onClick={onLogout}>退出账号</button>;
   },
 }));
-vi.mock('./components/desktop/DesktopConnectionButton', () => ({
-  DesktopConnectionButton: () => <div>连接设置入口</div>,
-}));
 
 function userResponse() {
   return { user: { id: 'owner-1', email: 'owner@example.com', role: 'USER' } };
@@ -47,7 +44,6 @@ function userResponse() {
 afterEach(() => {
   requestMock.mockReset();
   accountFailure.enabled = false;
-  delete (globalThis as { sekerDesktop?: unknown }).sekerDesktop;
 });
 
 describe('startup session recovery', () => {
@@ -249,33 +245,6 @@ it('checks the session when a visible window regains focus', async () => {
   await waitFor(() =>
     expect(requestMock.mock.calls.filter(([path]) => path === '/api/auth/me')).toHaveLength(2),
   );
-});
-
-it('refreshes library evidence when desktop revokes an optimistically shown image', async () => {
-  let revoke:
-    ((event: { assetId: string; libraryMode: string; status: number }) => void) | undefined;
-  (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-    onMediaRevoked: (
-      listener: (event: { assetId: string; libraryMode: string; status: number }) => void,
-    ) => {
-      revoke = listener;
-      return () => undefined;
-    },
-  };
-  requestMock.mockImplementation(async (path: string) =>
-    path === '/api/auth/me' ? userResponse() : { enabled: false, expiresAt: null },
-  );
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const invalidate = vi.spyOn(client, 'invalidateQueries');
-  render(
-    <QueryClientProvider client={client}>
-      <App />
-    </QueryClientProvider>,
-  );
-  expect(await screen.findByText('素材图库')).toBeVisible();
-  await waitFor(() => expect(revoke).toBeTypeOf('function'));
-  act(() => revoke?.({ assetId: 'asset-1', libraryMode: 'MATERIAL', status: 404 }));
-  await waitFor(() => expect(invalidate).toHaveBeenCalled());
 });
 
 it('keeps the gallery visible when an account chunk fails to load', async () => {

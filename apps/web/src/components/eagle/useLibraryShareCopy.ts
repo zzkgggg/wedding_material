@@ -207,7 +207,6 @@ export function useLibraryShareCopy() {
       const content = deferred<string>();
       const image = prepareShareClipboardImage(content.promise);
       // A clipboard support check can fail before the eventual content fetch is consumed.
-      image.jpeg.catch(() => undefined);
       image.png.catch(() => undefined);
       prepared.current = image;
       let clipboardError: unknown;

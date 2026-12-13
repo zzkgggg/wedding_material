@@ -33,7 +33,6 @@ import {
   type PrivacyVisibilityState,
 } from '../../lib/privacy-visibility-api';
 import { type EaglePrivacyTagOption } from '../../lib/eagle-privacy-api';
-import { getDesktopCacheBridge } from '../../lib/media-resolver';
 interface PersonalAccessToken {
   id: string;
   name: string;
@@ -191,7 +190,6 @@ export function AccountHome({
     setPrivacyTagOptions([]);
     setPrivacyTagsLoaded(false);
   }, [privacyVisibility.enabled]);
-  const desktopCache = getDesktopCacheBridge();
   const sections =
     user.role === 'ADMIN'
       ? [...ACCOUNT_SECTIONS, { id: 'BACKUP' as const, label: t('备份') }]
@@ -282,11 +280,6 @@ export function AccountHome({
       setPrivateTagIds(settings.tagIds);
       setDraftPrivateTagIds(settings.tagIds);
       onPrivacyRulesChange?.();
-      try {
-        await desktopCache?.clearCache();
-      } catch {
-        setPrivacyError(t('私密标签已保存，但桌面媒体缓存清理失败。'));
-      }
     } catch (cause) {
       setPrivacyError(cause instanceof Error ? cause.message : t('保存私密标签失败'));
     } finally {

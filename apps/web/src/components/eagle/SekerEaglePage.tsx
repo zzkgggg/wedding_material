@@ -22,7 +22,7 @@ import {
   EagleMobileNavigation,
   type MobileDestination,
 } from './EagleMobileChrome';
-import { EagleMobileMore, isAndroidClient } from './EagleMobileMore';
+import { EagleMobileMore } from './EagleMobileMore';
 import { useCompactLayout } from '../../hooks/useCompactLayout';
 import { EagleResponsiveTools } from './EagleResponsiveTools';
 import { EagleResponsiveDetails } from './EagleResponsiveDetails';
@@ -133,8 +133,7 @@ import { useEagleMasonryLayout } from './eagle-masonry-layout';
 import type { EagleSelectionGesture } from './eagle-selection';
 import { useEagleMetadataDraft } from './useEagleMetadataDraft';
 import { useEagleSelectionController } from './useEagleSelectionController';
-import { isFileDrag } from './eagle-asset-drag';
-import { useEagleAssetTransferActions } from './useEagleAssetTransferActions';
+import { useEagleAssetTransferActions, isFileDrag } from './useEagleAssetTransferActions';
 import type { NormalizedEagleAssetPage } from './eagle-asset-entity-store';
 import { getEagleWorkspaceCache, type EagleLibraryView } from './eagle-workspace-cache';
 import { createEagleQueryKeys } from './eagle-query-keys';
@@ -1074,12 +1073,9 @@ export function SekerEaglePage({
       gesture,
     );
   const {
-    desktopAssetDragBridge,
-    assetDragSession,
     isDragging,
     originalFileError,
     setOriginalFileError,
-    assetDragStatus,
     isBatchDownloading,
     assetActionPending,
     assetActionError,
@@ -1087,9 +1083,7 @@ export function SekerEaglePage({
     shareCopy,
     saveSelectedOriginal,
     copySelectedImage,
-    handleAssetDragStart,
     batchDownloadSelectedOriginals,
-    handleAssetDragEnd,
     handleDragEnter,
     handleDragLeave,
     handleDrop,
@@ -1101,7 +1095,6 @@ export function SekerEaglePage({
     contextMenuAsset,
     workspaceCache,
     getEagleAsset,
-    selectAsset,
     setAssetContextMenu,
     importFiles,
   });
@@ -1348,8 +1341,6 @@ export function SekerEaglePage({
   const cardActionsRef = useRef({
     handleAssetClick,
     handleAssetContextMenu,
-    handleAssetDragStart,
-    handleAssetDragEnd,
     handleAssetDoubleClick,
     handleAssetKeyDown,
     handleAssetProcessingActions,
@@ -1357,8 +1348,6 @@ export function SekerEaglePage({
   cardActionsRef.current = {
     handleAssetClick,
     handleAssetContextMenu,
-    handleAssetDragStart,
-    handleAssetDragEnd,
     handleAssetDoubleClick,
     handleAssetKeyDown,
     handleAssetProcessingActions,
@@ -1368,8 +1357,6 @@ export function SekerEaglePage({
       click: (event, assetId) => cardActionsRef.current.handleAssetClick(event, assetId),
       contextMenu: (event, assetId) =>
         cardActionsRef.current.handleAssetContextMenu(event, assetId),
-      dragStart: (event, assetId) => cardActionsRef.current.handleAssetDragStart(event, assetId),
-      dragEnd: () => cardActionsRef.current.handleAssetDragEnd(),
       doubleClick: (asset) => cardActionsRef.current.handleAssetDoubleClick(asset),
       keyDown: (event, asset) => cardActionsRef.current.handleAssetKeyDown(event, asset),
       processingActions: (asset) => cardActionsRef.current.handleAssetProcessingActions(asset),
@@ -1816,7 +1803,7 @@ export function SekerEaglePage({
       className={styles.page}
       onDragEnter={handleDragEnter}
       onDragOver={(event) => {
-        if (!assetDragSession?.isOutboundDrag() && isFileDrag(event)) {
+        if (isFileDrag(event)) {
           event.preventDefault();
         }
       }}
@@ -1868,7 +1855,6 @@ export function SekerEaglePage({
           <EagleMobileMore
             email={accountSummary?.email ?? ownerId}
             origin={window.location.origin}
-            native={isAndroidClient()}
             onSettings={() => {
               setMobileMore(false);
               changeLibraryView('ACCOUNT');
@@ -2130,16 +2116,6 @@ export function SekerEaglePage({
                 queue={uploadController.queue}
                 scope={uploadController.scope}
               />
-              {assetDragStatus && (
-                <div className={styles.statusBar} role="status">
-                  {assetDragStatus.phase === 'preparing'
-                    ? t('正在准备原文件（{{value1}}/{{value2}}）…', {
-                        value1: assetDragStatus.completed,
-                        value2: assetDragStatus.total,
-                      })
-                    : t('原文件准备已取消，可重新拖动。')}
-                </div>
-              )}
               {originalFileError && (
                 <div
                   className={`${styles.errorBar} ${styles.dismissibleError}`}
@@ -2312,7 +2288,6 @@ export function SekerEaglePage({
                             disabled={filterInputsPending || assetsQuery.isPlaceholderData}
                             selectionMode={selectionMode}
                             batchSelection={isBatchSelection}
-                            dragEnabled={Boolean(desktopAssetDragBridge) && libraryView !== 'TRASH'}
                             layout={masonryItem}
                             scheduler={thumbnailScheduler}
                             loadService={thumbnailLoadService}

@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { assertSafeRuntimeTarget } from '../../packages/config/dist/index.js';
 
@@ -17,9 +17,8 @@ const runtime =
     homedir(),
     '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright',
   );
-const { chromium, _electron } = require(runtime);
+const { chromium } = require(runtime);
 const { Client } = require('pg');
-const root = process.cwd();
 const out = resolve('.omx/artifacts/background-queue-browser');
 await mkdir(out, { recursive: true });
 const w = JSON.parse(
@@ -260,33 +259,11 @@ async function verify(page, client) {
   await writeFile(join(out, `${client}.json`), JSON.stringify(result, null, 2));
   return result;
 }
-let browser, desktop;
-const profile = join(out, 'electron-profile');
+let browser;
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
   const web = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'zh-CN' });
-  const results =
-    process.env.BACKGROUND_QUEUE_ELECTRON_ONLY === '1'
-      ? [JSON.parse(await readFile(join(out, 'chrome.json'), 'utf8'))]
-      : [await verify(web, 'chrome')];
-  for (const directory of ['home', 'appData', 'userData', 'temp'])
-    await mkdir(join(profile, directory), { recursive: true });
-  const entry = join(out, 'electron-main.cjs');
-  await writeFile(
-    entry,
-    `const {app}=require('electron');for(const key of ['home','appData','userData','temp']) app.setPath(key,require('node:path').join(${JSON.stringify(profile)},key));require(${JSON.stringify(join(root, 'apps/desktop/dist/main.cjs'))});`,
-  );
-  const env = { ...process.env, SEKEREAGLE_SERVER_URL: w.origin };
-  delete env.ELECTRON_RUN_AS_NODE;
-  desktop = await _electron.launch({
-    executablePath: require('electron'),
-    args: [entry],
-    env,
-    timeout: 30000,
-  });
-  const electronPage = await desktop.firstWindow();
-  await electronPage.setViewportSize({ width: 1440, height: 1000 });
-  results.push(await verify(electronPage, 'electron'));
+  const results = [await verify(web, 'chrome')];
   await writeFile(join(out, 'results.json'), JSON.stringify({ passed: true, results }, null, 2));
   process.stdout.write(
     JSON.stringify({
@@ -296,10 +273,7 @@ try {
     }) + '\n',
   );
 } catch (error) {
-  for (const page of [
-    ...(browser?.contexts().flatMap((context) => context.pages()) ?? []),
-    ...(desktop?.windows() ?? []),
-  ]) {
+  for (const page of browser?.contexts().flatMap((context) => context.pages()) ?? []) {
     await page.screenshot({ path: join(out, 'failure.png') }).catch(() => {});
     await writeFile(join(out, 'failure.html'), await page.content()).catch(() => {});
   }
@@ -308,7 +282,5 @@ try {
 } finally {
   await release();
   await lock.end();
-  await desktop?.close();
   await browser?.close();
-  await rm(profile, { recursive: true, force: true });
 }

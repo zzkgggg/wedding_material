@@ -51,6 +51,18 @@ class SharedImportTests(unittest.TestCase):
             with self.assertRaises(ValueError):j.bind_identity(owner,deployment)
         j.close()
 
+    def test_authentication_binds_owner_and_deployment_reported_by_the_server(self):
+        j=self.m.Journal(Path(self.tmp.name)/'state')
+        class FakeApi(self.m.Api):
+            def __init__(self,info):self.info=info;self.owner=None
+            def request(self,method,path,body=None):
+                assert (method,path)==('GET','/auth/me');return self.info
+        api=FakeApi({'user':{'id':'owner'},'deploymentId':'deployment'});api.authenticate(j)
+        self.assertEqual(api.owner,'owner');self.assertEqual(j.meta('deployment'),'deployment')
+        # A server that does not report its deployment identity must not start an import.
+        with self.assertRaises(KeyError):FakeApi({'user':{'id':'owner'}}).authenticate(j)
+        self.assertEqual(j.meta('deployment'),'deployment');j.close()
+
     def test_signed_upload_destination_cannot_escape_bucket_owner_or_public_origin(self):
         origin='https://photos.example:8181';good=origin+'/sekereagle-assets/users/owner/assets/photo.jpg?X-Amz-Signature='+('a'*64)+'&partNumber=1&uploadId=upload'
         self.assertEqual(self.m.validate_upload_url(good,origin,'owner',1)[1],'photos.example:8181')

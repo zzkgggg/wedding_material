@@ -108,8 +108,7 @@ export class EagleMediaService {
           range: parsedRange,
           fullSize: rendition.byteSize,
           ifNoneMatch,
-          desktopCacheEligible:
-            !rendition.asset.isPrivate && rendition.mimeType.startsWith('image/'),
+          revalidatable: !rendition.asset.isPrivate && rendition.mimeType.startsWith('image/'),
           abortSignal,
         },
       );
@@ -208,7 +207,7 @@ export class EagleMediaService {
       `${pyramid.storagePrefix}/${level}/${x}_${y}.webp`,
       `${level}-${x}-${y}.webp`,
       'image/webp',
-      { ifNoneMatch, desktopCacheEligible: !pyramid.asset.isPrivate, abortSignal },
+      { ifNoneMatch, revalidatable: !pyramid.asset.isPrivate, abortSignal },
     );
   }
 
@@ -221,7 +220,7 @@ export class EagleMediaService {
       range?: string;
       ifNoneMatch?: string;
       fullSize?: bigint;
-      desktopCacheEligible?: boolean;
+      revalidatable?: boolean;
       abortSignal?: AbortSignal;
     },
   ): Promise<OpenedEagleMedia> {
@@ -242,7 +241,7 @@ export class EagleMediaService {
           mimeType: fallbackMimeType,
           fullSize: options?.fullSize ?? 0n,
           etag: options?.ifNoneMatch,
-          desktopCacheEligible: options?.desktopCacheEligible ?? false,
+          revalidatable: options?.revalidatable ?? false,
         };
       }
       throw error;
@@ -258,7 +257,7 @@ export class EagleMediaService {
       fullSize: options?.fullSize ?? BigInt(object.ContentLength ?? 0),
       etag: object.ETag,
       lastModified: object.LastModified,
-      desktopCacheEligible: options?.desktopCacheEligible ?? false,
+      revalidatable: options?.revalidatable ?? false,
     };
   }
 }
@@ -273,7 +272,7 @@ interface OpenedEagleMedia {
   fullSize: bigint;
   etag?: string;
   lastModified?: Date;
-  desktopCacheEligible: boolean;
+  revalidatable: boolean;
 }
 
 function isNotModifiedError(error: unknown): boolean {

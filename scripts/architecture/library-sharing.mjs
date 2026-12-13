@@ -3,13 +3,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { join, relative } from 'node:path';
 
-export function readLibrarySources(root) {
+const isTestFile = (name) => /\.test\./.test(name);
+
+function readSources(root, accept) {
   const sources = new Map();
   function visit(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isDirectory() && !['dist', 'node_modules'].includes(entry.name)) visit(path);
-      else if (/\.(ts|tsx|css|mjs|cjs)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+      else if (/\.(ts|tsx|css|mjs|cjs)$/.test(entry.name) && accept(entry.name)) {
         sources.set(relative(root, path).replaceAll('\\', '/'), readFileSync(path, 'utf8'));
       }
     }
@@ -18,13 +20,23 @@ export function readLibrarySources(root) {
     'apps/web/src',
     'apps/api/src',
     'apps/worker/src',
-    'apps/desktop/src',
     ...readdirSync(join(root, 'packages')).map((name) => `packages/${name}/src`),
   ];
   for (const directory of directories)
     if (existsSync(join(root, directory))) visit(join(root, directory));
+  return sources;
+}
+
+export function readLibrarySources(root) {
+  const sources = readSources(root, (name) => !isTestFile(name));
   sources.set(schemaFile, readFileSync(join(root, schemaFile), 'utf8'));
   return sources;
+}
+
+// Tests sit outside every rule below but one: a removed native client has no legitimate
+// place in them either, and a stale bridge stub keeps the old contract alive.
+export function readLibraryTests(root) {
+  return readSources(root, isTestFile);
 }
 
 const schemaFile = 'apps/api/prisma/schema.prisma';
@@ -59,6 +71,8 @@ const requiredSources = [
   ...backgroundApiClasses.keys(),
   ...databaseBatchPaths,
 ];
+// The test scan needs its own anchor: a moved test tree must not pass by being empty.
+const requiredTests = ['apps/web/src/components/media/photo-editor/photo-editor-export.test.ts'];
 
 // The photo library is retired. Its mode value, routes, token scopes and module paths must not
 // come back through a side door; the database enum keeps the value for existing rows.
@@ -67,6 +81,12 @@ const retiredModels =
 const retiredPaths = /^\/(?:api\/)?photos(?:[/?#]|$)/u;
 const photoModule = /(?:^|\/)photos(?:\/|$)|photo-management-api/u;
 const retiredScopes = new Set(['photo:read', 'photo:suggest']);
+
+// Native clients are retired: the web app is the only client. Their in-page bridge,
+// media scheme, bootstrap route and runtime dependency must not come back into the
+// shared sources.
+const retiredClientText =
+  /^sekerDesktop$|^sekereagle-media:|^(?:\/?api\/)?desktop\/bootstrap$|SekerEagleAndroid|X-SekerEagle-Desktop-Cache$|^electron(?:\/|$)/u;
 
 function walk(node, visit) {
   visit(node);
@@ -117,6 +137,31 @@ function checkRetiredPhotoLibrary(file, tree, report) {
     const specifier = dependency(node);
     if (specifier && ts.isStringLiteral(specifier) && photoModule.test(specifier.text))
       retired(`${specifier.text} belongs to the removed photo module.`);
+  });
+}
+
+function checkRetiredClients(file, tree, report) {
+  const retired = (value) =>
+    report(
+      file,
+      'retired-native-clients',
+      `"${value}" belongs to a removed native client; the web app is the only client.`,
+    );
+  walk(tree, (node) => {
+    const literal = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+    if (literal && retiredClientText.test(node.text)) retired(node.text);
+    // A template such as `sekereagle-media://tile/${id}` carries its scheme in the head.
+    if (ts.isTemplateHead(node) && retiredClientText.test(node.text)) retired(node.text);
+    if (ts.isIdentifier(node) && node.text === 'sekerDesktop') retired(node.text);
+    if (
+      ts.isDecorator(node) &&
+      ts.isCallExpression(node.expression) &&
+      node.expression.expression.getText(tree) === 'Controller' &&
+      node.expression.arguments.some(
+        (argument) => ts.isStringLiteral(argument) && argument.text === 'desktop',
+      )
+    )
+      retired("@Controller('desktop')");
   });
 }
 
@@ -319,7 +364,7 @@ function checkInheritedControllers(file, tree, report) {
 }
 
 /** Structural contracts, not a claim to prove arbitrary program equivalence. */
-export function checkLibrarySharing(sources) {
+export function checkLibrarySharing(sources, tests = new Map()) {
   const errors = [];
   const report = (file, rule, message) => errors.push({ file, rule, message });
   // Browser adapters cannot grow a second pixel/crop/watermark implementation.
@@ -366,6 +411,7 @@ export function checkLibrarySharing(sources) {
     for (const error of tree.parseDiagnostics)
       report(file, 'parse-error', ts.flattenDiagnosticMessageText(error.messageText, ' '));
     checkRetiredPhotoLibrary(file, tree, report);
+    checkRetiredClients(file, tree, report);
     checkDatabaseBatchBudget(file, tree, report);
     checkOperationsBackground(file, tree, report);
     checkInheritedControllers(file, tree, report);
@@ -383,6 +429,26 @@ export function checkLibrarySharing(sources) {
             'Browser and pure library-core must not depend on database persistence.',
           );
       });
+  }
+  // Only the native-client rule reads tests; the rest describe shipped code.
+  for (const file of requiredTests)
+    if (!tests.has(file))
+      report(
+        file,
+        'required-source',
+        'Required test is missing; review architecture before moving it.',
+      );
+  for (const [file, source] of tests) {
+    if (!/\.(?:[cm]?js|tsx?)$/.test(file)) continue;
+    const kind = file.endsWith('.tsx')
+      ? ts.ScriptKind.TSX
+      : /\.[cm]js$/u.test(file)
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS;
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
+    for (const error of tree.parseDiagnostics)
+      report(file, 'parse-error', ts.flattenDiagnosticMessageText(error.messageText, ' '));
+    checkRetiredClients(file, tree, report);
   }
   return [...errors, ...checkRuntimeBoundaries(sources, trees)];
 }

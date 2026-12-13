@@ -3,14 +3,13 @@ import { isCameraHeifMime, isCameraRawMime } from '@sekereagle/library-core';
 import { libraryApiPath } from '../../lib/library-api-scope';
 import { getEagleAssetContentUrl, getEagleRenditionContentUrl } from '../../lib/eagle-api';
 import { type EagleAssetListItem, type EaglePyramidDescriptor } from '../../lib/eagle-api';
-import { resolveEagleMediaPath } from '../../lib/media-resolver';
 
 const IMAGE_PYRAMID_DIMENSION_THRESHOLD = 4_096;
 const IMAGE_PYRAMID_PIXEL_THRESHOLD = 16_000_000;
 
 export function getEaglePreviewContentUrl(asset: EagleAssetListItem): string | null {
   const selected = selectEagleBrowseRendition(asset);
-  return selected ? getEagleRenditionContentUrl(asset.id, selected.id, selected.kind) : null;
+  return selected ? getEagleRenditionContentUrl(asset.id, selected.id) : null;
 }
 
 /** True when browsing shows a downscaled preview rather than the asset's pixel size. */
@@ -43,7 +42,7 @@ export function getEagleEditContentUrl(asset: EagleAssetListItem): string | null
       row.variant === 'edit' &&
       row.mimeType === 'image/webp',
   );
-  return edit ? getEagleRenditionContentUrl(asset.id, edit.id, edit.kind) : null;
+  return edit ? getEagleRenditionContentUrl(asset.id, edit.id) : null;
 }
 
 export function createEagleTileSource(descriptor: EaglePyramidDescriptor) {
@@ -55,12 +54,10 @@ export function createEagleTileSource(descriptor: EaglePyramidDescriptor) {
     minLevel: 0,
     maxLevel: descriptor.maxLevel,
     getTileUrl(level: number, x: number, y: number) {
-      return resolveEagleMediaPath(
-        descriptor.tileUrlTemplate
-          .replace('{level}', String(level))
-          .replace('{x}', String(x))
-          .replace('{y}', String(y)),
-      );
+      return descriptor.tileUrlTemplate
+        .replace('{level}', String(level))
+        .replace('{x}', String(x))
+        .replace('{y}', String(y));
     },
   };
 }

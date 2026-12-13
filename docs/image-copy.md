@@ -12,7 +12,7 @@
 4. 完成后写剪贴板或打开系统分享。失败说明原因并可重试；分享失败保留“改发原图”；图已生成但写剪贴板失败可“重试复制”。
 5. 同一素材、同一媒体版本、同一规格只渲染一次；结果是永久的分享版衍生图，第二次复制直接命中。
 
-网页浏览器只在点击手势内创建 `ClipboardItem` promise，等结果返回后兑现；如果浏览器不接受长时间等待，界面改为“分享图已准备好，点击复制”，第二次点击在已预取和转换好的图片上完成。网页系统分享同样在准备好后由用户点击“分享”；桌面和安卓准备好后自动完成。
+网页浏览器只在点击手势内创建 `ClipboardItem` promise，等结果返回后兑现；如果浏览器不接受长时间等待，界面改为“分享图已准备好，点击复制”，第二次点击在已预取和转换好的图片上完成。网页系统分享同样在准备好后由用户点击“分享”。
 
 ## 接口
 
@@ -23,14 +23,14 @@
 | `DELETE /api/eagle/assets/:assetId/share-renders/:renderId`      | 取消；PENDING 直接终止，PROCESSING 通知渲染进程终止外部解码 |
 | `GET /api/eagle/assets/:assetId/renditions/:renditionId/content` | 下载永久分享版 JPEG（复用现有 rendition 内容接口）          |
 
-旧 `GET .../share-image` 同步接口已退役；客户端、OpenAPI 和安卓路径同步切换，不做旧客户端兼容。
+旧 `GET .../share-image` 同步接口已退役；网页与 OpenAPI 同步切换，不保留旧接口。
 
 ## 永久分享版
 
 复用 `EagleAssetRendition`，新增 `SHARE_JPEG` 类型：
 
 - `kind = SHARE_JPEG`，`revision = asset.mediaRevision`，`variant = share-v1:edge=…:bytes=…:min=…`。
-- 只有用户点复制/分享或打开安卓高清详情时才按需生成，不会给全库预生成；安卓详情与复制/分享共用同一 revision/spec 的永久结果。
+- 只有用户点复制/分享时才按需生成，不会给全库预生成。
 - 长边最多 4096px（不放大小图）；输出 JPEG，质量从 90 起；体积上限 15MB，超限先按 85→60 降质量，再按 0.85 缩尺寸；最终结果如实返回。
 - 重新编码去掉 EXIF（含 GPS）；方向按 EXIF 烘焙正；透明通道先垫白底。
 - 不是新素材：不进素材库、不进回收站、不在列表出现；普通资产 DTO、预览和缩略图选择必须显式过滤 `SHARE_JPEG`。
@@ -74,7 +74,7 @@
 - 架构门禁：`architecture:check`、`test:architecture`；新表登记在 media 能力，`SHARE_JPEG` 属于 rendition，新增进程写入 process-map。
 - 2026-11-24 本机真实端（网页，本地 Compose API／Web／share-renderer／Postgres／MinIO）：登录后打开 9000×6000、47MB 测试图；首次复制生成 5.5MB `SHARE_JPEG`，系统剪贴板出现 PNG（31.5MB）及 JPEG 等表示；第二次复制直接命中缓存（`LibraryShareRender` 1 行、`SHARE_JPEG` 1 条，无新渲染）；右键菜单复制显示浮动阶段“正在压缩 4K 已用 4 秒”，完成后生成同一永久分享版；取消 PROCESSING 后队列为 CANCELLED、没有结果 renditions。网关 `nginx -t` 通过，120 秒内容路径在配置中。测试资产没有金字塔，查看器对 `/pyramid` 的 404 是夹具缺失，不是分享图错误。
 - 2026-11-24 成品镜像与生产：最终 API 镜像通过 `npm run test:api-image -- sekereagle/api:main-22b9e92b`，隔离启动、107 项迁移、readiness 200、匿名 401、独立 operations 与 share-renderer 启动并优雅退出 0；完整 `test:library-integration` 0 失败，含历史升级与全量恢复。NAS 生产发布 `main-22b9e92b` 启用独立 `share-renderer`（healthy、0 重启、心跳新鲜），网关“分享结果内容 120 秒”路由生效，公网首页／readiness 200、匿名分享任务 401。发布时未产生 `LibraryShareRender`／`SHARE_JPEG` 行。
-- 尚未完成：登录后的生产分享复制交互、NAS 真实 HEIC/RAW 分享渲染耗时与内存峰值、桌面真实窗口、安卓固定测试图库和真实相机 RAW 分享复制。不能以单测或本机 Compose 结果替代这些现场验证。
+- 尚未完成：登录后的生产分享复制交互、NAS 真实 HEIC/RAW 分享渲染耗时与内存峰值和真实相机 RAW 分享复制。不能以单测或本机 Compose 结果替代这些现场验证。
 
 ## 边界
 

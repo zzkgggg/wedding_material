@@ -1,5 +1,3 @@
-import { getDesktopOriginalFileDownloadBridge } from './media-resolver';
-import { getLocale } from '../i18n';
 import { saveOriginalFile, type OriginalFileTarget } from './original-file-export';
 import {
   streamOriginalToFile,
@@ -71,7 +69,7 @@ export class OriginalDownloadQueue {
     ]);
   }
   canSaveToDirectory() {
-    return !!directoryPicker() || !!getDesktopOriginalFileDownloadBridge();
+    return !!directoryPicker();
   }
   cancel() {
     this.#controller?.abort();
@@ -84,7 +82,7 @@ export class OriginalDownloadQueue {
   async handToBrowser(id: number) {
     const item = this.#snapshot.items.find((entry) => entry.id === id);
     if (!item || this.#snapshot.running) return;
-    await saveOriginalFile(item.target, { desktopBridge: null });
+    await saveOriginalFile(item.target);
     this.#update(id, { state: 'browser' });
   }
   async saveToDirectory() {
@@ -99,19 +97,6 @@ export class OriginalDownloadQueue {
     const release = this.retain?.();
     this.#publish(this.#snapshot.items, true);
     try {
-      const desktop = getDesktopOriginalFileDownloadBridge();
-      if (desktop) {
-        const result = await desktop.downloadOriginalFiles(
-          pending.map((item) => item.target.id),
-          getLocale(),
-        );
-        if (epoch !== this.epoch) return;
-        if (result.downloaded !== pending.length && result.downloaded !== 0)
-          throw new Error('Incomplete download');
-        if (result.downloaded)
-          pending.forEach((item) => this.#update(item.id, { state: 'completed' }));
-        return;
-      }
       const picker = directoryPicker();
       if (!picker) return;
       const parent = await picker({ mode: 'readwrite' });

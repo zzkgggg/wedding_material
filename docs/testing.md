@@ -34,7 +34,7 @@ PHOTO_WORKBENCH_BASIC=1 npm run test:photo-smoke
 | `npm run smoke:camera-media`                                                           | 本地合成 RAW／相机视频的真实探测、解码与转码                                                                       | FFmpeg、FFprobe、LibRaw／rawpy 运行环境；品牌／机型全面兼容性另验                 |
 | `npm run mlx:test`                                                                     | MLX 宿主接口、token、输入预算与模型契约                                                                            | 受支持 Apple Silicon／Python／uv 环境；不等于图库语义质量或冷启动延迟测试         |
 | `npm run test:library-integration -- --scale`                                          | 恢复后十万行隔离与查询规模检查                                                                                     | 临时数据库；不等于十万张真实原图处理或向量检索性能                                |
-| `npm run performance:verify`                                                           | 十万图库、50MP 媒体内存与桌面缓存的性能契约                                                                        | 需要独立测试库及实际采集的测量文件；验证测量报告不是自动完成所有测量              |
+| `npm run performance:verify`                                                           | 十万图库与 50MP 媒体内存的性能契约                                                                                 | 需要独立测试库及实际采集的测量文件；验证测量报告不是自动完成所有测量              |
 
 `PHOTO_WORKBENCH_BASIC=1 npm run test:photo-smoke` 使用本地合成图片，验证真实 HTTP 登录与 Cookie、无会话族令牌／非法 Origin 拒绝、素材上传与列表、缩略图及元数据提取。CI 使用这一模式，不下载样本，也不验证实况、相机格式或恢复。完整 `test:photo-smoke` 使用校验和固定的公开样本；可选实况／相机开关见 `scripts/testing/photo-workbench.mjs` 与其验收记录。基础模式不能与这些扩展开关混用。
 
@@ -67,7 +67,7 @@ PHOTO_WORKBENCH_BASIC=1 npm run test:photo-smoke
 
 - 不使用真实群晖图库、现用账号、生产数据库或对象存储做破坏性测试。数据操作先运行安全目标检查；独立测试脚本会再次检查其随机临时目标。
 - 合成向量检验检索／隔离算法，不证明 2B 模型能准确理解真实中文图库。相机专有格式、真实最大文件、移动端触控与系统剪贴板还需要各自的代表性样本或原生环境。
-- 浏览器组件测试不能替代实际网页／桌面验收；测试工作台也不能证明正式实例的数据迁移、机器容量或长时间稳定性。
+- 浏览器组件测试不能替代实际网页验收；测试工作台也不能证明正式实例的数据迁移、机器容量或长时间稳定性。
 - 真实媒体、模型缓存和截图放在被忽略的本地目录，不进入发行包。记录环境、样本来源、命令、结果和未验证项；不提交 token、Cookie、原片或数据库 dump。
 - 新增测试应断言行为、权限和失败后的状态；不为每段可逆样式或文档文字增加镜像式断言。共享边界用 AST 反例门禁，持久化正确性优先使用真实数据库事务。
 

@@ -130,7 +130,7 @@ export function createEagleVectorApi(libraryMode: LibraryMode = 'MATERIAL') {
   const getVectorThumbnailUrl = (asset: Pick<EagleVectorAssetPreview, 'id' | 'renditions'>) => {
     const rendition =
       asset.renditions.find(({ kind }) => kind === 'THUMBNAIL') ?? asset.renditions[0];
-    return rendition ? getEagleRenditionContentUrl(asset.id, rendition.id, 'THUMBNAIL') : null;
+    return rendition ? getEagleRenditionContentUrl(asset.id, rendition.id) : null;
   };
 
   const getVectorPreviewUrl = (asset: Pick<EagleVectorAssetPreview, 'id' | 'renditions'>) => {
@@ -138,9 +138,7 @@ export function createEagleVectorApi(libraryMode: LibraryMode = 'MATERIAL') {
       asset.renditions.find(
         ({ kind, mimeType }) => kind === 'PREVIEW' && (!mimeType || mimeType.startsWith('image/')),
       ) ?? asset.renditions.find(({ kind }) => kind === 'THUMBNAIL');
-    return rendition
-      ? getEagleRenditionContentUrl(asset.id, rendition.id, rendition.kind ?? 'THUMBNAIL')
-      : null;
+    return rendition ? getEagleRenditionContentUrl(asset.id, rendition.id) : null;
   };
 
   function fetchEagleVectorSummary() {

@@ -50,7 +50,7 @@ const report = {
   unmeasured: [
     'HTTP and token authentication',
     'executor subprocess startup and scheduling',
-    'browser/desktop cache updates and refreshes',
+    'browser cache updates and refreshes',
     'physical object deletion',
     'production latency and disk IOPS',
   ],

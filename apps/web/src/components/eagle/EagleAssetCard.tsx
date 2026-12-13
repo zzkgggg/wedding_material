@@ -1,4 +1,4 @@
-import { memo, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { memo, type KeyboardEvent, type MouseEvent } from 'react';
 import { IconCheck, IconLock } from '@tabler/icons-react';
 import { t } from '../../i18n';
 import type { EagleAssetListItem } from '../../lib/eagle-api';
@@ -22,8 +22,6 @@ export interface AssetCardLayout {
 export interface AssetCardActions {
   click: (event: MouseEvent<HTMLButtonElement>, assetId: string) => void;
   contextMenu: (event: MouseEvent<HTMLButtonElement>, assetId: string) => void;
-  dragStart: (event: DragEvent<HTMLButtonElement>, assetId: string) => void;
-  dragEnd: () => void;
   doubleClick: (asset: EagleAssetListItem) => void;
   keyDown: (event: KeyboardEvent<HTMLButtonElement>, asset: EagleAssetListItem) => void;
   processingActions: (asset: EagleAssetListItem) => void;
@@ -35,7 +33,6 @@ interface EagleAssetCardProps {
   disabled: boolean;
   selectionMode: boolean;
   batchSelection: boolean;
-  dragEnabled: boolean;
   layout?: AssetCardLayout;
   scheduler: MediaLoadScheduler;
   loadService?: ThumbnailLoadService;
@@ -48,7 +45,6 @@ function EagleAssetCardView({
   disabled,
   selectionMode,
   batchSelection,
-  dragEnabled,
   layout,
   scheduler,
   loadService,
@@ -64,7 +60,6 @@ function EagleAssetCardView({
       className={`${styles.assetCard} ${selected ? styles.assetCardSelected : ''}`}
       aria-pressed={selected}
       aria-label={`${asset.displayName}，${asset.format.toUpperCase()}`}
-      draggable={dragEnabled}
       style={
         layout
           ? {
@@ -79,8 +74,6 @@ function EagleAssetCardView({
         actions.click(event, asset.id);
       }}
       onContextMenu={(event) => actions.contextMenu(event, asset.id)}
-      onDragStart={(event) => actions.dragStart(event, asset.id)}
-      onDragEnd={actions.dragEnd}
       onDoubleClick={() => actions.doubleClick(asset)}
       onKeyDown={(event) => actions.keyDown(event, asset)}
     >

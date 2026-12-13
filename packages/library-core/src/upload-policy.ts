@@ -1,8 +1,7 @@
 /** Files at or below this size upload as a single part. */
 export const UPLOAD_TARGET_PART_SIZE_BYTES = 16 * 1024 * 1024;
 /**
- * The Android backup transport rejects a session whose partSize is below 5 MiB,
- * so small single-part files keep this floor as well.
+ * Small single-part files state this part size instead of their byte size.
  */
 export const UPLOAD_MIN_PART_SIZE_BYTES = 5 * 1024 * 1024;
 

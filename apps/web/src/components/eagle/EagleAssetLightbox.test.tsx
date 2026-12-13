@@ -97,7 +97,6 @@ vi.mock('../../lib/eagle-api', async (importOriginal) => {
 describe('EagleAssetLightbox', () => {
   it('copies the 4K share rendition and keeps native image context menus', async () => {
     prepareShareMock.mockReturnValue({
-      jpeg: Promise.resolve({ buffer: new ArrayBuffer(0), contentType: 'image/jpeg' }),
       png: Promise.resolve(new Blob(['png'], { type: 'image/png' })),
     });
     copyPreparedMock.mockResolvedValue(undefined);

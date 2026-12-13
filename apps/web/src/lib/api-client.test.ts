@@ -15,7 +15,6 @@ function jsonResponse(body: unknown, status = 200) {
 describe('browser session recovery', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    delete (globalThis as { sekerDesktop?: unknown }).sekerDesktop;
   });
 
   it('keeps browser mutations synchronous up to their original fetch boundary', async () => {
@@ -23,84 +22,6 @@ describe('browser session recovery', () => {
     const pending = request('/api/eagle/assets/batch/trash', { method: 'POST', body: '{}' });
     expect(fetch).toHaveBeenCalledOnce();
     await pending;
-  });
-
-  it('reads a desktop list exactly once through main, while mutations invalidate list evidence before fetch', async () => {
-    const events: string[] = [];
-    const readLibrary = vi.fn(async () => ({
-      status: 200,
-      body: '{"items":[]}',
-      contentType: 'application/json',
-    }));
-    const resetMediaSnapshot = vi.fn(async () => {
-      events.push('reset');
-    });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      canReadLibrary: (p: string) => p === '/api/eagle/assets',
-      readLibrary,
-      resetMediaSnapshot,
-    };
-    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
-      events.push('fetch');
-      return jsonResponse({ ok: true });
-    });
-    await expect(request('/api/eagle/assets')).resolves.toEqual({ items: [] });
-    expect(readLibrary).toHaveBeenCalledTimes(1);
-    expect(fetch).not.toHaveBeenCalled();
-    await request('/api/eagle/assets/batch/trash', { method: 'POST', body: '{}' });
-    expect(events).toEqual(['reset', 'fetch']);
-  });
-
-  it('routes a pyramid descriptor through the observed desktop library read', async () => {
-    const assetId = '00000000-0000-4000-8000-000000000001';
-    const readLibrary = vi.fn(async () => ({
-      status: 200,
-      body: '{"id":"00000000-0000-4000-8000-000000000002","revision":1}',
-      contentType: 'application/json',
-    }));
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      canReadLibrary: (path: string) => path.endsWith('/pyramid'),
-      readLibrary,
-    };
-    const fetch = vi.spyOn(globalThis, 'fetch');
-    await expect(request(`/api/eagle/assets/${assetId}/pyramid`)).resolves.toMatchObject({
-      revision: 1,
-    });
-    expect(readLibrary).toHaveBeenCalledWith(
-      `/api/eagle/assets/${assetId}/pyramid`,
-      expect.any(String),
-    );
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('cancels a desktop list through main without issuing a second browser request', async () => {
-    const readLibrary = vi.fn(
-      (_path: string, _requestId: string) => new Promise<never>(() => undefined),
-    );
-    const cancelLibraryRead = vi.fn();
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      canReadLibrary: () => true,
-      readLibrary,
-      cancelLibraryRead,
-    };
-    const fetch = vi.spyOn(globalThis, 'fetch');
-    const controller = new AbortController();
-    const pending = request('/api/eagle/assets', { signal: controller.signal });
-    controller.abort();
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-    expect(cancelLibraryRead).toHaveBeenCalledWith(readLibrary.mock.calls[0]?.[1]);
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('preserves desktop list failures without falling back to an unobserved browser list', async () => {
-    const readLibrary = vi.fn().mockRejectedValue(new Error('connection changed'));
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      canReadLibrary: () => true,
-      readLibrary,
-    };
-    const fetch = vi.spyOn(globalThis, 'fetch');
-    await expect(request('/api/eagle/assets')).rejects.toThrow('connection changed');
-    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('keeps authenticated refresh within the same admission deadline', async () => {
@@ -137,31 +58,6 @@ describe('browser session recovery', () => {
     const pending = request('/api/eagle/tasks/retry', { signal: controller.signal }, 690_000);
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-  });
-
-  it('uses the desktop session coordinator when the access cookie expires', async () => {
-    const refreshSession = vi.fn().mockResolvedValue({ status: 200, code: null });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = { refreshSession };
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ message: 'expired' }, 401))
-      .mockResolvedValueOnce(jsonResponse({ user: { id: 'owner-1' } }));
-
-    await expect(request('/api/auth/me')).resolves.toEqual({ user: { id: 'owner-1' } });
-    expect(refreshSession).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/auth/me', '/api/auth/me']);
-  });
-
-  it('preserves an origin rejection returned by desktop refresh', async () => {
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      refreshSession: vi.fn().mockResolvedValue({ status: 403, code: 'ORIGIN_REJECTED' }),
-    };
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(jsonResponse({ message: 'expired' }, 401));
-
-    await expect(request('/api/auth/me')).rejects.toMatchObject({
-      status: 403,
-      code: 'ORIGIN_REJECTED',
-    });
   });
 
   it('refreshes an expired access cookie and retries the original request once', async () => {

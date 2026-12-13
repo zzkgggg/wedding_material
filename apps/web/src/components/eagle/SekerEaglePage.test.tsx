@@ -323,7 +323,6 @@ describe('SekerEaglePage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    delete (globalThis as { sekerDesktop?: unknown }).sekerDesktop;
     window.localStorage.clear();
     intersectionCallback = null;
     vi.stubGlobal(
@@ -419,7 +418,6 @@ describe('SekerEaglePage', () => {
     copyImageToClipboardMock.mockResolvedValue(undefined);
     copyPreparedShareImageMock.mockResolvedValue(undefined);
     prepareShareClipboardMock.mockReturnValue({
-      jpeg: Promise.resolve({ buffer: new ArrayBuffer(0), contentType: 'image/jpeg' }),
       png: Promise.resolve(new Blob(['png'], { type: 'image/png' })),
     });
     startShareMock.mockResolvedValue({
@@ -446,14 +444,7 @@ describe('SekerEaglePage', () => {
       byteSize: 4_194_304,
     });
     cancelShareMock.mockResolvedValue({});
-    saveOriginalFileMock.mockImplementation((target: { id: string }) => {
-      const bridge = (
-        globalThis as {
-          sekerDesktop?: { saveOriginalFile?: (assetId: string) => Promise<{ saved: boolean }> };
-        }
-      ).sekerDesktop?.saveOriginalFile;
-      return bridge ? bridge(target.id) : Promise.resolve({ saved: true });
-    });
+    saveOriginalFileMock.mockResolvedValue({ saved: true });
     downloadOriginalFilesMock.mockImplementation(
       (
         targets: readonly OriginalFileTarget[],
@@ -1614,36 +1605,6 @@ describe('SekerEaglePage', () => {
     );
   });
 
-  it('clears selected private assets even when desktop cache invalidation fails', async () => {
-    const invalidateAsset = vi.fn().mockRejectedValue(new Error('cache unavailable'));
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(
-        (media: { renditionKind: string; assetId: string; renditionId: string }) =>
-          `sekereagle-media://rendition/${media.renditionKind.toLowerCase()}/${media.assetId}/${media.renditionId}`,
-      ),
-      getCacheStatus: vi.fn(),
-      setCacheLimitGiB: vi.fn(),
-      clearCache: vi.fn(),
-      invalidateAsset,
-    };
-    batchChangeEagleManualTagsMock.mockResolvedValueOnce({
-      affectedAssetCount: 1,
-      privacyChangedAssetCount: 1,
-    });
-    renderPage();
-    const inspector = await selectAssetAndOpenInspector();
-    fireEvent.click(within(inspector).getByRole('button', { name: '添加人工标签' }));
-
-    const picker = screen.getByRole('dialog', { name: '添加标签' });
-    fireEvent.click(within(picker).getByRole('checkbox', { name: '灵感' }));
-    fireEvent.click(within(picker).getByRole('button', { name: '添加 1 个标签到 1 项素材' }));
-
-    await waitFor(() => expect(invalidateAsset).toHaveBeenCalledWith('asset-1'));
-    expect(screen.queryByRole('dialog', { name: '添加标签' })).not.toBeInTheDocument();
-    expect(within(inspector).getByText('选择一项素材查看详情')).toBeInTheDocument();
-  });
-
   it('moves batch actions into the asset context menu', async () => {
     renderPage();
     const card = await screen.findByRole('button', { name: /Owl Reference/ });
@@ -1670,12 +1631,6 @@ describe('SekerEaglePage', () => {
   });
 
   it('keeps the custom menu on thumbnails and delegates large-image right clicks to the browser', async () => {
-    const saveOriginalFile = vi.fn().mockResolvedValue({ saved: true });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      saveOriginalFile,
-    };
     renderPage();
 
     const expectedActions = [
@@ -1696,7 +1651,7 @@ describe('SekerEaglePage', () => {
         .map((item) => item.getAttribute('aria-label') ?? item.textContent?.trim()),
     ).toEqual(expectedActions);
     fireEvent.click(within(thumbnailMenu).getByRole('menuitem', { name: '另存为…' }));
-    await waitFor(() => expect(saveOriginalFile).toHaveBeenCalledWith('asset-1'));
+    await waitFor(() => expect(saveOriginalFileMock).toHaveBeenCalledWith(asset));
 
     fireEvent.doubleClick(card);
     await screen.findByRole('dialog', { name: 'Owl Reference' });
@@ -1746,7 +1701,7 @@ describe('SekerEaglePage', () => {
     expect(createEagleManualTagMock).not.toHaveBeenCalled();
   });
 
-  it('offers Save As from the browser asset menu without a desktop bridge', async () => {
+  it('offers Save As from the browser asset menu', async () => {
     renderPage();
 
     fireEvent.contextMenu(await screen.findByRole('button', { name: /Owl Reference/ }));
@@ -1786,15 +1741,9 @@ describe('SekerEaglePage', () => {
   });
 
   it('keeps shared Save As failures visible and retryable', async () => {
-    const saveOriginalFile = vi
-      .fn()
+    saveOriginalFileMock
       .mockRejectedValueOnce(new Error('save denied'))
       .mockResolvedValueOnce({ saved: true });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      saveOriginalFile,
-    };
     renderPage();
 
     fireEvent.contextMenu(await screen.findByRole('button', { name: /Owl Reference/ }));
@@ -1804,7 +1753,7 @@ describe('SekerEaglePage', () => {
     expect(retry).toBeEnabled();
     fireEvent.click(retry);
 
-    await waitFor(() => expect(saveOriginalFile).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(saveOriginalFileMock).toHaveBeenCalledTimes(2));
     await waitFor(() =>
       expect(screen.queryByRole('menu', { name: '素材操作' })).not.toBeInTheDocument(),
     );
@@ -2252,30 +2201,6 @@ describe('SekerEaglePage', () => {
     const picker = await screen.findByRole('dialog', { name: '添加标签' });
     expect(picker).toHaveTextContent('2 项素材');
   });
-  it('batch-downloads selected originals from the desktop context menu in library order', async () => {
-    const downloadOriginalFiles = vi.fn().mockResolvedValue({ downloaded: 2 });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      downloadOriginalFiles,
-    };
-    const secondAsset = { ...asset, id: 'asset-2', displayName: 'Second Asset' };
-    listEagleAssetsMock.mockResolvedValue({ items: [asset, secondAsset], nextCursor: null });
-    renderPage();
-
-    const firstCard = await screen.findByRole('button', { name: /Owl Reference/ });
-    const secondCard = screen.getByRole('button', { name: /Second Asset/ });
-    fireEvent.click(secondCard);
-    fireEvent.click(firstCard, { metaKey: true });
-    fireEvent.contextMenu(firstCard);
-    fireEvent.click(screen.getByRole('menuitem', { name: '批量下载（2）…' }));
-
-    fireEvent.click(await screen.findByRole('button', { name: '保存到文件夹' }));
-    await waitFor(() =>
-      expect(downloadOriginalFiles).toHaveBeenCalledWith(['asset-1', 'asset-2'], 'zh-CN'),
-    );
-    expect(screen.queryByRole('menu', { name: '素材操作' })).not.toBeInTheDocument();
-  });
 
   it('batch-downloads selected originals from the browser context menu in library order', async () => {
     const secondAsset = { ...asset, id: 'asset-2', displayName: 'Second Asset' };
@@ -2297,27 +2222,11 @@ describe('SekerEaglePage', () => {
     );
   });
 
-  it('shows batch download only for multiple selections with a desktop capability', async () => {
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      downloadOriginalFiles: vi.fn(),
-    };
-    renderPage();
-
-    const card = await screen.findByRole('button', { name: /Owl Reference/ });
-    fireEvent.contextMenu(card);
-
-    expect(screen.queryByRole('menuitem', { name: /批量下载/u })).not.toBeInTheDocument();
-  });
-
   it('keeps batch download failures visible and recoverable', async () => {
-    const downloadOriginalFiles = vi.fn().mockRejectedValue(new Error('目标文件夹不可写。'));
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      downloadOriginalFiles,
-    };
+    vi.stubGlobal(
+      'showDirectoryPicker',
+      vi.fn().mockRejectedValue(new Error('目标文件夹不可写。')),
+    );
     const secondAsset = { ...asset, id: 'asset-2', displayName: 'Second Asset' };
     listEagleAssetsMock.mockResolvedValue({ items: [asset, secondAsset], nextCursor: null });
     renderPage();
@@ -2332,140 +2241,6 @@ describe('SekerEaglePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: '保存到文件夹' }));
     await waitFor(() => expect(screen.getAllByText('下载失败')).toHaveLength(2));
     expect(screen.getByRole('button', { name: '保存到文件夹' })).toBeEnabled();
-  });
-
-  it('downloads selected originals only after an explicit drag gesture', async () => {
-    const pendingDrag = createDeferred<void>();
-    const prepareAssetDrag = vi.fn(() =>
-      pendingDrag.promise.then(() => ({ token: '11111111-1111-4111-8111-111111111111' })),
-    );
-    const startPreparedAssetDrag = vi.fn();
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      prepareAssetDrag,
-      startPreparedAssetDrag,
-    };
-    const secondAsset = {
-      ...asset,
-      id: 'asset-2',
-      originalName: 'second.png',
-      displayName: 'Second Asset',
-    };
-    listEagleAssetsMock.mockResolvedValue({ items: [asset, secondAsset], nextCursor: null });
-    renderPage();
-
-    const firstCard = await screen.findByRole('button', { name: /Owl Reference/ });
-    const secondCard = screen.getByRole('button', { name: /Second Asset/ });
-    expect(firstCard).toHaveAttribute('draggable', 'true');
-    fireEvent.click(firstCard);
-    fireEvent.click(secondCard, { ctrlKey: true });
-
-    fireEvent.pointerEnter(secondCard);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(prepareAssetDrag).not.toHaveBeenCalled();
-    expect(firstCard).toHaveAttribute('aria-pressed', 'true');
-    expect(secondCard).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText('正在准备 2 个原文件…')).not.toBeInTheDocument();
-
-    fireEvent.dragStart(secondCard);
-    await waitFor(() => expect(prepareAssetDrag).toHaveBeenCalledWith(['asset-1', 'asset-2']));
-    expect(screen.getByRole('status')).toHaveTextContent('正在准备原文件（0/2）…');
-    pendingDrag.resolve();
-    await waitFor(() =>
-      expect(startPreparedAssetDrag).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111'),
-    );
-    expect(screen.queryByText(/原文件已准备好/u)).not.toBeInTheDocument();
-  });
-
-  it('never routes an outbound native file drag into the import drop zone', async () => {
-    const prepareAssetDrag = vi.fn().mockResolvedValue({ token: 'drag-token' });
-    const startPreparedAssetDrag = vi.fn();
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      prepareAssetDrag,
-      startPreparedAssetDrag,
-    };
-    renderPage();
-
-    const main = screen.getByRole('main');
-    const card = await screen.findByRole('button', { name: /Owl Reference/ });
-    fireEvent.pointerEnter(card);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(prepareAssetDrag).not.toHaveBeenCalled();
-    fireEvent.dragStart(card);
-    await waitFor(() => expect(prepareAssetDrag).toHaveBeenCalledWith(['asset-1']));
-    await waitFor(() => expect(startPreparedAssetDrag).toHaveBeenCalledWith('drag-token'));
-
-    const outboundFile = new File(['outbound'], 'owl.png', { type: 'image/png' });
-    fireEvent.dragEnter(main, { dataTransfer: { types: ['Files'] } });
-    expect(screen.queryByText('松手导入素材')).not.toBeInTheDocument();
-    fireEvent.drop(main, { dataTransfer: { types: ['Files'], files: [outboundFile] } });
-    expect(uploadEagleAssetMock).not.toHaveBeenCalled();
-  });
-
-  it('does not launch a delayed native drag after the first gesture is released', async () => {
-    const preparation = createDeferred<{ token: string }>();
-    const startPreparedAssetDrag = vi.fn();
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      prepareAssetDrag: vi.fn(() => preparation.promise),
-      startPreparedAssetDrag,
-    };
-    renderPage();
-
-    const card = await screen.findByRole('button', { name: /Owl Reference/ });
-    fireEvent.dragStart(card);
-    fireEvent.pointerUp(window);
-    expect(screen.getByRole('status')).toHaveTextContent('原文件准备已取消，可重新拖动。');
-    preparation.resolve({ token: 'drag-token' });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(startPreparedAssetDrag).not.toHaveBeenCalled();
-  });
-
-  it('replaces a previous selection when dragging an unselected desktop card', async () => {
-    const prepareAssetDrag = vi
-      .fn()
-      .mockResolvedValue({ token: '22222222-2222-4222-8222-222222222222' });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      prepareAssetDrag,
-      startPreparedAssetDrag: vi.fn(),
-    };
-    const secondAsset = { ...asset, id: 'asset-2', displayName: 'Second Asset' };
-    listEagleAssetsMock.mockResolvedValue({ items: [asset, secondAsset], nextCursor: null });
-    renderPage();
-
-    const firstCard = await screen.findByRole('button', { name: /Owl Reference/ });
-    const secondCard = screen.getByRole('button', { name: /Second Asset/ });
-    fireEvent.click(firstCard);
-    fireEvent.dragStart(secondCard);
-
-    await waitFor(() => expect(prepareAssetDrag).toHaveBeenCalledWith(['asset-2']));
-    await waitFor(() => expect(firstCard).toHaveAttribute('aria-pressed', 'false'));
-    expect(secondCard).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('shows a desktop preparation error even when the bridge rejects synchronously', async () => {
-    const prepareAssetDrag = vi.fn(() => {
-      throw new Error('最多只能拖出 100 个原文件。');
-    });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      prepareAssetDrag,
-      startPreparedAssetDrag: vi.fn(),
-    };
-    renderPage();
-
-    fireEvent.dragStart(await screen.findByRole('button', { name: /Owl Reference/ }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('最多只能拖出 100 个原文件');
   });
 
   it('exits batch selection with Escape', async () => {

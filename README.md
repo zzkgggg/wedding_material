@@ -8,9 +8,9 @@
   <strong>简体中文</strong> · <a href="README.en.md">English</a>
 </p>
 
-自托管的素材管理工具，照片、设计参考、RAW 与视频统一导入托管。支持 **Qwen3-VL-Embedding-2B 图片内容检索**、本地自动打标签、辅助归类和图片编辑，提供网页与 Windows、macOS 桌面客户端。
+自托管的素材管理工具，照片、设计参考、RAW 与视频统一导入托管。支持 **Qwen3-VL-Embedding-2B 图片内容检索**、本地自动打标签、辅助归类和图片编辑，通过网页浏览器使用。
 
-[下载客户端](https://github.com/Seker800/SekerGallery/releases) · [部署指南](docs/operations-runbook.md) · [Eagle 迁移](apps/eagle-migrator/README.md)
+[部署指南](docs/operations-runbook.md) · [Eagle 迁移](apps/eagle-migrator/README.md)
 
 ![素材库：风景、建筑、人像、产品与静物参考](docs/screenshots/showcase-library.jpg)
 
@@ -61,18 +61,17 @@
 - **网页采集**：Chrome 扩展采集原图，保留页面来源与描述。
 - **Eagle 迁移**：支持迁移预检、断点恢复和结果核验。
 
-## 私有部署与多端访问
+## 私有部署与网页访问
 
 - 原文件与元数据保存在自己的服务器，默认无遥测。
-- 网页与桌面客户端访问同一图库，客户端缓存减少重复加载。
+- 通过网页浏览器访问同一图库，兼容桌面与手机浏览器。
 - 私密内容默认从日常浏览和搜索中隐藏，手动开启后查看。
 
 ## 开始使用
 
-先部署服务端，再通过浏览器或桌面客户端连接。
+先部署服务端，再通过浏览器访问。
 
 - [服务端部署与本地 AI 配置](docs/operations-runbook.md)
-- [Windows / macOS 客户端下载](https://github.com/Seker800/SekerGallery/releases)
 - [Chrome 采集插件](plugins/browser-capture/README.md)
 - [Eagle 图库迁移](apps/eagle-migrator/README.md)
 - [支持格式](docs/camera-media.md) · [隐私说明](PRIVACY.md) · [安全策略](SECURITY.md) · [贡献指南](CONTRIBUTING.md)

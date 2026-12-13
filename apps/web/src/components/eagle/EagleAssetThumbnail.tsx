@@ -1,7 +1,6 @@
 import { isCameraVideoMime, selectRenditionForWidth } from '@sekereagle/library-core';
 import { getEagleVideoContentUrl } from './eagle-media-sources';
 import { getEagleRenditionContentUrl } from '../../lib/eagle-api';
-import { canUseThumbnailMemoryCache } from '../../lib/media-resolver';
 import { t } from '../../i18n';
 import {
   memo,
@@ -47,7 +46,7 @@ export function getEagleAssetThumbnailUrls(
       kind,
       targetPixelWidth,
     );
-    return selected ? [getEagleRenditionContentUrl(asset.id, selected.id, selected.kind)] : [];
+    return selected ? [getEagleRenditionContentUrl(asset.id, selected.id)] : [];
   });
 }
 /** Reuse only an already-authorized blob; opening the viewer adds no thumbnail request. */
@@ -151,7 +150,7 @@ function EagleAssetThumbnailView({
     transientRetriesRef.current = 0;
     setIsVideoPreviewActive(false);
     for (const [index, candidate] of sourceKey.split('\u0000').entries()) {
-      if (!loadService || !canUseThumbnailMemoryCache(candidate)) continue;
+      if (!loadService) continue;
       const cached = loadService.acquireCached(`${asset.id}:${asset.mediaRevision}:${candidate}`);
       if (!cached) continue;
       loadedThumbnailRef.current = cached;
@@ -233,7 +232,7 @@ function EagleAssetThumbnailView({
       run: async (signal) => {
         let displaySource = source;
         let ownedThumbnail: LoadedThumbnail | null = null;
-        if (loadService && canUseThumbnailMemoryCache(source)) {
+        if (loadService) {
           try {
             const loaded = await loadService.load(
               `${asset.id}:${asset.mediaRevision}:${source}`,

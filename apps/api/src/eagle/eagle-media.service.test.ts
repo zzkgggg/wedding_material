@@ -107,7 +107,7 @@ test('conditional media reads preserve an object-storage not-modified response',
   assert.equal(result.notModified, true);
   assert.equal(result.etag, 'etag-1');
   assert.equal(result.stream, null);
-  assert.equal(result.desktopCacheEligible, true);
+  assert.equal(result.revalidatable, true);
 });
 
 test('derived-media persistence eligibility comes from the actual asset, not session capability', async () => {
@@ -131,7 +131,7 @@ test('derived-media persistence eligibility comes from the actual asset, not ses
 
   const result = await service.getRendition('owner-a', 'asset-1', 'rendition-1', undefined, true);
 
-  assert.equal(result.desktopCacheEligible, false);
+  assert.equal(result.revalidatable, false);
 });
 
 test('old rendition revisions are hidden before object storage access', async () => {
@@ -307,7 +307,7 @@ test('camera playback ranges preserve mode authorization and private cache polic
   assert.equal(query.where.ownerId, 'owner-a');
   assert.equal(options.range, 'bytes=0-15');
   assert.equal(media.fullSize, 100n);
-  assert.equal(media.desktopCacheEligible, false);
+  assert.equal(media.revalidatable, false);
   let reads = 0;
   const denied = new EagleMediaService(
     { eagleAssetRendition: { findFirst: async () => null } } as never,

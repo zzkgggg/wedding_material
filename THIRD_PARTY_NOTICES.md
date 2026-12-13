@@ -57,7 +57,7 @@ Only the photography-field whitelist is used; GPS is not parsed.
 The Node.js dependency tree includes Sharp distributions that bundle libvips.
 Those binary distributions report a combination of Apache-2.0, LGPL-3.0-or-later
 and MIT terms depending on platform. Preserve their bundled license notices when
-redistributing binary images or installers.
+redistributing binary images.
 
 ## Complete inventory
 
@@ -78,16 +78,6 @@ an SBOM from the exact container images or artifacts being published.
 
 Photography metadata is parsed with `exifr` (MIT). Photography metadata remains
 in the local application database.
-
-## City reference data
-
-`apps/web/src/components/photos/basemap/cities.json` bundles Natural Earth
-1:10m populated places. Natural Earth places this data in the public domain and
-allows modification and redistribution:
-https://www.naturalearthdata.com/about/terms-of-use/ . The pinned source
-revision, source URL, SHA-256 checksum and transformation are recorded in
-`sources.json` beside it. The web application shows no map any more; the file
-is still copied into the Android build.
 
 ## Camera RAW decoding
 

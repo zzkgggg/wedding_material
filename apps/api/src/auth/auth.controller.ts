@@ -81,7 +81,9 @@ export class AuthController {
   async me(@CurrentPrincipal() principal: AuthPrincipal) {
     return {
       user: { id: principal.sub, email: principal.email, role: principal.role },
-      desktopCache: { deploymentId: await this.deploymentIdentity.get() },
+      // Import tools bind their resume journals to this identity: a different
+      // deployment must never continue a transfer started against another one.
+      deploymentId: await this.deploymentIdentity.get(),
     };
   }
 

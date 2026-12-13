@@ -305,18 +305,6 @@
         "tags": ["auth"]
       }
     },
-    "/api/desktop/bootstrap": {
-      "get": {
-        "operationId": "DesktopBootstrapController_bootstrap",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": ["DesktopBootstrap"]
-      }
-    },
     "/api/eagle/assets/{assetId}/processing-retry": {
       "post": {
         "operationId": "EagleController_retryAssetProcessing",

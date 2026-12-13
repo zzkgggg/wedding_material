@@ -288,10 +288,6 @@ export const enUS = {
   '已停止（{{count}}项失败）': 'Stopped ({{count}} failed)',
   当前执行步骤: 'Current processing steps',
   生成编辑成片: 'Render edited photo',
-  '正在保存参数…': 'Saving adjustments…',
-  参数已保存: 'Adjustments saved',
-  '服务器编辑服务尚未更新，暂时无法保存成片。':
-    'The server editing service needs an update before photos can be saved.',
   重置此项: 'Reset adjustment',
 
   '建议 {{value1}}': 'Suggestion {{value1}}',
@@ -583,7 +579,6 @@ export const enUS = {
   '“{{value1}}”中心已进入后台构建':
     "The '{{value1}}' recommendation center is now building in the background",
   '”移除': "' remove",
-  '{{value1}} · 点击刷新当前页面': '{{value1}} · Click to refresh current page',
   '{{value1}} {{value2}}，{{value3}} 项素材，双击查看':
     '{{value1}} {{value2}}, {{value3}} assets, double-click to view',
   '{{value1}} 个标签': '{{value1}} tags',
@@ -764,11 +759,9 @@ export const enUS = {
   关闭素材详情: 'Close asset details',
   关闭智能文件夹操作菜单: 'Close smart folder action menu',
   关闭智能文件夹窗口: 'Close smart folder window',
-  '管理本地、局域网和外网连接': 'Manage local, LAN, and WAN connections',
   管理快捷筛选器: 'Manage Quick Filters',
   管理私密标签: 'Manage Private Tags',
   管理员: 'Admin',
-  管理桌面连接: 'Manage Desktop Connections',
   '规则 {{value1}}': 'Rule {{value1}}',
   '规则 {{value1}} 运算符': 'Operator for Rule {{value1}}',
   '规则 {{value1}} 字段': 'Field for Rule {{value1}}',
@@ -778,8 +771,6 @@ export const enUS = {
   '已选择 {{value1}} 个私密标签': '{{value1}} private tags selected',
   匹配任意一个标签即可进入私密: 'Matching any one tag makes the asset private',
   私密标签: 'Private Tags',
-  '私密标签已保存，但桌面媒体缓存清理失败。':
-    'Private tags were saved, but the desktop media cache could not be cleared.',
   搜索私密标签: 'Search Private Tags',
   '正在加载私密标签…': 'Loading private tags...',
   '正在保存…': 'Saving...',
@@ -819,7 +810,6 @@ export const enUS = {
   '将于 {{value1}} 自动关闭': 'Will auto-hide at {{value1}}',
   结束: 'End.',
   结束时间: 'End Time',
-  局域网: 'LAN',
   拒绝: 'Reject',
   开始: 'Start.',
   开始处理: 'Start Processing',
@@ -971,7 +961,6 @@ export const enUS = {
   '输入{{value1}}关键词': 'Enter keyword {{value1}}',
   输入密码: 'Enter password',
   '刷新{{value1}}推荐中心': 'Refresh {{value1}} recommendation centroid',
-  '刷新当前页面 · {{value1}}': 'Refresh page · {{value1}}',
   '刷新登录状态失败（{{value1}}）': 'Failed to refresh login status ({{value1}})',
   刷新令牌列表: 'Refresh token list',
   刷新中心: 'Refresh centroid',
@@ -1029,7 +1018,6 @@ export const enUS = {
   通道: 'Channel',
   '图片尺寸超出复制限制。': 'Image size exceeds copy limit.',
   图片代表色: 'Dominant colors for images.',
-  '图片复制来源未通过能力校验。': 'Source image copy origin failed capability check.',
   图片加载失败: 'Image Load Failed',
   图片向量: 'Image Embeddings',
   图片向量处理状态: 'Image Embeddings Status',
@@ -1040,7 +1028,6 @@ export const enUS = {
   推荐正常: 'Recommendation ready',
   退出登录: 'Sign out',
   外部连接令牌: 'External connection token',
-  外网: 'WAN',
   完整属性: 'Full Properties',
   网格视图: 'Grid View',
   维: 'Dim',
@@ -1051,10 +1038,7 @@ export const enUS = {
     'Issue minimal-privilege tokens for browser collection or Eagle importer, without account management rights.',
   '为素材列表和大图浏览生成合适尺寸的图片。':
     'Generate appropriately sized images for asset lists and large image browsing.',
-  已连接: 'Connected',
   未分类: 'Uncategorized',
-  未连接: 'Not Connected',
-  连接状态未知: 'Connection status unknown',
   未配置: 'Not configured',
   未提取到有效颜色: 'No valid colors extracted',
   未知标签: 'Unknown Tag',
@@ -1182,7 +1166,6 @@ export const enUS = {
     'Video playback preview is not generated yet. The original is saved.',
   预览图尚未生成: 'Preview not generated yet.',
   原始文件名: 'Original Filename',
-  '原文件拖出失败。': 'Failed to drag original file out.',
   运行中: 'Processing',
   '在规则 {{value1}} 后添加规则': 'Add Rule After {{value1}}',
   '在条件组 {{value1}} 后添加条件组': 'Add Condition Group After {{value1}}',
@@ -1260,7 +1243,6 @@ export const enUS = {
   '正在加载令牌…': 'Loading tokens…',
   '正在加载素材详情…': 'Loading asset details…',
   正在加载缩略图: 'Loading thumbnails',
-  '正在检测连接…': 'Checking connection…',
   '正在连接 SekerGallery…': 'Connecting to SekerGallery…',
   '正在下载 {{value1}} 项…': 'Downloading {{value1}} Items…',
   '正在修改…': 'Updating...',
@@ -1293,10 +1275,6 @@ export const enUS = {
   重新加载: 'Reload',
   注释: 'Annotation',
   状态: 'Status',
-  '当前页面连接正常，桌面尚未确认线路':
-    'This page is connected; the desktop has not confirmed its route yet.',
-  桌面连接控制: 'Desktop Connection Control',
-  '桌面媒体地址未通过能力校验。': 'Desktop media URL failed capability check.',
   紫色: 'Purple',
   自定义颜色: 'Custom Color',
   '自动保存失败：': 'Auto-save failed:',
@@ -1344,9 +1322,6 @@ export const enUS = {
   全选: 'Select all',
   取消全选: 'Clear selection',
   查看大图: 'View large image',
-  '正在准备原文件（{{value1}}/{{value2}}）…': 'Preparing original files ({{value1}}/{{value2}})…',
-  '原文件准备已取消，可重新拖动。': 'Original-file preparation was cancelled. Drag again to retry.',
-  '原文件准备超时，请重新拖动。': 'Original-file preparation timed out. Drag again to retry.',
   尚无记录: 'No record yet',
   尚未成功备份: 'No successful backup yet',
   正在备份: 'Backup in progress',
@@ -1473,8 +1448,10 @@ export const enUS = {
   '编辑 RAW 显影副本': 'Edit developed RAW copy',
   关闭编辑器: 'Close editor',
   '照片处理失败，请重试。': 'Photo processing failed. Please retry.',
-  '当前客户端无法为这张照片分配画布，请重试或改用桌面端。':
-    'This client cannot allocate a canvas for this photo. Retry or use the desktop app.',
+  '当前浏览器阻止了照片处理模块，请检查浏览器设置后重新打开。':
+    'This browser blocks the photo processing module. Check the browser settings and reopen the editor.',
+  '当前浏览器无法为这张照片分配画布，请重试。':
+    'This browser cannot allocate a canvas for this photo. Retry.',
   '照片读取失败，请选择 JPG、PNG 或 WebP 图片。':
     'Could not read this photo. Choose a JPG, PNG or WebP image.',
   原图: 'Original',
@@ -1581,12 +1558,8 @@ export const enUS = {
   搜索: 'Search',
   关闭搜索: 'Close search',
   更多: 'More',
-  释放空间: 'Free up space',
   退出: 'Sign out',
-  连接设置: 'Connection settings',
   图库管理: 'Library management',
-  '手机备份与释放空间请在安卓应用中使用。':
-    'Use the Android app to back up files and free up phone storage.',
   '视频播放副本生成失败，原片已保存，可在处理任务中重试':
     'Video playback generation failed. The original is saved; retry in processing tasks.',
   刷新申请: 'Refresh requests',
@@ -1634,10 +1607,6 @@ export const enUS = {
   撤销失败: 'Undo failed',
   '成片仍在后台处理，请稍后查看图库；也可留在当前编辑器重试保存。':
     'Your photo is still processing. Check the gallery later, or retry saving within this editor session.',
-  '客户端 {{value1}}': 'Client {{value1}}',
-  '旧版客户端（版本不可用）': 'Older client (version unavailable)',
-  '当前客户端阻止了照片处理模块，请更新桌面客户端后重新打开。':
-    'This client blocks the photo processing module. Update the desktop client and reopen the editor.',
   '当前设备缺少这张照片使用的自定义滤镜，请在滤镜面板导入对应 LUT 后重试。':
     'This device is missing the custom filter used by this photo. Import the matching LUT in the filter panel and retry.',
   '正在压缩…': 'Compressing…',

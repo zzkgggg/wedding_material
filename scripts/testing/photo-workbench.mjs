@@ -145,7 +145,7 @@ try {
             path: req.url.split('?')[0],
             status: res.statusCode,
             ms: performance.now() - started,
-            surface: req.headers['user-agent']?.includes('Electron') ? 'desktop' : 'web',
+            surface: 'web',
           }) + '\n',
         );
       });

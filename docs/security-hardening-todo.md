@@ -36,7 +36,7 @@
 | SEC-17 | P2     | Cookie Path、`no-store`、refresh 表清理                | 半天    | 无                   |
 | SEC-18 | P2     | 拒绝 `.env.example` 占位符密钥                         | 2 小时  | 无                   |
 | SEC-19 | P2     | CI 依赖审计与认证回归测试                              | 1–2 天  | 无                   |
-| SEC-20 | P2     | 桌面端签名/公证与 MCP PAT 存放                         | 1–2 天  | 证书/签名账号        |
+| SEC-20 | P2     | MCP PAT 存放                                           | 已完成  | 无                   |
 
 ---
 
@@ -139,15 +139,15 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 ### SEC-05 升级关键运行时依赖
 
-原审计的依赖计数属于历史快照。本轮定向升级后，`npm audit --omit=dev` 为 0 项；包含 dev 的全量审计为 8 项中危、0 高危、0 严重（桌面打包链上游仍待修复）。
+原审计的依赖计数属于历史快照。本轮定向升级后，`npm audit --omit=dev` 为 0 项；包含 dev 的全量审计为 8 项中危、0 高危、0 严重（当时均位于桌面打包链，已随桌面客户端删除）。2026-12-13 复查：`npm audit --omit=dev` 为 2 项（cross-spawn 严重、terser 中危），全量为 5 项（3 中危、1 高危、1 严重）；均为上游传递依赖的通告，待定向升级。
 
 - [x] `sharp` ≥ 0.35.5（HEIC/RAW 解析，API/worker 都会用）。
 - [x] `@nestjs/platform-express` ≥ 11.2.7，确保 `multer` ≥ 2.4.0。
 - [x] `proxy-addr` ≥ 2.0.8（与 `trust proxy 1` 相关）。
 - [x] `qs` ≥ 6.16.0。
 - [x] `fast-uri` ≥ 3.1.8。
-- [x] 桌面端 `electron` ≥ 43.5.0。
 - [x] 使用定向升级 + `overrides`；不要直接 `npm audit fix --force`。
+- [ ] 2026-12-13：定向升级 cross-spawn、ws、minimatch、terser 的上游传递依赖并复查 `npm audit`。
 - [x] 本地重建 API/worker/web，运行 lint、typecheck、unit test、build 与隔离数据库／HTTP 回归。
 - [ ] 后续在具备专用 HEIF 检查工具的独立镜像中完成 HEIC 真文件上传验收；当前本机缺少 heif-info，已验证缺失时拒绝无检查回退。
 
@@ -192,10 +192,10 @@ lsof -nP -iTCP -sTCP:LISTEN
 ### SEC-09 安全响应头与 CSP
 
 - [x] gateway/web 增加 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`。
-- [x] 增加兼容桌面媒体、blob worker 的 CSP Report-Only；后续观察与强制执行仍待部署验收。
+- [x] 增加兼容 blob worker 的 CSP Report-Only；后续观察与强制执行仍待部署验收。
 - [x] 关闭 `server_tokens`，移除 `X-Powered-By`。
 - [ ] HTTPS 落地后增加 HSTS。
-- [ ] 确认 CSP 不破坏图片、worker、blob、`sekereagle-media:` 等现有能力。
+- [ ] 确认 CSP 不破坏图片、worker、blob 等现有能力。
 
 验收：`curl -I` 可见安全头；CSP 无阻断报告；页面功能正常。
 
@@ -287,17 +287,14 @@ lsof -nP -iTCP -sTCP:LISTEN
 
 ### SEC-19 CI 依赖审计与认证回归测试
 
-- [x] CI 同时运行 production 审计与包含 dev 的全量高危门禁，覆盖 Electron 和测试工具链；中危继续报告。
+- [x] CI 同时运行 production 审计与包含 dev 的全量高危门禁，覆盖运行依赖和测试工具链；中危继续报告。
 - [x] CI 设置 `SCARF_ANALYTICS=false`。
 - [ ] 补 auth controller e2e、Cookie 属性断言、access token 吊销/失效测试。
 - [ ] 把 `smoke:auth` 纳入 CI（仅 localhost）。
 
-### SEC-20 桌面端签名/公证与 MCP PAT 存放
+### SEC-20 MCP PAT 存放
 
-- [ ] macOS Developer ID 签名 + 公证；Windows Authenticode。
-- [ ] Release 附 SHA-256 清单。
 - [x] MCP 实现并文档化从当前用户拥有的 0600 文件读取 PAT，拒绝共享权限／符号链接，客户端 JSON 仅放路径；旧环境变量兼容。
-- [ ] 将来加自动更新时必须校验签名。
 
 ---
 
@@ -358,8 +355,8 @@ docker compose --env-file .env.example -f deploy/mac/docker-compose.yml config -
 
 ## 本轮 review 与后续部署约束
 
-DeepSeek Harness 已对本轮代码做只读审查。已独立复现并修复排序变化、多页轮询放大、旧快照签发死会话、桌面依赖审计遗漏、Agent 预览策略分叉与 API 元数据缓存覆盖；补齐真实 Nest HTTP、历史 refresh 回填／撤销与新会话刷新验证。所谓“TanStack refetch 沿用所有旧 cursor 导致漏行”的推断未采纳：[官方说明](https://tanstack.com/query/latest/docs/framework/react/guides/infinite-queries)明确从第一页依序重新计算；仍将分页改成创建时间＋ID，以保留原有顺序并让新增人物追加。
+DeepSeek Harness 已对本轮代码做只读审查。已独立复现并修复排序变化、多页轮询放大、旧快照签发死会话、依赖审计遗漏、Agent 预览策略分叉与 API 元数据缓存覆盖；补齐真实 Nest HTTP、历史 refresh 回填／撤销与新会话刷新验证。所谓“TanStack refetch 沿用所有旧 cursor 导致漏行”的推断未采纳：[官方说明](https://tanstack.com/query/latest/docs/framework/react/guides/infinite-queries)明确从第一页依序重新计算；仍将分页改成创建时间＋ID，以保留原有顺序并让新增人物追加。
 
 生产 JWT 校验现在要求随机生成、解码后至少 32 字节的 base64／hex，并拒绝占位符和明显重复值；不能把“32 字符”当成“32 字节随机数”。未来部署前须离线验证目标配置并安排不合格旧密钥的轮换，换签名密钥会使旧访问令牌及隐私授权失效，需要重新登录。此任务未读取、改写或轮换现有密钥。refresh 新字段与索引 migration 仅在临时库验证；未来部署按既有停写、迁移、一次性切换流程执行，不支持新旧 API 实例混跑。首次应用此 migration 会撤销全部旧 refresh 会话，避免无法证明签发版本的历史令牌续期；不是静默保留旧会话。
 
-本轮没有恢复或修改现有备份、账号、存储、容器和网络。剩余 8 项中危位于 electron-builder／@electron/get／global-agent／roarr／sprintf-js 等打包链；不强制覆盖不兼容的传递依赖大版本，保留待上游修复与桌面签名发布验收。
+本轮没有恢复或修改现有备份、账号、存储、容器和网络。剩余 8 项中危位于已删除的桌面打包链，已随桌面客户端移出依赖树；不强制覆盖不兼容的传递依赖大版本。

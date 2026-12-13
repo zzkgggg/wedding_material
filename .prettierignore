@@ -8,14 +8,5 @@
 .runtime/
 .local/
 
-# Generated Natural Earth data; the source revision and hashes live in sources.json beside it.
-apps/web/src/components/photos/basemap/cities.json
-apps/web/src/components/photos/basemap/sources.json
-
-apps/android/**/build/
-apps/android/.gradle/
-apps/android/gradle/
-apps/android/gradlew*
-
 # Preserve verbatim generated independent review reports.
 docs/deepseek-reviews/

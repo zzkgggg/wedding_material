@@ -17,7 +17,7 @@ test('photos up to 16 MiB upload as one part instead of several 5 MiB parts', ()
   assert.equal(Math.ceil((3 * MiB) / service().partSizeFor(3 * MiB)), 1);
 });
 
-test('never returns a part size below the 5 MiB floor the Android transport enforces', () => {
+test('never returns a part size below the 5 MiB floor', () => {
   for (const size of [1, 1024, 4 * MiB, 5 * MiB, 6 * MiB]) {
     assert.ok(service().partSizeFor(size) >= 5 * MiB);
     assert.equal(Math.ceil(size / service().partSizeFor(size)), 1);

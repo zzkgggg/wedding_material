@@ -5,8 +5,6 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
-      'apps/android/**/build/**',
-      'apps/android/.gradle/**',
       '**/coverage/**',
       '.gitnexus/**',
       '.omx/**',
@@ -69,16 +67,6 @@ export default tseslint.config(
         URL: 'readonly',
         window: 'readonly',
         createImageBitmap: 'readonly',
-      },
-    },
-  },
-  {
-    files: ['apps/desktop/src/connection-page/**/*.js'],
-    languageOptions: {
-      globals: {
-        document: 'readonly',
-        FormData: 'readonly',
-        window: 'readonly',
       },
     },
   },

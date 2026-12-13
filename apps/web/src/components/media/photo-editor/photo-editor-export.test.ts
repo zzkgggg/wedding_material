@@ -17,7 +17,7 @@ it('sets credentialed CORS before requesting a canvas-readable full-size image',
       }
     },
   );
-  const source = 'sekereagle-media://rendition/photo/preview/image/full';
+  const source = '/api/eagle/assets/11111111-1111-4111-8111-111111111111/content';
   await loadEditablePhoto(source, new AbortController().signal);
   expect(requests).toEqual([{ source, crossOrigin: 'use-credentials' }]);
 });

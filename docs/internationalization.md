@@ -27,9 +27,6 @@ window.sekerEagleI18n.setLocale('en-US');
 window.sekerEagleI18n.setLocale(null); // 清除偏好，恢复自动选择
 ```
 
-桌面客户端打开连接设置时会传递当前 Web locale；无法进入 Web 时使用 Electron 的系统
-locale。连接设置页面继续保持离线可用，不依赖服务端语言资源。
-
 ## 新增和修改文案
 
 - Web 用户可见文案通过 `apps/web/src/i18n` 的 `t()` 输出。

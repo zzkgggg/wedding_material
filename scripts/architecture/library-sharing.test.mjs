@@ -1,22 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkLibrarySharing, readLibrarySources } from './library-sharing.mjs';
+import { checkLibrarySharing, readLibrarySources, readLibraryTests } from './library-sharing.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const baseline = readLibrarySources(root);
+const baselineTests = readLibraryTests(root);
+const guardedTest = 'apps/web/src/components/media/photo-editor/photo-editor-export.test.ts';
 const schema = 'apps/api/prisma/schema.prisma';
 const executor = 'apps/api/src/asset-operation-executor.ts';
 const registry = 'apps/api/src/eagle/library-capabilities.ts';
 const has = (errors, rule, file) =>
   errors.some((error) => error.rule === rule && (file === undefined || error.file === file));
+// In-memory mutations always run against the real test tree.
+const check = (sources) => checkLibrarySharing(sources, baselineTests);
 function rejectsMutation(file, mutate, rule) {
   const sources = new Map(baseline);
   const before = sources.get(file);
   const after = mutate(before);
   assert.notEqual(after, before, 'mutation must change the fixture');
   sources.set(file, after);
-  const errors = checkLibrarySharing(sources);
+  const errors = check(sources);
   if (rule !== 'parse-error')
     assert.ok(!has(errors, 'parse-error'), 'mutation must remain valid syntax');
   assert.ok(has(errors, rule, file), rule);
@@ -25,14 +29,23 @@ function rejectsMutation(file, mutate, rule) {
 function rejectsSource(file, source, rule) {
   const sources = new Map(baseline);
   sources.set(file, source);
-  const errors = checkLibrarySharing(sources);
+  const errors = check(sources);
+  assert.ok(!has(errors, 'parse-error'), 'fixture must be valid syntax');
+  assert.ok(has(errors, rule, file), rule);
+  return errors;
+}
+function rejectsTest(file, source, rule) {
+  const tests = new Map(baselineTests);
+  tests.set(file, source);
+  const errors = checkLibrarySharing(baseline, tests);
   assert.ok(!has(errors, 'parse-error'), 'fixture must be valid syntax');
   assert.ok(has(errors, rule, file), rule);
   return errors;
 }
 
 test('the current architecture is one material library', () => {
-  assert.deepEqual(checkLibrarySharing(baseline), []);
+  assert.ok(baselineTests.has(guardedTest), 'the test scan must read the real test tree');
+  assert.deepEqual(checkLibrarySharing(baseline, baselineTests), []);
 });
 
 for (const [file, code] of [
@@ -43,7 +56,6 @@ for (const [file, code] of [
   ['packages/library-core/src/new-rule.ts', "export const OTHER = 'PHOTO' as const;"],
   ['apps/web/src/lib/new-api.ts', "fetch('/api/photos/assets')"],
   ['apps/web/src/lib/new-api.ts', "navigate('/photos')"],
-  ['apps/desktop/src/new-protocol.ts', "if (url.pathname.startsWith('/photos/')) {}"],
   ['apps/worker/src/new-job.ts', "const base = '/api/photos';"],
   ['apps/web/src/components/account/new.tsx', "scopes: ['photo:read']"],
   ['apps/api/src/auth/new-scope.ts', "const scope = 'photo:suggest';"],
@@ -73,7 +85,59 @@ test('does not mistake comments, job kinds, kept processor names or captions for
       "const readme = '../PHOTOGRAPHS/notes.md';",
     ].join('\n'),
   );
-  assert.deepEqual(checkLibrarySharing(sources), []);
+  assert.deepEqual(check(sources), []);
+});
+
+for (const [file, code] of [
+  ['apps/web/src/lib/new-bridge.ts', '(globalThis as { sekerDesktop?: object }).sekerDesktop;'],
+  ['apps/web/src/lib/new-media.ts', "fetch('sekereagle-media://rendition/thumb/a/b')"],
+  ['apps/web/src/lib/new-media.ts', 'const url = `sekereagle-media://tile/${id}/${level}`;'],
+  ['apps/web/src/lib/new-media.ts', "fetch('/api/desktop/bootstrap')"],
+  ['apps/web/src/lib/new-client.ts', "navigator.userAgent.includes('SekerEagleAndroid/')"],
+  ['apps/api/src/eagle/new-media.ts', "response.setHeader('X-SekerEagle-Desktop-Cache', 'v1');"],
+  ['apps/api/src/auth/new-controller.ts', "@Controller('desktop')\nexport class Boot {}"],
+  ['apps/web/src/lib/new-client.ts', "import { app } from 'electron';"],
+  ['apps/worker/src/new-client.ts', "const app = require('electron/main');"],
+]) {
+  test(`rejects a removed native client coming back in ${file}: ${code}`, () => {
+    rejectsSource(file, code, 'retired-native-clients');
+  });
+}
+for (const [file, code] of [
+  ['apps/web/src/lib/new-bridge.test.ts', "vi.stubGlobal('sekerDesktop', {});"],
+  [guardedTest, "const source = 'sekereagle-media://rendition/photo/preview/image/full';"],
+  ['apps/web/src/nginx-cache-policy.test.mjs', "const header = 'X-SekerEagle-Desktop-Cache';"],
+]) {
+  test(`rejects a removed native client coming back in ${file}: ${code}`, () => {
+    rejectsTest(file, code, 'retired-native-clients');
+  });
+}
+test('reads tests with the native-client rule only', () => {
+  const tests = new Map(baselineTests);
+  tests.set('apps/api/src/eagle/new-mode.test.ts', "const mode = 'PHOTO';");
+  assert.deepEqual(checkLibrarySharing(baseline, tests), []);
+});
+test('fails when the guarded test file moves away', () => {
+  const tests = new Map(baselineTests);
+  tests.delete(guardedTest);
+  assert.ok(has(checkLibrarySharing(baseline, tests), 'required-source', guardedTest));
+});
+test('does not mistake layout terms or similarly named packages for a native client', () => {
+  const sources = new Map(baseline);
+  sources.set(
+    'apps/web/src/lib/layout.ts',
+    [
+      "const breakpoint = 'desktop';",
+      "const className = 'desktop-connection-controls';",
+      "import { versions } from 'electron-to-chromium';",
+      "fetch('/api/eagle/assets/desktop-wallpaper/renditions/thumb');",
+    ].join('\n'),
+  );
+  sources.set(
+    'apps/api/src/eagle/wallpapers.controller.ts',
+    "@Controller('eagle/desktop-wallpapers')\nexport class Wallpapers {}",
+  );
+  assert.deepEqual(check(sources), []);
 });
 
 test('a non-controller base class is not a subclassed route set', () => {
@@ -82,7 +146,7 @@ test('a non-controller base class is not a subclassed route set', () => {
     'apps/api/src/eagle/plain.ts',
     "import { EventEmitter } from 'node:events';\nexport class Plain extends EventEmitter {}",
   );
-  assert.deepEqual(checkLibrarySharing(sources), []);
+  assert.deepEqual(check(sources), []);
 });
 test('rejects a controller subclass anywhere in the API', () => {
   for (const code of [
@@ -131,13 +195,13 @@ for (const file of [
   test(`rejects a missing guarded source instead of silently skipping it: ${file}`, () => {
     const sources = new Map(baseline);
     sources.delete(file);
-    assert.ok(has(checkLibrarySharing(sources), 'required-source', file));
+    assert.ok(has(check(sources), 'required-source', file));
   });
 }
 test('rejects a missing schema instead of passing without it', () => {
   const sources = new Map(baseline);
   sources.delete(schema);
-  assert.ok(has(checkLibrarySharing(sources), 'required-source', schema));
+  assert.ok(has(check(sources), 'required-source', schema));
 });
 
 for (const file of ['apps/web/src/App.tsx', 'packages/library-core/src/index.ts']) {
@@ -243,7 +307,7 @@ test('rejects removing a persisted model from its registered capability', () => 
   assert.notEqual(after, before, 'mutation must change the fixture');
   sources.set(registry, after);
   assert.ok(
-    checkLibrarySharing(sources).some(
+    check(sources).some(
       (error) =>
         error.rule === 'capability-ownership' && error.message.includes('EagleAssetOperationItem'),
     ),
@@ -292,7 +356,7 @@ test('database batching gate permits preview decoder slots and unrelated protoco
   ]) {
     const sources = new Map(baseline);
     sources.set(file, sources.get(file) + source);
-    assert.ok(!has(checkLibrarySharing(sources), 'database-batch-budget'));
+    assert.ok(!has(check(sources), 'database-batch-budget'));
   }
 });
 test('database batching rejects the imported legacy target and its local alias', () => {

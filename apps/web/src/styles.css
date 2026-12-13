@@ -1028,65 +1028,6 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
-.desktop-connection-controls {
-  position: fixed;
-  z-index: 70;
-  bottom: 18px;
-  right: 18px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: var(--ui-radius-panel);
-  background: var(--ui-raised);
-  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.08);
-  backdrop-filter: blur(12px);
-}
-
-.desktop-connection-button,
-.desktop-connection-settings {
-  min-height: 32px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--ui-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.desktop-connection-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-}
-
-.desktop-connection-settings {
-  width: 32px;
-  display: grid;
-  place-items: center;
-}
-
-.desktop-connection-button:hover,
-.desktop-connection-settings:hover {
-  background: rgba(148, 163, 184, 0.16);
-}
-
-.desktop-connection-button > span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ef4444;
-}
-
-.desktop-connection-button > span.is-online {
-  background: #22c55e;
-}
-
-.desktop-connection-button > span.is-unknown {
-  background: #94a3b8;
-}
-
 .photo-metadata {
   padding: 16px;
   border-bottom: 1px solid var(--ui-line);

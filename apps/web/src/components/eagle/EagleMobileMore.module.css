@@ -33,17 +33,12 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.identity a {
-  color: #aaa;
-  padding: 12px;
-}
 .actions {
   display: flex;
   flex-direction: column;
   border-top: 1px solid #ffffff0b;
 }
-.actions > button,
-.actions > a {
+.actions > button {
   display: flex;
   align-items: center;
   gap: 18px;
@@ -53,21 +48,10 @@
   border-bottom: 1px solid #ffffff0b;
   color: #efeff1;
   background: transparent;
-  text-decoration: none;
   text-align: left;
   font-size: 16px;
   cursor: pointer;
 }
 .actions span {
   flex: 1;
-}
-.actions :disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-.hint {
-  margin: 22px 8px;
-  color: #8e8e95;
-  line-height: 1.7;
-  font-size: 12px;
 }

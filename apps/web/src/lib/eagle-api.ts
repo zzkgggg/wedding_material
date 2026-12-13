@@ -16,8 +16,6 @@ import type { EagleFilterQuery, LegacyEagleFilterQuery } from '@sekereagle/eagle
 
 import { request as requestJson } from './api-client';
 
-import { resolveEagleRenditionUrl } from './media-resolver';
-
 import { resolveObjectUploadUrl } from './object-upload-url';
 import { ConcurrentWorkError, mapWithConcurrency } from './async-pool';
 
@@ -906,10 +904,12 @@ export function createEagleApi(libraryMode: LibraryMode = 'MATERIAL') {
   function getEagleRenditionContentUrl(
     assetId: string,
     renditionId: string,
-    renditionKind: EagleRendition['kind'],
     mode: LibraryMode = libraryMode,
   ) {
-    return resolveEagleRenditionUrl(assetId, renditionId, renditionKind, mode);
+    return libraryApiPath(
+      `/api/eagle/assets/${encodeURIComponent(assetId)}/renditions/${encodeURIComponent(renditionId)}`,
+      mode,
+    );
   }
   function getEagleEditRecipe(assetId: string) {
     return api<{

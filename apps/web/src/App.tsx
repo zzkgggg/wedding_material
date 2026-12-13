@@ -5,10 +5,6 @@ import { t } from './i18n';
 import { lazy, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { IconArrowRight } from '@tabler/icons-react';
 import sekerGalleryLogo from './assets/seker-gallery-logo.svg';
-import {
-  DesktopConnectionButton,
-  type DesktopPageConnection,
-} from './components/desktop/DesktopConnectionButton';
 import { LibraryWorkspaceProvider } from './lib/library-workspace';
 import { createPrivacyVisibilityApi } from './lib/privacy-visibility-api';
 import { request } from './lib/api-client';
@@ -112,25 +108,6 @@ export function App() {
     };
   }, [checkSession]);
   useEffect(() => {
-    const bridge = (
-      globalThis as {
-        sekerDesktop?: {
-          onMediaRevoked?: (
-            listener: (event: { assetId: string; libraryMode: string; status: number }) => void,
-          ) => () => void;
-        };
-      }
-    ).sekerDesktop;
-    if (typeof bridge?.onMediaRevoked !== 'function') return;
-    return bridge.onMediaRevoked((event) => {
-      if (event.status === 401 || event.status === 403) {
-        void checkSession();
-        return;
-      }
-      void queryClient.invalidateQueries();
-    });
-  }, [checkSession, queryClient]);
-  useEffect(() => {
     const timer =
       isOnline && (connectionUnavailable || user)
         ? window.setInterval(
@@ -233,16 +210,9 @@ export function App() {
       setNotice(noticeAfterLogout);
     }
   }
-  const pageConnection: DesktopPageConnection = connectionUnavailable
-    ? 'offline'
-    : loading
-      ? 'checking'
-      : 'online';
-  const connectionButton = <DesktopConnectionButton pageConnection={pageConnection} />;
   if (loading) {
     return (
       <main className="auth-loading">
-        {connectionButton}
         <img src={sekerGalleryLogo} alt="" />
         <span>{t('正在连接 SekerGallery…')}</span>
       </main>
@@ -251,7 +221,6 @@ export function App() {
   if (connectionUnavailable && !user) {
     return (
       <main className="auth-shell auth-offline-shell">
-        {connectionButton}
         <section className="auth-card auth-offline-card" role="status">
           <img src={sekerGalleryLogo} alt="" />
           <h1>{t('无法连接素材库')}</h1>
@@ -271,7 +240,6 @@ export function App() {
   if (!user) {
     return (
       <main className="auth-shell">
-        {connectionButton}
         <section className="auth-intro" aria-label={t('SekerGallery 介绍')}>
           <div className="auth-brand">
             <span className="auth-brand-mark">
@@ -343,7 +311,6 @@ export function App() {
         includePrivate={privacyVisibility.enabled}
       >
         <div className="standalone-eagle-shell">
-          {connectionButton}
           <AsyncViewBoundary>
             <SekerEaglePage
               accountSummary={{ email: user.email, onLogout: () => void logout() }}

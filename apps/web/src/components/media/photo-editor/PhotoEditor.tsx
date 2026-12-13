@@ -45,6 +45,8 @@ import { readPhotoMetadata } from './photo-editor-metadata';
 import { findWatermark, photoWatermarkLayout, type PhotoMetadata } from './photo-watermark-model';
 
 type Tab = 'adjust' | 'filters' | 'crop' | 'watermark';
+/** The editor always opens on the adjustment tab. */
+const INITIAL_TAB: Tab = 'adjust';
 type History = { past: PhotoEdits[]; current: PhotoEdits; future: PhotoEdits[] };
 
 export type PhotoSaveStage = 'preparing' | 'submitting' | 'rendering' | 'preview' | 'uploading';
@@ -82,17 +84,15 @@ function saveProgressPercent(progress: { stage: PhotoSaveStage; percent?: number
 
 function renderErrorMessage(reason: unknown): string {
   if (reason instanceof Error && reason.message === 'PHOTO_WASM_BLOCKED')
-    return t('当前客户端阻止了照片处理模块，请更新桌面客户端后重新打开。');
+    return t('当前浏览器阻止了照片处理模块，请检查浏览器设置后重新打开。');
   if (reason instanceof Error && reason.message === 'LUT_NOT_FOUND')
     return t('当前设备缺少这张照片使用的自定义滤镜，请在滤镜面板导入对应 LUT 后重试。');
   if (reason instanceof Error && reason.message === 'CANVAS_UNAVAILABLE')
-    return t('当前客户端无法为这张照片分配画布，请重试或改用桌面端。');
+    return t('当前浏览器无法为这张照片分配画布，请重试。');
   return t('照片处理失败，请重试。');
 }
 
 export function PhotoEditor({
-  initialTab = 'adjust',
-  presentation = 'web',
   source,
   previewSource,
   sourceSize,
@@ -110,8 +110,6 @@ export function PhotoEditor({
   watermarkPresets,
   onSaveWatermarkPreset,
 }: {
-  initialTab?: Tab;
-  presentation?: 'web' | 'native';
   saveUnavailable?: string;
   source: string;
   previewSource?: string;
@@ -137,8 +135,7 @@ export function PhotoEditor({
     onProgress?: (percent: number) => void,
   ) => Promise<SavedPhoto>;
 }) {
-  const compactLayout = useCompactLayout();
-  const compact = presentation === 'native' || compactLayout;
+  const compact = useCompactLayout();
   const [history, setHistory] = useState<History>({
     past: [],
     current: { ...INITIAL_PHOTO_EDITS, ...initialEdits },
@@ -161,10 +158,10 @@ export function PhotoEditor({
       setDraftStatus('');
       return;
     }
-    setDraftStatus(presentation === 'native' ? t('正在保存参数…') : t('正在自动保存…'));
+    setDraftStatus(t('正在自动保存…'));
     const timer = setTimeout(() => {
       pendingDraftWrites.current++;
-      setDraftStatus(presentation === 'native' ? t('正在保存参数…') : t('正在自动保存…'));
+      setDraftStatus(t('正在自动保存…'));
       draftQueue.current = draftQueue.current
         .catch(() => undefined)
         .then(() => latestDraft.current?.(photoEditRecipe(edits)))
@@ -172,8 +169,7 @@ export function PhotoEditor({
           () => {
             pendingDraftWrites.current--;
             persistedDraftKey.current = key;
-            if (currentDraftKey.current === key)
-              setDraftStatus(presentation === 'native' ? t('参数已保存') : t('已自动保存'));
+            if (currentDraftKey.current === key) setDraftStatus(t('已自动保存'));
           },
           () => {
             pendingDraftWrites.current--;
@@ -182,8 +178,8 @@ export function PhotoEditor({
         );
     }, 500);
     return () => clearTimeout(timer);
-  }, [edits, onDraftChange, presentation]);
-  const [tab, setTab] = useState<Tab>(initialTab);
+  }, [edits, onDraftChange]);
+  const [tab, setTab] = useState<Tab>(INITIAL_TAB);
   const [loaded, setLoaded] = useState<HTMLImageElement | null>(null);
   const imageWidth = sourceSize?.width ?? loaded?.naturalWidth ?? 1;
   const imageHeight = sourceSize?.height ?? loaded?.naturalHeight ?? 1;
@@ -226,7 +222,7 @@ export function PhotoEditor({
   const [previewSize, setPreviewSize] = useState({ width: 1, height: 1 });
   const [paintedView, setPaintedView] = useState<{ source: string; tab: Tab }>({
     source: '',
-    tab: initialTab,
+    tab: INITIAL_TAB,
   });
   const dialogRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -711,7 +707,7 @@ export function PhotoEditor({
   }
   // The frame only switches layout together with the bitmap it describes, so tab
   // changes never show a cropped bitmap inside a full-frame box (or the reverse).
-  const layoutTab = paintedView.source === source ? paintedView.tab : initialTab;
+  const layoutTab = paintedView.source === source ? paintedView.tab : INITIAL_TAB;
   const straighten = Number.isFinite(edits.straighten)
     ? Math.max(-45, Math.min(45, edits.straighten))
     : 0;
@@ -775,7 +771,6 @@ export function PhotoEditor({
       ref={dialogRef}
       tabIndex={-1}
       className={styles.editor}
-      data-presentation={presentation}
       role="dialog"
       aria-modal="true"
       aria-label={t('编辑照片')}

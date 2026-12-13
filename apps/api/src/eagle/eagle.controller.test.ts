@@ -125,7 +125,7 @@ test('public derived media must revalidate because tag rules can make the asset 
         fullSize: 3n,
         etag: 'etag-1',
         lastModified: new Date('2026-08-16T00:00:00.000Z'),
-        desktopCacheEligible: true,
+        revalidatable: true,
         stream: Readable.from(Buffer.from('webp')),
       }),
     } as never,
@@ -142,7 +142,6 @@ test('public derived media must revalidate because tag rules can make the asset 
 
   assert.equal(headers.get('Cache-Control'), 'private, no-cache');
   assert.equal(headers.get('Last-Modified'), 'Sun, 16 Aug 2026 00:00:00 GMT');
-  assert.equal(headers.get('X-SekerEagle-Desktop-Cache'), 'public-derived-v1');
 });
 
 test('public originals must revalidate because tag rules can make the asset private', async () => {
@@ -199,7 +198,7 @@ test('private derived media remains no-store even for a principal with a private
         mimeType: 'image/webp',
         contentLength: 3,
         fullSize: 3n,
-        desktopCacheEligible: false,
+        revalidatable: false,
         stream: Readable.from(Buffer.from('webp')),
       }),
     } as never,
@@ -215,7 +214,6 @@ test('private derived media remains no-store even for a principal with a private
   );
 
   assert.equal(headers.get('Cache-Control'), 'private, no-store');
-  assert.equal(headers.has('X-SekerEagle-Desktop-Cache'), false);
 });
 
 test('client disconnect destroys an unfinished media stream', () => {

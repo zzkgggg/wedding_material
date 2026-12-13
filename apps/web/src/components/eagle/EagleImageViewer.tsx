@@ -374,7 +374,7 @@ export function EagleImageViewer({
           showNavigator: false,
           animationTime: DIRECT_INTERACTION_ANIMATION_SECONDS,
           blendTime: 0,
-          // Electron's WebGL drawer can miss its first texture commit until the viewport changes.
+          // The canvas drawer commits its first texture without waiting for a viewport change.
           drawer: 'canvas',
           immediateRender: true,
           loadDestinationTilesOnAnimation: true,

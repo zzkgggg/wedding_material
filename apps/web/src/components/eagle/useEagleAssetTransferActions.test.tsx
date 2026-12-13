@@ -11,7 +11,6 @@ const asset = {
 
 function makeOptions(overrides: Record<string, unknown> = {}) {
   return {
-    libraryMode: 'MATERIAL' as const,
     libraryView: 'ACTIVE' as const,
     ownerId: 'owner-a',
     assets: [asset],
@@ -21,7 +20,6 @@ function makeOptions(overrides: Record<string, unknown> = {}) {
       downloads: { epoch: 0, enqueue: vi.fn() },
     } as never,
     getEagleAsset: vi.fn(async () => asset),
-    selectAsset: vi.fn(),
     setAssetContextMenu: vi.fn(),
     importFiles: vi.fn(),
     ...overrides,
@@ -33,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('clears transfer errors when the owner or mode changes', () => {
+it('clears transfer errors when the owner changes', () => {
   const { result, rerender } = renderHook(
     ({ ownerId }) => useEagleAssetTransferActions(makeOptions({ ownerId })),
     { initialProps: { ownerId: 'owner-a' } },
@@ -44,7 +42,6 @@ it('clears transfer errors when the owner or mode changes', () => {
 
   rerender({ ownerId: 'owner-b' });
   expect(result.current.originalFileError).toBeNull();
-  expect(result.current.assetDragStatus).toBeNull();
 });
 
 it('auto-clears an original-file error after six seconds', () => {

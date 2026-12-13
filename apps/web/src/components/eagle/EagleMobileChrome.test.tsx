@@ -31,41 +31,23 @@ describe('reference mobile composition', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多' }));
     expect(navigate).toHaveBeenCalledWith('more');
   });
-  it('puts identity before the four more actions and disables native file operations in browsers', () => {
+  it('puts identity before the settings and logout actions', () => {
     const logout = vi.fn();
     const settings = vi.fn();
     render(
       <EagleMobileMore
         email="test@example.invalid"
         origin="http://localhost:42319"
-        native={false}
         onSettings={settings}
         onLogout={logout}
       />,
     );
     expect(screen.getByText('test@example.invalid')).toBeVisible();
     expect(screen.getByText('http://localhost:42319')).toBeVisible();
-    expect(screen.getByRole('button', { name: /备份/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /释放空间/ })).toBeDisabled();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(settings).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: '退出' }));
     expect(logout).toHaveBeenCalledOnce();
-  });
-  it('native navigation opens screens only and cannot carry deletion commands', () => {
-    render(
-      <EagleMobileMore
-        email="test@example.invalid"
-        origin="http://localhost:42319"
-        native
-        onSettings={() => {}}
-        onLogout={() => {}}
-      />,
-    );
-    expect(screen.getByRole('link', { name: /备份/ })).toHaveAttribute('href', '/_native/backup');
-    expect(screen.getByRole('link', { name: /释放空间/ })).toHaveAttribute(
-      'href',
-      '/_native/cleanup',
-    );
   });
 });

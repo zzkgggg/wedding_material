@@ -1,24 +1,15 @@
-import { getLocale, t } from '../i18n';
+import { t } from '../i18n';
 import { getEagleAssetContentUrl } from './eagle-api';
-import {
-  getDesktopOriginalFileBridge,
-  getDesktopOriginalFileDownloadBridge,
-  type DesktopOriginalFileBridge,
-  type DesktopOriginalFileDownloadBridge,
-} from './media-resolver';
 export interface OriginalFileTarget {
   id: string;
   originalName: string;
 }
 type TriggerBrowserDownload = (url: string, fileName: string) => void;
 interface SaveOriginalFileDependencies {
-  desktopBridge?: DesktopOriginalFileBridge | null;
   triggerBrowserDownload?: TriggerBrowserDownload;
 }
 interface DownloadOriginalFilesDependencies {
-  queueBrowserDownloads?: (targets: readonly OriginalFileTarget[]) => void;
-  desktopBridge?: DesktopOriginalFileDownloadBridge | null;
-  triggerBrowserDownload?: TriggerBrowserDownload;
+  queueBrowserDownloads: (targets: readonly OriginalFileTarget[]) => void;
 }
 export function saveOriginalFile(
   target: OriginalFileTarget,
@@ -27,11 +18,6 @@ export function saveOriginalFile(
   saved: boolean;
   initiated?: true;
 }> {
-  const desktopBridge =
-    dependencies.desktopBridge === undefined
-      ? getDesktopOriginalFileBridge()
-      : dependencies.desktopBridge;
-  if (desktopBridge) return desktopBridge.saveOriginalFile(target.id, getLocale());
   (dependencies.triggerBrowserDownload ?? triggerBrowserDownload)(
     getEagleAssetContentUrl(target.id),
     target.originalName,
@@ -40,25 +26,13 @@ export function saveOriginalFile(
 }
 export function downloadOriginalFiles(
   targets: readonly OriginalFileTarget[],
-  dependencies: DownloadOriginalFilesDependencies = {},
+  dependencies: DownloadOriginalFilesDependencies,
 ): Promise<{
   downloaded: number;
 }> {
   if (targets.length < 2) return Promise.reject(new Error(t('批量下载至少需要选择 2 项素材。')));
-  if (dependencies.queueBrowserDownloads) {
-    dependencies.queueBrowserDownloads(targets);
-    return Promise.resolve({ downloaded: 0 });
-  }
-  const desktopBridge =
-    dependencies.desktopBridge === undefined
-      ? getDesktopOriginalFileDownloadBridge()
-      : dependencies.desktopBridge;
-  if (desktopBridge)
-    return desktopBridge.downloadOriginalFiles(
-      targets.map(({ id }) => id),
-      getLocale(),
-    );
-  return Promise.reject(new Error(t('批量下载原文件失败。')));
+  dependencies.queueBrowserDownloads(targets);
+  return Promise.resolve({ downloaded: 0 });
 }
 function triggerBrowserDownload(url: string, fileName: string): void {
   const link = document.createElement('a');

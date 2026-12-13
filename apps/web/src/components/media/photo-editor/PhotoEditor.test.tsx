@@ -1095,21 +1095,6 @@ it('aborts an original download when its editing scope is destroyed', async () =
   expect(save).not.toHaveBeenCalled();
 });
 
-it('can start Android editing on watermark without changing the web default', () => {
-  render(
-    <PhotoEditor
-      source="/photo.png"
-      name="Photo.png"
-      initialTab="watermark"
-      onClose={vi.fn()}
-      onSave={vi.fn()}
-    />,
-  );
-  expect(screen.getByRole('button', { name: '水印' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(screen.getByRole('button', { name: '调整' }));
-  expect(screen.getByRole('button', { name: '调整' })).toHaveAttribute('aria-pressed', 'true');
-});
-
 it('offers touch reset without desktop keyboard hints in the phone editor', async () => {
   vi.stubGlobal('matchMedia', () => ({
     matches: true,
@@ -1136,7 +1121,6 @@ it('keeps phone save feedback short without placing a long output filename over 
   const open = vi.fn().mockResolvedValue(undefined);
   render(
     <PhotoEditor
-      presentation="native"
       source="/photo.png"
       name="Input.png"
       onClose={vi.fn()}
@@ -1238,15 +1222,12 @@ it('shows a visible save progress bar with stage and elapsed time', async () => 
 });
 
 it('limits phone adjustment categories to tone, color and detail', async () => {
-  render(
-    <PhotoEditor
-      presentation="native"
-      source="/photo.png"
-      name="Photo.png"
-      onClose={vi.fn()}
-      onSave={vi.fn()}
-    />,
-  );
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  render(<PhotoEditor source="/photo.png" name="Photo.png" onClose={vi.fn()} onSave={vi.fn()} />);
   expect(screen.getByRole('button', { name: '影调' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '色彩' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '细节' })).toBeInTheDocument();
@@ -1254,7 +1235,7 @@ it('limits phone adjustment categories to tone, color and detail', async () => {
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
 });
 
-it('explains that blocked desktop WASM needs a client update instead of a blind reload', async () => {
+it('explains that blocked WASM needs a browser check instead of a blind reload', async () => {
   const module = await import('./photo-editor-render');
   vi.spyOn(module, 'createPhotoRenderer').mockReturnValue({
     render: async () => {
@@ -1263,7 +1244,7 @@ it('explains that blocked desktop WASM needs a client update instead of a blind 
     dispose: vi.fn(),
   });
   render(<PhotoEditor source="/photo.png" name="Photo.png" onClose={vi.fn()} onSave={vi.fn()} />);
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('请更新桌面客户端'));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('请检查浏览器设置'));
   expect(screen.getByRole('button', { name: '保存到相册' })).toBeDisabled();
 });
 
@@ -1290,7 +1271,7 @@ it('identifies a missing local LUT on a second device without discarding the sav
   expect(screen.getByRole('button', { name: '保存到相册' })).toBeDisabled();
 });
 
-it('loads desktop preview images with credentialed CORS before reading their pixels', async () => {
+it('loads preview images with credentialed CORS before reading their pixels', async () => {
   const requests: Array<{ source: string; crossOrigin: string }> = [];
   vi.stubGlobal(
     'Image',
@@ -1307,7 +1288,7 @@ it('loads desktop preview images with credentialed CORS before reading their pix
       }
     },
   );
-  const preview = 'sekereagle-media://rendition/photo/preview/image/preview';
+  const preview = '/api/eagle/assets/image/renditions/preview';
   render(
     <PhotoEditor
       source="/api/eagle/assets/image/original"

@@ -1,6 +1,5 @@
 import { t } from '../i18n';
 import { fetchWithBrowserSession } from './api-client';
-import { getDesktopClipboardBridge, resolveClipboardImageUrl } from './media-resolver';
 // A 4K share image is bounded by 4096x4096, not by the 1600x10000 preview shape.
 const MAX_CLIPBOARD_PIXELS = 4_096 * 4_096;
 interface ImageClipboardDependencies {
@@ -10,7 +9,6 @@ interface ImageClipboardDependencies {
   write?: (items: ClipboardItem[]) => Promise<void>;
 }
 export function canCopyImageToClipboard(): boolean {
-  if (getDesktopClipboardBridge()) return true;
   const clipboard = globalThis.navigator?.clipboard;
   return Boolean(
     globalThis.isSecureContext !== false &&
@@ -22,12 +20,6 @@ export async function copyImageToClipboard(
   sourceUrl: string,
   dependencies: ImageClipboardDependencies = {},
 ): Promise<void> {
-  const desktop = getDesktopClipboardBridge();
-  if (desktop) {
-    const png = await loadClipboardPng(sourceUrl, dependencies);
-    await desktop.writeClipboardImage(new Uint8Array(await png.arrayBuffer()));
-    return;
-  }
   const createClipboardItem =
     dependencies.createClipboardItem ??
     ((items: Record<string, Blob | PromiseLike<string | Blob>>) =>
@@ -49,41 +41,24 @@ export async function copyImageToClipboard(
   const pngPromise = loadClipboardPng(sourceUrl, dependencies);
   await writeClipboard([createClipboardItem({ 'image/png': pngPromise })]);
 }
+
 export interface ShareClipboardImage {
-  jpeg: Promise<ShareJpeg>;
   png: Promise<Blob>;
 }
 
 /** Start fetching the permanent share rendition; the PNG is what browsers can publish. */
 export function prepareShareClipboardImage(contentUrl: Promise<string>): ShareClipboardImage {
-  const jpeg = contentUrl.then(fetchShareJpeg);
-  const png = jpeg.then(convertJpegToPng);
-  // A caller may fail before consuming both promises (unsupported clipboard, early cancel).
-  jpeg.catch(() => undefined);
+  const png = contentUrl.then(fetchShareJpeg).then(convertJpegToPng);
+  // A caller may fail before consuming the promise (unsupported clipboard, early cancel).
   png.catch(() => undefined);
-  return { jpeg, png };
+  return { png };
 }
 
 /**
- * The desktop hands the JPEG to the native clipboard; browsers publish the prepared PNG.
+ * Browsers publish the prepared PNG.
  * Call inside the click when the image may still be rendering: ClipboardItem accepts a promise.
  */
 export async function copyPreparedShareImageToClipboard(image: ShareClipboardImage): Promise<void> {
-  const desktop = getDesktopClipboardBridge();
-  if (desktop) {
-    const jpeg = await image.jpeg;
-    if (desktop.writeClipboardImageData) {
-      await desktop.writeClipboardImageData({
-        contentType: jpeg.contentType,
-        bytes: new Uint8Array(jpeg.buffer),
-      });
-      return;
-    }
-    // Desktop builds before the JPEG bridge still accept PNG through the original IPC.
-    const png = await image.png;
-    await desktop.writeClipboardImage(new Uint8Array(await png.arrayBuffer()));
-    return;
-  }
   const createClipboardItem = (items: Record<string, Blob | PromiseLike<string | Blob>>) =>
     new globalThis.ClipboardItem(items);
   const writeClipboard = globalThis.navigator?.clipboard?.write?.bind(
@@ -135,7 +110,7 @@ async function loadClipboardPng(
   dependencies: ImageClipboardDependencies,
 ): Promise<Blob> {
   const fetchImage = dependencies.fetch ?? globalThis.fetch.bind(globalThis);
-  const response = await fetchImage(resolveClipboardImageUrl(sourceUrl), {
+  const response = await fetchImage(sourceUrl, {
     credentials: 'include',
   });
   if (!response.ok)

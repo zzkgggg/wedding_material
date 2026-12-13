@@ -341,7 +341,7 @@ class Api:
     def authenticate(self, journal):
         info = self.request('GET', '/auth/me')
         self.owner = info['user']['id']
-        journal.bind_identity(self.owner, info['desktopCache']['deploymentId'])
+        journal.bind_identity(self.owner, info['deploymentId'])
 
     def part(self, url, number, fd, offset, length):
         path, host = validate_upload_url(url, self.origin, self.owner, number)

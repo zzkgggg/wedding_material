@@ -284,7 +284,7 @@ it('partial tag failures drain writes, refresh committed results, and retry only
   client.clear();
 });
 
-it('releases a queued batch tag mutation without waiting for list reads or desktop cache and tracks its receipt', async () => {
+it('releases a queued batch tag mutation without waiting for list reads and tracks its receipt', async () => {
   const client = new QueryClient();
   const keys = createEagleQueryKeys('A');
   const summary = {

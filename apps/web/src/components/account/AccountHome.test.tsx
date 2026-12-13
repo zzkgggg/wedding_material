@@ -21,7 +21,6 @@ describe('AccountHome', () => {
       'confirm',
       vi.fn(() => true),
     );
-    delete (globalThis as { sekerDesktop?: unknown }).sekerDesktop;
   });
 
   it('separates account settings into focused software-style sections', async () => {
@@ -97,15 +96,6 @@ describe('AccountHome', () => {
   });
 
   it('selects persistent private tags independently from the temporary visibility switch', async () => {
-    const clearCache = vi.fn().mockResolvedValue({ deleted: 2, deferred: 0 });
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      getCacheStatus: vi.fn(),
-      setCacheLimitGiB: vi.fn(),
-      clearCache,
-      invalidateAsset: vi.fn(),
-    };
     const onPrivacyRulesChange = vi.fn();
     const tags = [
       {
@@ -180,7 +170,6 @@ describe('AccountHome', () => {
     );
     expect(screen.getByText('已选择 2 个私密标签')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '显示隐私内容' })).not.toBeChecked();
-    expect(clearCache).toHaveBeenCalledOnce();
     expect(onPrivacyRulesChange).toHaveBeenCalledOnce();
   });
 
@@ -285,32 +274,6 @@ describe('AccountHome', () => {
 
     expect(await screen.findByText('两次输入的新密码不一致。')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps desktop cache management out of account settings', async () => {
-    (globalThis as { sekerDesktop?: unknown }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      getCacheStatus: vi.fn(),
-      setCacheLimitGiB: vi.fn(),
-      clearCache: vi.fn(),
-      invalidateAsset: vi.fn(),
-      getConnectionStatus: vi.fn(),
-      openConnectionManager: vi.fn(),
-    };
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse([])));
-
-    render(
-      <AccountHome
-        user={user}
-        onPasswordChanged={vi.fn()}
-        onLogout={vi.fn()}
-        privacyVisibility={{ enabled: false, durationHours: 3, expiresAt: null }}
-      />,
-    );
-
-    expect(screen.queryByRole('heading', { name: '本地媒体缓存' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '打开桌面设置' })).not.toBeInTheDocument();
   });
 });
 

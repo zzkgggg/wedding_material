@@ -67,8 +67,8 @@ export async function renderEditedPhotoFile(
 export function loadEditablePhoto(source: string, signal: AbortSignal): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    // Desktop cache images have their own origin. Negotiate the existing narrow
-    // CORS policy before loading so preview and export canvases remain readable.
+    // Load as a credentialed CORS request so preview and export canvases stay
+    // readable even when media is served from another origin.
     image.crossOrigin = 'use-credentials';
     const cleanup = () => {
       image.onload = null;

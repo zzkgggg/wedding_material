@@ -49,7 +49,6 @@ describe('EagleImageCopyButton', () => {
     cancelShare.mockReset();
     copyPrepared.mockResolvedValue(undefined);
     prepareShare.mockReturnValue({
-      jpeg: Promise.resolve({ buffer: new ArrayBuffer(0), contentType: 'image/jpeg' }),
       png: Promise.resolve(new Blob(['png'], { type: 'image/png' })),
     });
     startShare.mockResolvedValue({

@@ -1,7 +1,6 @@
 import { renderInWorkspace as render } from '../../test/render-in-workspace';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as desktopCache from '../../lib/desktop-cache';
 import * as eagleApi from '../../lib/eagle-api';
 import * as api from '../../lib/eagle-vector-api';
 import { EagleVectorWorkspace } from './EagleVectorWorkspace';
@@ -9,10 +8,8 @@ import { QueryClient } from '@tanstack/react-query';
 import { createEagleQueryKeys } from './eagle-query-keys';
 import { refreshEagleAssetRelations } from './eagle-write-refresh';
 
-vi.mock('../../lib/desktop-cache', async (original) => ({
-  ...(await original<typeof desktopCache>()),
-  invalidateDesktopAssets: vi.fn(),
-}));
+// The page hands the workspace a callback that refreshes tag-sensitive queries.
+const onAssetRelationsChanged = vi.fn();
 
 vi.mock('../../lib/eagle-api', () => {
   const api = {
@@ -67,7 +64,7 @@ async function returnToForeground() {
 describe('EagleVectorWorkspace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(desktopCache.invalidateDesktopAssets).mockResolvedValue(undefined);
+    vi.mocked(onAssetRelationsChanged).mockResolvedValue(undefined);
     vi.mocked(api.fetchEagleVectorSummary).mockResolvedValue({
       model: 'Qwen/Qwen3-VL-Embedding-2B',
       dimensions: 1024,
@@ -161,20 +158,14 @@ describe('EagleVectorWorkspace', () => {
   it('loads review cards independently of slow tag statistics', async () => {
     vi.mocked(api.listEagleVectorTags).mockReturnValue(new Promise(() => {}));
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
     expect(await screen.findByRole('button', { name: /选择 red-car\.jpg/ })).toBeVisible();
   });
 
   it('refreshes only once after confirming a suggestion', async () => {
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
     await screen.findByRole('button', { name: /选择 red-car\.jpg/ });
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
@@ -209,10 +200,7 @@ describe('EagleVectorWorkspace', () => {
       )
       .mockResolvedValueOnce(original);
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
     const filters = await screen.findByRole('group', { name: '推荐标签筛选' });
     fireEvent.click(await within(filters).findByRole('button', { name: '汽车3' }));
@@ -240,10 +228,7 @@ describe('EagleVectorWorkspace', () => {
   it('coalesces overlapping background refreshes while a page request is pending', async () => {
     vi.mocked(api.listEagleVectorSuggestions).mockReturnValue(new Promise(() => {}));
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
     await waitFor(() => expect(api.listEagleVectorSuggestions).toHaveBeenCalledTimes(1));
     fireEvent(document, new Event('visibilitychange'));
@@ -258,10 +243,7 @@ describe('EagleVectorWorkspace', () => {
       if (source === 'tags') vi.mocked(api.listEagleVectorTags).mockRejectedValueOnce(failure);
       else vi.mocked(api.listEagleVectorSuggestions).mockRejectedValueOnce(failure);
       render(
-        <EagleVectorWorkspace
-          onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-          view="REVIEW"
-        />,
+        <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
       );
       expect(await screen.findByRole('alert')).toHaveTextContent(failure.message);
       await returnToForeground();
@@ -281,7 +263,7 @@ describe('EagleVectorWorkspace', () => {
       <EagleVectorWorkspace
         view="REVIEW"
         onRecommendationsChanged={changed}
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
       />,
     );
     expect(await screen.findByRole('alert')).toHaveTextContent('读取计数失败');
@@ -293,21 +275,16 @@ describe('EagleVectorWorkspace', () => {
     expect(api.reviewEagleVectorSuggestions).toHaveBeenCalledWith(['suggestion-1'], 'REJECT');
   });
 
-  it('refreshes a committed review even when desktop cache invalidation fails', async () => {
-    vi.mocked(desktopCache.invalidateDesktopAssets).mockRejectedValueOnce(
-      new Error('cache unavailable'),
-    );
+  it('refreshes a committed review even when refreshing asset relations fails', async () => {
+    vi.mocked(onAssetRelationsChanged).mockRejectedValueOnce(new Error('refresh unavailable'));
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
     await screen.findByRole('button', { name: /选择 red-car\.jpg/ });
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
     await waitFor(() => expect(api.listEagleVectorSuggestions).toHaveBeenCalledTimes(2));
     expect(screen.getByRole('status')).toHaveTextContent('已确认 1 条人工标签建议');
-    expect(screen.getByRole('alert')).toHaveTextContent('cache unavailable');
+    expect(screen.getByRole('alert')).toHaveTextContent('refresh unavailable');
   });
 
   it('refreshes after assigning a replacement tag instead of reusing a pre-write poll', async () => {
@@ -315,7 +292,7 @@ describe('EagleVectorWorkspace', () => {
     const assign = vi.fn().mockResolvedValue(undefined);
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="REVIEW"
         manualTags={manualTags}
         onAssignManualTags={assign}
@@ -478,10 +455,7 @@ describe('EagleVectorWorkspace', () => {
     });
 
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
 
     const filters = await screen.findByRole('group', { name: '推荐标签筛选' });
@@ -522,7 +496,7 @@ describe('EagleVectorWorkspace', () => {
     const trashAssets = vi.fn().mockResolvedValue(undefined);
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="REVIEW"
         onTrashAssets={trashAssets}
       />,
@@ -589,7 +563,7 @@ describe('EagleVectorWorkspace', () => {
       nextCursor: null,
     });
 
-    render(<EagleVectorWorkspace onAssetRelationsChanged={desktopCache.invalidateDesktopAssets} />);
+    render(<EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} />);
     const grid = await screen.findByRole('grid', { name: '待确认的智能标签建议' });
     const first = within(grid).getByRole('button', { name: /red-car\.jpg/ });
     const second = within(grid).getByRole('button', { name: /night-road\.jpg/ });
@@ -623,12 +597,7 @@ describe('EagleVectorWorkspace', () => {
   });
 
   it('shows available recommendation tags as a searchable card palette instead of a dropdown list', async () => {
-    render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="TAGS"
-      />,
-    );
+    render(<EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="TAGS" />);
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.getByText('还没有参与推荐的标签，请从上方搜索并添加。')).toBeInTheDocument();
     const palette = await screen.findByRole('list', { name: '可添加的推荐标签卡片' });
@@ -690,12 +659,7 @@ describe('EagleVectorWorkspace', () => {
       },
     ]);
 
-    render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="TAGS"
-      />,
-    );
+    render(<EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="TAGS" />);
 
     const grid = await screen.findByRole('list', { name: '参与推荐的标签卡片' });
     expect(within(grid).getAllByRole('listitem')).toHaveLength(2);
@@ -749,10 +713,7 @@ describe('EagleVectorWorkspace', () => {
     ]);
 
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
 
     const filters = await screen.findByRole('group', { name: '推荐标签筛选' });
@@ -798,10 +759,7 @@ describe('EagleVectorWorkspace', () => {
     });
 
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
 
     const first = await screen.findByRole('button', { name: /选择 red-car\.jpg/ });
@@ -893,7 +851,7 @@ describe('EagleVectorWorkspace', () => {
 
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="TAGS"
         manualTags={[
           {
@@ -1013,7 +971,7 @@ describe('EagleVectorWorkspace', () => {
 
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="TAGS"
         onChangeManualTags={changeManualTags}
       />,
@@ -1036,10 +994,7 @@ describe('EagleVectorWorkspace', () => {
     const interval = vi.spyOn(window, 'setInterval');
     try {
       render(
-        <EagleVectorWorkspace
-          view="REVIEW"
-          onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        />,
+        <EagleVectorWorkspace view="REVIEW" onAssetRelationsChanged={onAssetRelationsChanged} />,
       );
       await waitFor(() => expect(api.listEagleVectorSuggestions).toHaveBeenCalledTimes(1));
       expect(api.fetchEagleVectorSummary).not.toHaveBeenCalled();
@@ -1051,10 +1006,7 @@ describe('EagleVectorWorkspace', () => {
 
   it('renders one focused workflow without nesting the three peer entries again', async () => {
     render(
-      <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
-        view="REVIEW"
-      />,
+      <EagleVectorWorkspace onAssetRelationsChanged={onAssetRelationsChanged} view="REVIEW" />,
     );
 
     expect(await screen.findByRole('heading', { name: '推荐审核' })).toBeInTheDocument();
@@ -1082,7 +1034,7 @@ describe('EagleVectorWorkspace', () => {
 
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="UNCLASSIFIED"
         manualTags={[
           {
@@ -1142,7 +1094,7 @@ describe('EagleVectorWorkspace', () => {
 
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="UNCLASSIFIED"
       />,
     );
@@ -1162,7 +1114,7 @@ describe('EagleVectorWorkspace', () => {
   it('lets owners rescan untagged assets for suggestions from the unclassified page', async () => {
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="UNCLASSIFIED"
       />,
     );
@@ -1179,7 +1131,7 @@ describe('EagleVectorWorkspace', () => {
     const assignManualTags = vi.fn().mockResolvedValue(undefined);
     render(
       <EagleVectorWorkspace
-        onAssetRelationsChanged={desktopCache.invalidateDesktopAssets}
+        onAssetRelationsChanged={onAssetRelationsChanged}
         view="REVIEW"
         manualTags={[
           {

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SekerDesktopBridge } from './media-resolver';
 import {
   canCopyImageToClipboard,
   copyImageToClipboard,
@@ -24,11 +23,10 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete (navigator as unknown as { clipboard?: Clipboard }).clipboard;
-  delete (globalThis as { sekerDesktop?: SekerDesktopBridge }).sekerDesktop;
 });
 
 describe('image clipboard', () => {
-  it('reports image clipboard availability for secure web and desktop contexts', () => {
+  it('reports image clipboard availability only for secure browser contexts', () => {
     class TestClipboardItem {}
     vi.stubGlobal('ClipboardItem', TestClipboardItem);
     vi.stubGlobal('isSecureContext', true);
@@ -41,12 +39,9 @@ describe('image clipboard', () => {
     vi.stubGlobal('isSecureContext', false);
     expect(canCopyImageToClipboard()).toBe(false);
 
-    (globalThis as { sekerDesktop?: SekerDesktopBridge }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      writeClipboardImage: vi.fn(),
-    };
-    expect(canCopyImageToClipboard()).toBe(true);
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('ClipboardItem', undefined);
+    expect(canCopyImageToClipboard()).toBe(false);
   });
 
   it('fails before fetching when the browser has no image clipboard capability', async () => {
@@ -151,34 +146,6 @@ describe('image clipboard', () => {
     expect(write).toHaveBeenCalledOnce();
   });
 
-  it('sends bounded PNG bytes through the desktop bridge instead of requesting clipboard permission', async () => {
-    const writeClipboardImage = vi.fn().mockResolvedValue(undefined);
-    (globalThis as { sekerDesktop?: SekerDesktopBridge }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      writeClipboardImage,
-    };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(png, { status: 200, headers: { 'content-type': 'image/png' } }),
-      );
-
-    await copyImageToClipboard(
-      `sekereagle-media://rendition/preview/00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002`,
-      {
-        convertToPng: vi.fn().mockResolvedValue(png),
-        fetch: fetchMock,
-      },
-    );
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/eagle/assets/00000000-0000-4000-8000-000000000001/renditions/00000000-0000-4000-8000-000000000002',
-      { credentials: 'include' },
-    );
-    expect(writeClipboardImage).toHaveBeenCalledWith(pngBytes);
-  });
-
   it('rejects unsuccessful or non-image responses before touching the clipboard', async () => {
     const clipboard = {
       createClipboardItem: (items: Record<string, Blob | PromiseLike<string | Blob>>) =>
@@ -204,66 +171,6 @@ describe('image clipboard', () => {
           ),
       }),
     ).rejects.toThrow(/不是图片/);
-  });
-
-  it('hands the 4K JPEG straight to the desktop clipboard bridge', async () => {
-    const jpegBytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
-    fetchWithBrowserSessionMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: new Headers({ 'content-type': 'image/jpeg' }),
-      arrayBuffer: async () => jpegBytes.buffer,
-    });
-    const writeClipboardImageData = vi.fn();
-    (globalThis as { sekerDesktop?: SekerDesktopBridge }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      writeClipboardImage: vi.fn(),
-      writeClipboardImageData,
-    };
-
-    await copyShareImageToClipboard('/api/eagle/assets/asset-1/share-image');
-
-    expect(fetchWithBrowserSessionMock).toHaveBeenCalledWith(
-      '/api/eagle/assets/asset-1/share-image',
-      {},
-      120_000,
-    );
-    expect(writeClipboardImageData).toHaveBeenCalledWith({
-      contentType: 'image/jpeg',
-      bytes: jpegBytes,
-    });
-  });
-
-  it('falls back to the original PNG bridge on desktop builds without JPEG support', async () => {
-    const jpegBytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
-    fetchWithBrowserSessionMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: new Headers({ 'content-type': 'image/jpeg' }),
-      arrayBuffer: async () => jpegBytes.buffer,
-    });
-    const canvas = {
-      width: 0,
-      height: 0,
-      getContext: vi.fn(() => ({ drawImage: vi.fn() })),
-      toBlob: vi.fn((resolve: (blob: Blob | null) => void) => resolve(png)),
-    };
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn().mockResolvedValue({ width: 4_096, height: 2_731, close: vi.fn() }),
-    );
-    vi.spyOn(document, 'createElement').mockReturnValue(canvas as unknown as HTMLCanvasElement);
-    const writeClipboardImage = vi.fn();
-    (globalThis as { sekerDesktop?: SekerDesktopBridge }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      writeClipboardImage,
-    };
-
-    await copyShareImageToClipboard('/api/eagle/assets/asset-1/share-image');
-
-    expect(writeClipboardImage).toHaveBeenCalledWith(pngBytes);
   });
 
   it('converts the 4K JPEG before writing the browser clipboard', async () => {
@@ -305,24 +212,29 @@ describe('image clipboard', () => {
     expect(canvas.width).toBe(4_096);
   });
 
-  it('rejects non-JPEG share responses before touching the clipboard', async () => {
+  it('rejects non-JPEG share responses without publishing an image to the clipboard', async () => {
     fetchWithBrowserSessionMock.mockResolvedValue({
       ok: true,
       status: 200,
       headers: new Headers({ 'content-type': 'text/html' }),
       arrayBuffer: async () => new ArrayBuffer(0),
     });
-    const writeClipboardImageData = vi.fn();
-    (globalThis as { sekerDesktop?: SekerDesktopBridge }).sekerDesktop = {
-      version: 1,
-      createMediaUrl: vi.fn(),
-      writeClipboardImage: vi.fn(),
-      writeClipboardImageData,
-    };
+    class TestClipboardItem {
+      constructor(readonly items: Record<string, Blob | PromiseLike<string | Blob>>) {}
+    }
+    vi.stubGlobal('ClipboardItem', TestClipboardItem);
+    const write = vi.fn(async ([item]: TestClipboardItem[]) => {
+      await item.items['image/png'];
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { write },
+    });
 
+    // The write starts inside the click gesture; its image promise is what fails.
     await expect(
       copyShareImageToClipboard('/api/eagle/assets/asset-1/share-image'),
     ).rejects.toThrow(/不是图片/);
-    expect(writeClipboardImageData).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledOnce();
   });
 });
