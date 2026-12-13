@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const envFile = new URL('../.env', import.meta.url);
+const envPath = resolve(root, '.env');
 const baseComposeFile = 'deploy/docker-compose.yml';
 const lanComposeFile = 'deploy/docker-compose.lan.yml';
 const cloudflareComposeFile = 'deploy/docker-compose.cloudflare.yml';
@@ -219,8 +219,8 @@ async function waitForHttpHealth(url, attempts = 30) {
 async function main() {
   const preflightOnly = process.argv.includes('--preflight');
   const cloudflare = process.argv.includes('--cloudflare');
-  await ensureLocalStorageEnvironment();
-  const env = parseEnv(await readFile(envFile, 'utf8'));
+  if (!preflightOnly) await ensureLocalStorageEnvironment(envPath);
+  const env = parseEnv(await readFile(envPath, 'utf8'));
   const lanAddress = (env.get('SEKEREAGLE_GATEWAY_LAN_ADDRESS') ?? '').trim();
 
   if (lanAddress) {

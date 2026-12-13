@@ -148,3 +148,9 @@ test('base compose stays multi-arch and cloudflare overlay enforces HTTPS & tunn
   assert.doesNotMatch(cfNginx, /proxy_add_x_forwarded_for/);
   assert.doesNotMatch(cfNginx, /\blimit_req(?:_zone)?\b/);
 });
+
+test('deploy.mjs passes a string path to ensureLocalStorageEnvironment only outside preflight', async () => {
+  const source = await readFile(new URL('./deploy.mjs', import.meta.url), 'utf8');
+  assert.match(source, /const envPath = resolve\(root, '\.env'\);/);
+  assert.match(source, /if \(!preflightOnly\) await ensureLocalStorageEnvironment\(envPath\);/);
+});
