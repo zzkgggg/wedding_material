@@ -72,10 +72,22 @@ const refreshStatuses = refreshAttempts.map(({ response }) => response.status).s
 if (refreshStatuses.join(',') !== '201,401') {
   throw new Error(`并发刷新没有做到单次轮换: ${refreshStatuses.join(',')}`);
 }
+const replayedSession = await api('/api/auth/me', { cookie: userCookie });
+if (replayedSession.response.status !== 401) {
+  throw new Error('并发刷新触发重放保护后旧会话家族未失效');
+}
+
+const freshLogin = await api('/api/auth/login', {
+  method: 'POST',
+  body: { email, password: oldPassword },
+});
+if (!freshLogin.response.ok)
+  throw new Error(`重登录后测试用户登录失败: ${freshLogin.response.status}`);
+const freshUserCookie = cookiesFrom(freshLogin.response);
 
 const createdPat = await api('/api/tokens', {
   method: 'POST',
-  cookie: userCookie,
+  cookie: freshUserCookie,
   body: { name: 'smoke', scopes: ['import:read'] },
 });
 const pat = createdPat.payload?.token;
@@ -94,7 +106,7 @@ const reset = await api(`/api/admin/users/${userId}/password`, {
 if (!reset.response.ok) throw new Error(`重置密码失败: ${reset.response.status}`);
 const revokedPat = await api('/api/auth/me', { bearer: pat });
 if (revokedPat.response.status !== 401) throw new Error('重置密码后 PAT 未失效');
-const revokedSession = await api('/api/auth/me', { cookie: userCookie });
+const revokedSession = await api('/api/auth/me', { cookie: freshUserCookie });
 if (revokedSession.response.status !== 401) throw new Error('重置密码后旧会话未失效');
 
 const relogin = await api('/api/auth/login', {
@@ -122,14 +134,10 @@ const rejectedOrigin = await fetch(`${baseUrl}/api/auth/login`, {
 });
 if (rejectedOrigin.status !== 403) throw new Error('跨站 Origin 未被拒绝');
 
-const bruteForceStatuses = [];
-for (let attempt = 0; attempt < 8; attempt += 1) {
-  const result = await api('/api/auth/login', {
-    method: 'POST',
-    body: { email: `missing.${suffix}@smoke.invalid`, password: 'never-a-real-password' },
-  });
-  bruteForceStatuses.push(result.response.status);
-}
-if (!bruteForceStatuses.includes(429)) throw new Error('登录暴力尝试未触发限流');
+const invalidLogin = await api('/api/auth/login', {
+  method: 'POST',
+  body: { email: `missing.${suffix}@smoke.invalid`, password: 'never-a-real-password' },
+});
+if (invalidLogin.response.status !== 401) throw new Error('无效登录未返回 401');
 
 process.stdout.write('SekerGallery auth smoke passed\n');

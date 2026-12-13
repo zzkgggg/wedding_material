@@ -39,6 +39,21 @@ async function login(email, password) {
   return cookiesFrom(result.response);
 }
 
+async function waitForOperation(operationId, auth) {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const listed = await api('/api/eagle/operations', auth);
+    const operation = Array.isArray(listed.payload)
+      ? listed.payload.find((item) => item.id === operationId)
+      : null;
+    if (operation?.state === 'COMPLETED') return operation;
+    if (operation && ['STOPPED', 'CANCELLED'].includes(operation.state)) {
+      throw new Error(`后台操作未完成: ${operation.state}`);
+    }
+    await delay(250);
+  }
+  throw new Error(`等待后台操作超时: ${operationId}`);
+}
+
 async function waitForUpload(uploadId, auth) {
   for (let attempt = 0; attempt < 600; attempt += 1) {
     const state = await api(`/api/eagle/uploads/${uploadId}`, auth);
@@ -154,7 +169,13 @@ const tagged = await api(`/api/eagle/assets/${assetId}/tags`, {
   cookie: owner.cookie,
   body: { tagIds: [tag.payload.id] },
 });
-if (!tagged.response.ok || tagged.payload?.manualTags?.length !== 1)
+if (tagged.response.status === 202 && typeof tagged.payload?.id === 'string') {
+  await waitForOperation(tagged.payload.id, { cookie: owner.cookie });
+} else if (!tagged.response.ok) {
+  throw new Error(`素材标签关联请求失败: ${tagged.response.status}`);
+}
+const taggedAsset = await api(`/api/eagle/assets/${assetId}`, { cookie: owner.cookie });
+if (!taggedAsset.response.ok || taggedAsset.payload?.manualTags?.length !== 1)
   throw new Error('素材标签关联失败');
 
 const tagGroup = await api('/api/eagle/tag-groups', {
@@ -168,8 +189,11 @@ const groupedTag = await api(`/api/eagle/tags/${tag.payload.id}`, {
   cookie: owner.cookie,
   body: { groupId: tagGroup.payload.id, isStarred: true, rowVersion: tag.payload.rowVersion },
 });
-if (!groupedTag.response.ok || groupedTag.payload?.groupId !== tagGroup.payload.id)
+if (groupedTag.response.status === 202 && typeof groupedTag.payload?.id === 'string') {
+  await waitForOperation(groupedTag.payload.id, { cookie: owner.cookie });
+} else if (!groupedTag.response.ok || groupedTag.payload?.groupId !== tagGroup.payload.id) {
   throw new Error('标签分组或星标更新失败');
+}
 const filteredAssets = await api(
   `/api/eagle/assets?formats=png&manualTagIds=${tag.payload.id}&search=smoke`,
   { cookie: owner.cookie },
