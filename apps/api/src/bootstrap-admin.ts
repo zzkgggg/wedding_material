@@ -11,8 +11,8 @@ async function bootstrapAdmin(): Promise<void> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     throw new Error('BOOTSTRAP_ADMIN_EMAIL 格式无效');
   }
-  if (password.length < 12 || password.length > 128) {
-    throw new Error('BOOTSTRAP_ADMIN_PASSWORD 必须为 12-128 个字符');
+  if (password.length < 6 || password.length > 128) {
+    throw new Error('BOOTSTRAP_ADMIN_PASSWORD 必须为 6-128 个字符');
   }
 
   const app = await NestFactory.createApplicationContext(AppModule, { logger: false });

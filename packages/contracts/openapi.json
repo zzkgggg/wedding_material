@@ -5348,7 +5348,7 @@
           },
           "password": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 6,
             "maxLength": 128,
             "writeOnly": true
           }
@@ -5374,13 +5374,13 @@
         "properties": {
           "currentPassword": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 6,
             "maxLength": 128,
             "writeOnly": true
           },
           "newPassword": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 6,
             "maxLength": 128,
             "writeOnly": true
           }
@@ -5397,7 +5397,7 @@
           },
           "password": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 6,
             "maxLength": 128,
             "writeOnly": true
           },
@@ -5414,7 +5414,7 @@
         "properties": {
           "newPassword": {
             "type": "string",
-            "minLength": 12,
+            "minLength": 6,
             "maxLength": 128,
             "writeOnly": true
           }

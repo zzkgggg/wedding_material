@@ -34,32 +34,32 @@ export class LoginDto {
   @MaxLength(254)
   email!: string;
 
-  @ApiProperty({ minLength: 12, maxLength: 128, writeOnly: true })
+  @ApiProperty({ minLength: 6, maxLength: 128, writeOnly: true })
   @IsString()
-  @MinLength(12)
+  @MinLength(6)
   @MaxLength(128)
   password!: string;
 }
 
 export class ChangePasswordDto {
-  @ApiProperty({ minLength: 12, maxLength: 128, writeOnly: true })
+  @ApiProperty({ minLength: 6, maxLength: 128, writeOnly: true })
   @IsString()
-  @MinLength(12)
+  @MinLength(6)
   @MaxLength(128)
   currentPassword!: string;
 
-  @ApiProperty({ minLength: 12, maxLength: 128, writeOnly: true })
+  @ApiProperty({ minLength: 6, maxLength: 128, writeOnly: true })
   @IsString()
-  @MinLength(12)
+  @MinLength(6)
   @MaxLength(128)
   @IsByteLength(0, 72, { message: '密码不能超过 72 个 UTF-8 字节。' })
   newPassword!: string;
 }
 
 export class ResetPasswordDto {
-  @ApiProperty({ minLength: 12, maxLength: 128, writeOnly: true })
+  @ApiProperty({ minLength: 6, maxLength: 128, writeOnly: true })
   @IsString()
-  @MinLength(12)
+  @MinLength(6)
   @MaxLength(128)
   @IsByteLength(0, 72, { message: '密码不能超过 72 个 UTF-8 字节。' })
   newPassword!: string;
@@ -90,9 +90,9 @@ export class CreateUserDto {
   @MaxLength(254)
   email!: string;
 
-  @ApiProperty({ minLength: 12, maxLength: 128, writeOnly: true })
+  @ApiProperty({ minLength: 6, maxLength: 128, writeOnly: true })
   @IsString()
-  @MinLength(12)
+  @MinLength(6)
   @MaxLength(128)
   @IsByteLength(0, 72, { message: '密码不能超过 72 个 UTF-8 字节。' })
   password!: string;

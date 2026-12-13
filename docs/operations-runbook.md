@@ -27,7 +27,7 @@
    ```sh
    docker compose --env-file .env -f deploy/docker-compose.yml exec \
      -e BOOTSTRAP_ADMIN_EMAIL=你的邮箱 \
-     -e BOOTSTRAP_ADMIN_PASSWORD=至少十二位的密码 \
+     -e BOOTSTRAP_ADMIN_PASSWORD=至少六位的密码 \
      api node apps/api/dist/bootstrap-admin.js
    ```
 

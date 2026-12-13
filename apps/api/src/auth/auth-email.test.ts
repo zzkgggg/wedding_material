@@ -23,21 +23,36 @@ void test('登录契约接受并规范化邮箱，拒绝旧用户名格式', asy
   assert.ok((await validate(invalid)).some((error) => error.property === 'email'));
 });
 
-void test('修改密码契约限制密码长度', async () => {
-  const valid = plainToInstance(ChangePasswordDto, {
-    currentPassword: 'current-password',
-    newPassword: 'new-password-123',
-  });
-  assert.equal((await validate(valid)).length, 0);
-
-  const invalid = plainToInstance(ChangePasswordDto, {
-    currentPassword: 'short',
-    newPassword: 'short',
-  });
-  assert.deepEqual((await validate(invalid)).map((error) => error.property).sort(), [
-    'currentPassword',
-    'newPassword',
-  ]);
+void test('密码契约允许 6 位及以上密码并拒绝不足 6 位密码', async () => {
+  for (const [Type, validData, invalidData, expectedProps] of [
+    [
+      LoginDto,
+      { email: 'owner@example.com', password: '123456' },
+      { email: 'owner@example.com', password: '12345' },
+      ['password'],
+    ],
+    [
+      CreateUserDto,
+      { email: 'owner@example.com', password: '123456' },
+      { email: 'owner@example.com', password: '12345' },
+      ['password'],
+    ],
+    [
+      ChangePasswordDto,
+      { currentPassword: '123456', newPassword: 'abcdef' },
+      { currentPassword: 'short', newPassword: 'short' },
+      ['currentPassword', 'newPassword'],
+    ],
+    [ResetPasswordDto, { newPassword: '123456' }, { newPassword: '12345' }, ['newPassword']],
+  ] as const) {
+    assert.equal((await validate(plainToInstance(Type as new () => object, validData))).length, 0);
+    assert.deepEqual(
+      (await validate(plainToInstance(Type as new () => object, invalidData)))
+        .map((error) => error.property)
+        .sort(),
+      [...expectedProps],
+    );
+  }
 });
 
 void test('修改密码会更新哈希并撤销该用户的全部凭据', async () => {

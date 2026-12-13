@@ -707,7 +707,7 @@ export function AccountHome({
                   type="password"
                   value={currentPassword}
                   onChange={(event) => setCurrentPassword(event.target.value)}
-                  minLength={12}
+                  minLength={6}
                   maxLength={128}
                   autoComplete="current-password"
                   required
@@ -720,7 +720,7 @@ export function AccountHome({
                     type="password"
                     value={newPassword}
                     onChange={(event) => setNewPassword(event.target.value)}
-                    minLength={12}
+                    minLength={6}
                     maxLength={128}
                     autoComplete="new-password"
                     required
@@ -732,7 +732,7 @@ export function AccountHome({
                     type="password"
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
-                    minLength={12}
+                    minLength={6}
                     maxLength={128}
                     autoComplete="new-password"
                     required
