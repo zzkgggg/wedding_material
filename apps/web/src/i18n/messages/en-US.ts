@@ -1693,4 +1693,76 @@ export const enUS = {
     'Low-glare dark graphite workspace that puts asset colour and tonal detail first.',
   '明亮中性画廊底色，适合日间浏览与方案对照。':
     'Bright neutral studio gallery backdrop suited for daytime browsing and layout review.',
+  一湾工作室: 'Yiwan Studio',
+  '正在连接一湾工作室…': 'Connecting to Yiwan Studio…',
+  无法连接一湾工作室: 'Unable to reach Yiwan Studio',
+  '正在自动重试，网络恢复后会继续打开工作台。':
+    'Retrying automatically. Your workspace will reopen once the connection returns.',
+  一湾工作室介绍: 'About Yiwan Studio',
+  '从新人故事出发，让婚礼设计落地。':
+    'Start from each couple’s story. Bring wedding spaces to life.',
+  '一湾工作室内部创意工作台。沉淀婚礼视觉素材库，结合婚策 Agent 生成访谈大纲与场地元素设计方案。':
+    'Internal creative workspace for Yiwan Studio. Curate wedding design references and pair them with the Planning Agent for interview outlines and venue concepts.',
+  登录一湾工作室: 'Sign in to Yiwan Studio',
+  '使用你的一湾工作室账号继续。': 'Continue with your Yiwan Studio account.',
+  主页: 'Home',
+  '婚策 Agent': 'Wedding Agent',
+  返回一湾工作室主页: 'Back to Yiwan Studio home',
+  工作台导航: 'Workspace navigation',
+  切换到浅色背景: 'Switch to light background',
+  切换到深色背景: 'Switch to dark background',
+  工作台概览: 'Workspace overview',
+  '欢迎回来，{{value1}}': 'Welcome back, {{value1}}',
+  '从新人故事出发，结合一湾工作室美学素材库，高效推进婚礼场地策划与元素落地。':
+    'Start from each couple’s story and combine Yiwan Studio’s curated visual references to craft buildable wedding venue designs.',
+  '进入婚策 Agent': 'Open Wedding Agent',
+  打开灵感素材库: 'Open Material Library',
+  核心工作区: 'Core workspaces',
+  灵感素材库: 'Material Library',
+  '公司共享的婚礼现场、花艺、灯光、器皿、材质与色板参考库，支持按颜色、语义与智能文件夹快速检索。':
+    'Shared studio reference library for venues, florals, lighting, vessels, materials, and palettes with colour, semantic, and smart-folder search.',
+  全部素材与智能文件夹: 'All assets & smart folders',
+  '按风格、色系、评分与语义条件组合浏览': 'Browse by style, palette, rating, and semantic rules',
+  人工标签与分类体系: 'Manual tags & taxonomy',
+  '维护花材、风格、场地类型与材质标签分组':
+    'Organise floral, style, venue, and material tag groups',
+  进入素材库: 'Enter Library',
+  '婚策创意 Agent': 'Wedding Planning Agent',
+  '围绕新人喜好与爱情故事构建策划闭环，辅助前期深度访谈并结合素材库产出可落地的婚礼场地元素设计图。':
+    'Turn couple preferences and love stories into structured interviews and buildable venue element visuals grounded in your library.',
+  '① 问卷 → 访谈大纲': '1. Questionnaire → Interview Outline',
+  '读取新人前期问卷，生成结构化面对面采访提纲':
+    'Turn pre-wedding questionnaires into structured face-to-face interview guides',
+  '② 访谈 + 问卷 → 落地元素设计图': '2. Interview + Questionnaire → Element Visuals',
+  '综合采访纪要与问卷偏好，生成场地核心元素设计图':
+    'Combine interview notes, questionnaire insights, and references into venue element concepts',
+  专项开发中: 'In focused development',
+  近期新人策划案: 'Recent couple projects',
+  '按新人项目沉淀问卷、访谈大纲与落地元素设计图，随时接着上次进度继续推进。':
+    'Keep each couple’s questionnaire, interview outline, and venue element visuals together so you can pick up right where you left off.',
+  '查看 Agent 规划': 'View Agent roadmap',
+  策划流程阶段: 'Planning workflow stages',
+  前期问卷: 'Questionnaire',
+  '收集新人喜好、预算与禁忌': 'Capture preferences, budget, and boundaries',
+  访谈大纲: 'Interview outline',
+  '由 Agent 生成面对面采访提纲': 'Generate tailored face-to-face interview guides',
+  深度访谈: 'In-depth interview',
+  记录爱情故事与仪式情感锚点: 'Record love stories and emotional ceremony anchors',
+  元素设计图: 'Element visuals',
+  结合素材库生成场地落地效果图: 'Generate buildable venue visuals with library references',
+  还没有进行中的新人策划案: 'No active couple projects yet',
+  '婚策 Agent 上线后，每对新人的问卷进度、访谈大纲与元素设计图都会集中展示在这里。现在可以先在素材库沉淀婚礼参考素材。':
+    'Once the Wedding Agent launches, each couple’s questionnaire status, interview outline, and element visuals will appear here. You can keep curating references in the Material Library in the meantime.',
+  去素材库整理参考: 'Curate references in Library',
+  '当前已完成一湾工作室主页与路由框架，下一步将专项建设婚策 Agent 工作区，完整打通以下两大核心能力。':
+    'The Yiwan Studio home and navigation shell are ready. Next up is building the dedicated Wedding Agent workspace with two core capabilities.',
+  返回主页: 'Back to Home',
+  前往灵感素材库: 'Go to Material Library',
+  '婚策 Agent 核心能力': 'Wedding Agent core capabilities',
+  根据问卷生成访谈大纲: 'Generate interview outline from questionnaire',
+  '录入或导入新人前期问卷后，Agent 自动提炼新人的审美偏好、色系倾向、预算边界与潜在亮点，输出结构化的面对面采访提纲，帮助策划师高效深挖新人爱情故事。':
+    'After importing a couple’s pre-wedding questionnaire, the Agent distils aesthetic preferences, colour direction, budget boundaries, and story hooks into a structured interview guide.',
+  结合访谈与问卷生成落地元素设计图: 'Generate venue element visuals from interview & questionnaire',
+  '汇总面对面访谈内容与前期问卷信息，联动一湾工作室素材库中的真实花艺、灯光、器皿与装置参考，生成可落地的婚礼场地核心元素设计图与搭建说明。':
+    'Combine interview notes and questionnaire insights with curated florals, lighting, vessels, and installations from the library to generate buildable venue element visuals and staging notes.',
 } as const;

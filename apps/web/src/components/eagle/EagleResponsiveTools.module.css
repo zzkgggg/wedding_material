@@ -31,11 +31,18 @@
   --eagle-panel: var(--ui-panel);
   --eagle-accent: var(--ui-accent);
   position: fixed;
-  inset: max(70px, calc(env(safe-area-inset-top) + 62px)) 14px auto auto;
+  inset: max(
+      calc(70px + var(--studio-topbar-height, 0px)),
+      calc(env(safe-area-inset-top) + 62px + var(--studio-topbar-height, 0px))
+    )
+    14px auto auto;
   box-sizing: border-box;
   width: min(340px, calc(100vw - 28px));
   max-width: none;
-  max-height: calc(100dvh - 175px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(
+    100dvh - 175px - var(--studio-topbar-height, 0px) - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+  );
   margin: 0;
   padding: 12px;
   border-radius: 28px;

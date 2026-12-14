@@ -172,6 +172,7 @@ interface SekerEaglePageProps {
   privacyVisibility?: PrivacyVisibilityState;
   privacyRulesRevision?: number;
   onPrivacyRulesChange?: () => void;
+  entryTarget?: { view: 'ACTIVE' | 'MANUAL_TAGS' | 'PROCESSING'; token: number } | null;
 }
 type EagleTagPickerState = {
   mode: 'add' | 'remove';
@@ -242,6 +243,7 @@ export function SekerEaglePage({
   privacyVisibility,
   privacyRulesRevision = 0,
   onPrivacyRulesChange: _onPrivacyRulesChange,
+  entryTarget = null,
 }: SekerEaglePageProps) {
   const { libraryMode, canDeleteAsset } = useLibraryWorkspace();
   const storeScope = JSON.stringify([ownerId, libraryMode]);
@@ -369,6 +371,13 @@ export function SekerEaglePage({
   });
   const [searchDraft, setSearchDraft] = useState(search);
   useEffect(() => setSearchDraft(search), [search]);
+  const lastEntryToken = useRef(0);
+  useEffect(() => {
+    if (!entryTarget || entryTarget.token === lastEntryToken.current) return;
+    lastEntryToken.current = entryTarget.token;
+    setLibraryView(entryTarget.view);
+    if (entryTarget.view === 'ACTIVE') setActiveSmartFolderId(null);
+  }, [entryTarget, setActiveSmartFolderId, setLibraryView]);
   const commitSearch = () => {
     const next = searchDraft.normalize('NFKC').trim();
     setSearchDraft(next);
@@ -1810,6 +1819,7 @@ export function SekerEaglePage({
           <EagleLibraryNavigation
             className={styles.sidebar}
             headerClassName={styles.sidebarHeader}
+            header={<span className={styles.sidebarTitle}>{t('素材库')}</span>}
             label={t('素材库导航')}
             activeKey={`${libraryView}:${activeSmartFolderId}`}
             scopeKey={storeScope}

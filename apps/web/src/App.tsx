@@ -13,6 +13,29 @@ import {
   DEFAULT_PRIVACY_VISIBILITY,
   type PrivacyVisibilityState,
 } from './lib/privacy-visibility-api';
+import {
+  navigateStudio,
+  useStudioRoute,
+  type LibraryEntryTarget,
+  type StudioRoute,
+} from './lib/studio-router';
+import { StudioShell } from './components/studio/StudioShell';
+
+const WorkspaceHomePage = lazy(() =>
+  import('./components/studio/WorkspaceHomePage').then((module) => ({
+    default: module.WorkspaceHomePage,
+  })),
+);
+const WeddingAgentPlaceholderPage = lazy(() =>
+  import('./components/studio/WeddingAgentPlaceholderPage').then((module) => ({
+    default: module.WeddingAgentPlaceholderPage,
+  })),
+);
+const StudioSettingsPage = lazy(() =>
+  import('./components/studio/StudioSettingsPage').then((module) => ({
+    default: module.StudioSettingsPage,
+  })),
+);
 const SekerEaglePage = lazy(() =>
   import('./components/eagle/SekerEaglePage').then((module) => ({
     default: module.SekerEaglePage,
@@ -28,8 +51,14 @@ export interface User {
   username: string;
   role: 'USER' | 'ADMIN';
 }
+
 export function App() {
   const queryClient = useQueryClient();
+  const route = useStudioRoute();
+  const [libraryEntry, setLibraryEntry] = useState<{
+    view: LibraryEntryTarget;
+    token: number;
+  } | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,12 +78,14 @@ export function App() {
   const [privacyRulesRevision, setPrivacyRulesRevision] = useState(0);
   const privacyVisibilityEpoch = useRef(0);
   const sessionOwnerId = user?.id;
+
   useEffect(() => {
     if (!sessionOwnerId) return;
     return () => {
       queryClient.removeQueries({ queryKey: ['eagle', sessionOwnerId] });
     };
   }, [queryClient, sessionOwnerId]);
+
   const checkSession = useCallback(async () => {
     if (navigator.onLine === false) {
       setConnectionUnavailable(true);
@@ -102,6 +133,7 @@ export function App() {
       }
     }
   }, [queryClient]);
+
   useEffect(() => {
     mounted.current = true;
     void checkSession();
@@ -109,6 +141,7 @@ export function App() {
       mounted.current = false;
     };
   }, [checkSession]);
+
   useEffect(() => {
     const timer =
       isOnline && (connectionUnavailable || user)
@@ -147,6 +180,7 @@ export function App() {
       window.removeEventListener('offline', onOffline);
     };
   }, [checkSession, connectionUnavailable, user, isOnline, reconnectDelay]);
+
   useEffect(() => {
     if (!user) {
       setPrivacyVisibility(DEFAULT_PRIVACY_VISIBILITY);
@@ -167,6 +201,7 @@ export function App() {
       active = false;
     };
   }, [user]);
+
   useEffect(() => {
     if (!privacyVisibility.enabled || !privacyVisibility.expiresAt) return;
     const delay = new Date(privacyVisibility.expiresAt).getTime() - Date.now();
@@ -180,6 +215,7 @@ export function App() {
     );
     return () => window.clearTimeout(timer);
   }, [privacyVisibility.enabled, privacyVisibility.expiresAt]);
+
   async function login(event: FormEvent) {
     event.preventDefault();
     sessionEpoch.current++;
@@ -198,6 +234,7 @@ export function App() {
       setError(cause instanceof Error ? cause.message : t('登录失败'));
     }
   }
+
   async function logout(noticeAfterLogout = '') {
     sessionEpoch.current++;
     try {
@@ -210,23 +247,37 @@ export function App() {
       setCheckingConnection(false);
       setPassword('');
       setNotice(noticeAfterLogout);
+      navigateStudio('HOME', { replace: true });
     }
   }
+
+  const handleNavigate = useCallback((nextRoute: StudioRoute) => {
+    navigateStudio(nextRoute);
+  }, []);
+
+  const openLibrary = useCallback((target?: LibraryEntryTarget) => {
+    if (target) {
+      setLibraryEntry((current) => ({ view: target, token: (current?.token ?? 0) + 1 }));
+    }
+    navigateStudio('LIBRARY');
+  }, []);
+
   if (loading) {
     return (
       <main className="auth-loading">
         <img src={sekerGalleryLogo} alt="" />
-        <span>{t('正在连接 SekerGallery…')}</span>
+        <span>{t('正在连接一湾工作室…')}</span>
       </main>
     );
   }
+
   if (connectionUnavailable && !user) {
     return (
       <main className="auth-shell auth-offline-shell">
         <section className="auth-card auth-offline-card" role="status">
           <img src={sekerGalleryLogo} alt="" />
-          <h1>{t('无法连接素材库')}</h1>
-          <p>{t('正在自动重试，网络恢复后会继续打开图库。')}</p>
+          <h1>{t('无法连接一湾工作室')}</h1>
+          <p>{t('正在自动重试，网络恢复后会继续打开工作台。')}</p>
           <button
             className="primary-button"
             type="button"
@@ -239,27 +290,32 @@ export function App() {
       </main>
     );
   }
+
   if (!user) {
     return (
       <main className="auth-shell">
-        <section className="auth-intro" aria-label={t('SekerGallery 介绍')}>
+        <section className="auth-intro" aria-label={t('一湾工作室介绍')}>
           <div className="auth-brand">
             <span className="auth-brand-mark">
               <img src={sekerGalleryLogo} alt="" />
             </span>
-            <span>SekerGallery</span>
+            <span>{t('一湾工作室')}</span>
           </div>
           <div>
-            <p className="auth-eyebrow">PERSONAL ASSET LIBRARY</p>
-            <h1>{t('让灵感，各归其位。')}</h1>
-            <p>{t('独立、安全的个人素材库。收集、整理并快速找回每一份视觉灵感。')}</p>
+            <p className="auth-eyebrow">YIWAN WEDDING STUDIO</p>
+            <h1>{t('从新人故事出发，让婚礼设计落地。')}</h1>
+            <p>
+              {t(
+                '一湾工作室内部创意工作台。沉淀婚礼视觉素材库，结合婚策 Agent 生成访谈大纲与场地元素设计方案。',
+              )}
+            </p>
           </div>
         </section>
         <form className="auth-card" onSubmit={(event) => void login(event)}>
           <header>
             <p className="auth-eyebrow">{t('欢迎回来')}</p>
-            <h2>{t('登录素材库')}</h2>
-            <p>{t('使用你的 SekerGallery 独立账号继续。')}</p>
+            <h2>{t('登录一湾工作室')}</h2>
+            <p>{t('使用你的一湾工作室账号继续。')}</p>
           </header>
           <label>
             {' ' + t('邮箱') + ' '}
@@ -294,12 +350,30 @@ export function App() {
       </main>
     );
   }
+
+  const accountView = (
+    <AsyncViewBoundary>
+      <AccountHome
+        user={user}
+        onUserUpdated={(updated) => setUser(updated)}
+        onPasswordChanged={() => logout(t('密码已修改，请使用新密码重新登录。'))}
+        onLogout={() => void logout()}
+        privacyVisibility={privacyVisibility}
+        onPrivacyVisibilityChange={(value) => {
+          privacyVisibilityEpoch.current++;
+          setPrivacyVisibility(value);
+        }}
+        onPrivacyRulesChange={() => setPrivacyRulesRevision((revision) => revision + 1)}
+      />
+    </AsyncViewBoundary>
+  );
+
   return (
     <>
       {connectionUnavailable && (
         <aside role="status" className="workspace-connection-status">
-          <strong>{t('无法连接素材库')}</strong>
-          <span>{t('正在自动重试，网络恢复后会继续打开图库。')}</span>
+          <strong>{t('无法连接一湾工作室')}</strong>
+          <span>{t('正在自动重试，网络恢复后会继续打开工作台。')}</span>
           <button type="button" disabled={checkingConnection} onClick={() => void checkSession()}>
             {checkingConnection ? t('正在重试…') : t('立即重试')}
           </button>
@@ -313,38 +387,52 @@ export function App() {
         userRole={user.role}
         includePrivate={privacyVisibility.enabled}
       >
-        <div className="standalone-eagle-shell">
-          <AsyncViewBoundary>
-            <SekerEaglePage
-              accountSummary={{
-                email: user.email,
-                username: user.username,
-                onLogout: () => void logout(),
-              }}
-              ownerId={user.id}
-              canManageProcessing={user.role === 'ADMIN'}
-              privacyVisibility={privacyVisibility}
-              privacyRulesRevision={privacyRulesRevision}
-              onPrivacyRulesChange={() => setPrivacyRulesRevision((revision) => revision + 1)}
-              accountView={
-                <AsyncViewBoundary>
-                  <AccountHome
-                    user={user}
-                    onUserUpdated={(updated) => setUser(updated)}
-                    onPasswordChanged={() => logout(t('密码已修改，请使用新密码重新登录。'))}
-                    onLogout={() => void logout()}
-                    privacyVisibility={privacyVisibility}
-                    onPrivacyVisibilityChange={(value) => {
-                      privacyVisibilityEpoch.current++;
-                      setPrivacyVisibility(value);
-                    }}
-                    onPrivacyRulesChange={() => setPrivacyRulesRevision((revision) => revision + 1)}
-                  />
-                </AsyncViewBoundary>
-              }
-            />
-          </AsyncViewBoundary>
-        </div>
+        <StudioShell
+          activeRoute={route}
+          username={user.username || user.email}
+          onNavigate={handleNavigate}
+          onLogout={() => void logout()}
+        >
+          {route === 'HOME' ? (
+            <AsyncViewBoundary>
+              <WorkspaceHomePage
+                username={user.username || user.email}
+                onOpenLibrary={openLibrary}
+                onOpenAgent={() => handleNavigate('AGENT')}
+              />
+            </AsyncViewBoundary>
+          ) : route === 'AGENT' ? (
+            <AsyncViewBoundary>
+              <WeddingAgentPlaceholderPage
+                onBackHome={() => handleNavigate('HOME')}
+                onOpenLibrary={() => openLibrary('ACTIVE')}
+              />
+            </AsyncViewBoundary>
+          ) : route === 'SETTINGS' ? (
+            <AsyncViewBoundary>
+              <StudioSettingsPage accountView={accountView} />
+            </AsyncViewBoundary>
+          ) : (
+            <div className="standalone-eagle-shell">
+              <AsyncViewBoundary>
+                <SekerEaglePage
+                  accountSummary={{
+                    email: user.email,
+                    username: user.username,
+                    onLogout: () => void logout(),
+                  }}
+                  ownerId={user.id}
+                  canManageProcessing={user.role === 'ADMIN'}
+                  privacyVisibility={privacyVisibility}
+                  privacyRulesRevision={privacyRulesRevision}
+                  onPrivacyRulesChange={() => setPrivacyRulesRevision((revision) => revision + 1)}
+                  entryTarget={libraryEntry}
+                  accountView={accountView}
+                />
+              </AsyncViewBoundary>
+            </div>
+          )}
+        </StudioShell>
       </LibraryWorkspaceProvider>
     </>
   );

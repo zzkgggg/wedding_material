@@ -1,0 +1,205 @@
+.topBar {
+  flex: 0 0 auto;
+  height: var(--studio-topbar-height, 48px);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  z-index: 30;
+}
+
+.inner {
+  height: 100%;
+  padding: 0 14px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+.brand {
+  padding: 4px 6px 4px 2px;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ui-text-strong);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.brand:hover {
+  background: var(--ui-hover);
+}
+
+.brandMark {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--ui-radius-control);
+  display: grid;
+  place-items: center;
+  background: var(--ui-input);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+  flex: 0 0 auto;
+}
+
+.brandMark img {
+  width: 22px;
+  height: 22px;
+}
+
+.brandName {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.nav {
+  justify-self: start;
+  padding: 3px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--ui-bg);
+}
+
+.navButton {
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-muted);
+  background: transparent;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.navButton:hover {
+  color: var(--ui-text);
+  background: var(--ui-hover);
+}
+
+.navButtonActive {
+  color: var(--ui-text-strong);
+  background: var(--ui-selected);
+  box-shadow: var(--ui-shadow-tab);
+  font-weight: 600;
+}
+
+.navButtonActive svg {
+  color: var(--ui-accent-text);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.iconAction {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--ui-secondary);
+  background: var(--ui-raised);
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.iconAction:hover {
+  color: var(--ui-text-strong);
+  background: var(--ui-hover-surface);
+}
+
+.iconActionActive {
+  border-color: rgb(var(--ui-accent-rgb) / 48%);
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+}
+
+.userBadge {
+  max-width: 120px;
+  padding: 0 8px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topBar :focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .actionText,
+  .userBadge {
+    display: none;
+  }
+
+  .iconAction {
+    width: 32px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .topBar {
+    height: var(--studio-topbar-height, 86px);
+  }
+
+  .inner {
+    padding: 6px 12px 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 34px 34px;
+    gap: 6px 10px;
+  }
+
+  .brand {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .actions {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .iconAction {
+    width: 34px;
+    height: 34px;
+  }
+
+  .nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .navButton {
+    min-height: 28px;
+    justify-content: center;
+    padding: 0 6px;
+  }
+}

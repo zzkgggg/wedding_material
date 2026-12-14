@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from './lib/api-error';
 import { useState } from 'react';
+import { navigateStudio } from './lib/studio-router';
 
 const requestMock = vi.hoisted(() => vi.fn());
 const accountFailure = vi.hoisted(() => ({ enabled: false }));
@@ -41,13 +42,18 @@ function userResponse() {
   return { user: { id: 'owner-1', email: 'owner@example.com', username: 'owner', role: 'USER' } };
 }
 
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+  navigateStudio('HOME', { replace: true });
+});
+
 afterEach(() => {
   requestMock.mockReset();
   accountFailure.enabled = false;
 });
 
-describe('startup session recovery', () => {
-  it('shows connection recovery instead of login after a network failure, then resumes automatically', async () => {
+describe('startup session recovery and studio navigation', () => {
+  it('shows connection recovery instead of login after a network failure, then opens Yiwan Studio home', async () => {
     requestMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     requestMock.mockResolvedValueOnce(userResponse());
     requestMock.mockResolvedValue({ enabled: false, expiresAt: null });
@@ -59,12 +65,52 @@ describe('startup session recovery', () => {
         <App />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole('heading', { name: '无法连接素材库' })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: '登录素材库' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '无法连接一湾工作室' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: '登录一湾工作室' })).not.toBeInTheDocument();
 
     fireEvent(window, new Event('online'));
-    expect(await screen.findByText('素材图库')).toBeVisible();
+    expect(await screen.findByTestId('workspace-home-page')).toBeVisible();
+    expect(screen.getByTestId('studio-top-bar')).toBeVisible();
     expect(requestMock.mock.calls.filter(([path]) => path === '/api/auth/me')).toHaveLength(2);
+  });
+
+  it('switches between Home, Material Library, Wedding Agent, and Settings while keeping the shared top bar', async () => {
+    requestMock.mockImplementation((path) =>
+      Promise.resolve(
+        path === '/api/auth/me' ? userResponse() : { enabled: false, expiresAt: null },
+      ),
+    );
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <App />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByTestId('workspace-home-page')).toBeVisible();
+    const topBar = screen.getByTestId('studio-top-bar');
+    expect(within(topBar).getByText('一湾工作室')).toBeVisible();
+
+    fireEvent.click(within(topBar).getByRole('button', { name: '素材库' }));
+    expect(await screen.findByText('素材图库')).toBeVisible();
+    expect(window.location.pathname).toBe('/library');
+    expect(screen.getByTestId('studio-top-bar')).toBeVisible();
+
+    fireEvent.click(
+      within(screen.getByTestId('studio-top-bar')).getByRole('button', { name: '婚策 Agent' }),
+    );
+    expect(await screen.findByTestId('wedding-agent-page')).toBeVisible();
+    expect(window.location.pathname).toBe('/agent');
+    expect(screen.getByTestId('studio-top-bar')).toBeVisible();
+
+    fireEvent.click(
+      within(screen.getByTestId('studio-top-bar')).getByRole('button', { name: '设置' }),
+    );
+    expect(await screen.findByTestId('studio-settings-page')).toBeVisible();
+    expect(window.location.pathname).toBe('/settings');
+    expect(screen.getByTestId('studio-top-bar')).toBeVisible();
   });
 
   it('pauses session checks while offline and checks again on reconnect', async () => {
@@ -102,8 +148,8 @@ describe('startup session recovery', () => {
           <App />
         </QueryClientProvider>,
       );
-      expect(await screen.findByRole('heading', { name: '登录素材库' })).toBeVisible();
-      expect(screen.queryByRole('heading', { name: '无法连接素材库' })).not.toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: '登录一湾工作室' })).toBeVisible();
+      expect(screen.queryByRole('heading', { name: '无法连接一湾工作室' })).not.toBeInTheDocument();
     },
   );
 
@@ -116,10 +162,11 @@ describe('startup session recovery', () => {
         <App />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole('heading', { name: '无法连接素材库' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: '无法连接一湾工作室' })).toBeVisible();
   });
 
   it('keeps the mounted workspace and unsaved draft through a transient disconnection', async () => {
+    navigateStudio('LIBRARY', { replace: true });
     requestMock.mockImplementation((path) =>
       Promise.resolve(
         path === '/api/auth/me' ? userResponse() : { enabled: false, expiresAt: null },
@@ -140,14 +187,15 @@ describe('startup session recovery', () => {
     fireEvent(window, new Event('offline'));
     expect(screen.getByText('素材图库')).toBeVisible();
     expect(screen.getByRole('textbox', { name: '工作区草稿' })).toHaveValue('保留现场');
-    expect(await screen.findByText('无法连接素材库')).toBeVisible();
+    expect(await screen.findByText('无法连接一湾工作室')).toBeVisible();
     fireEvent(window, new Event('online'));
-    await waitFor(() => expect(screen.queryByText('无法连接素材库')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('无法连接一湾工作室')).not.toBeInTheDocument());
     expect(screen.getByRole('textbox', { name: '工作区草稿' })).toHaveValue('保留现场');
-    expect(screen.queryByRole('heading', { name: '登录素材库' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '登录一湾工作室' })).not.toBeInTheDocument();
   });
 
   it('still removes workspace data when an authenticated session is revoked', async () => {
+    navigateStudio('LIBRARY', { replace: true });
     let revoked = false;
     requestMock.mockImplementation((path) =>
       path === '/api/auth/me'
@@ -167,7 +215,7 @@ describe('startup session recovery', () => {
     await screen.findByText('素材图库');
     revoked = true;
     fireEvent(window, new Event('online'));
-    await screen.findByRole('heading', { name: '登录素材库' });
+    await screen.findByRole('heading', { name: '登录一湾工作室' });
     expect(client.getQueryData(key)).toBeUndefined();
   });
 });
@@ -175,6 +223,7 @@ describe('startup session recovery', () => {
 it.each(['late-success', 'aborted-request'])(
   'does not restore the session or show a network error after logout during a session check (%s)',
   async (outcome) => {
+    navigateStudio('LIBRARY', { replace: true });
     let resolveCheck!: (value: unknown) => void;
     let rejectCheck!: (reason: unknown) => void;
     let checks = 0;
@@ -196,18 +245,19 @@ it.each(['late-success', 'aborted-request'])(
     await screen.findByText('素材图库');
     fireEvent(window, new Event('online'));
     fireEvent.click(screen.getByRole('button', { name: '退出账号' }));
-    await screen.findByRole('heading', { name: '登录素材库' });
+    await screen.findByRole('heading', { name: '登录一湾工作室' });
     await act(async () => {
       if (outcome === 'late-success') resolveCheck(userResponse());
       else rejectCheck(new DOMException('Session ended', 'AbortError'));
     });
-    expect(screen.getByRole('heading', { name: '登录素材库' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '登录一湾工作室' })).toBeVisible();
     expect(screen.queryByText('素材图库')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '无法连接素材库' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '无法连接一湾工作室' })).not.toBeInTheDocument();
   },
 );
 
 it('removes both workspace caches when a running session expires', async () => {
+  navigateStudio('LIBRARY', { replace: true });
   requestMock.mockResolvedValueOnce(userResponse());
   requestMock.mockResolvedValue({ enabled: false, expiresAt: null });
   const client = new QueryClient();
@@ -221,7 +271,7 @@ it('removes both workspace caches when a running session expires', async () => {
   client.setQueryData(['eagle', 'owner-1', 'MATERIAL', 'assets'], ['asset']);
   requestMock.mockRejectedValueOnce(new ApiError('登录已过期', 401, null));
   fireEvent(window, new Event('online'));
-  await screen.findByRole('heading', { name: '登录素材库' });
+  await screen.findByRole('heading', { name: '登录一湾工作室' });
   await waitFor(() =>
     expect(client.getQueryCache().findAll({ queryKey: ['eagle', 'owner-1'] })).toHaveLength(0),
   );
@@ -237,7 +287,7 @@ it('checks the session when a visible window regains focus', async () => {
       <App />
     </QueryClientProvider>,
   );
-  await screen.findByText('素材图库');
+  await screen.findByTestId('workspace-home-page');
   await act(async () => {
     await Promise.resolve();
   });
@@ -248,6 +298,7 @@ it('checks the session when a visible window regains focus', async () => {
 });
 
 it('keeps the gallery visible when an account chunk fails to load', async () => {
+  navigateStudio('LIBRARY', { replace: true });
   accountFailure.enabled = true;
   requestMock.mockResolvedValueOnce(userResponse());
   requestMock.mockResolvedValue({ enabled: false, expiresAt: null });

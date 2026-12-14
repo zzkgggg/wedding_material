@@ -1,0 +1,435 @@
+.page {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+.container {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 28px 28px 48px;
+  display: grid;
+  gap: 24px;
+}
+
+.hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.heroCopy {
+  min-width: 0;
+  max-width: 660px;
+  display: grid;
+  gap: 6px;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--ui-accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hero h1 {
+  margin: 0;
+  color: var(--ui-text-strong);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.heroActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heroActions :global(.primary-button),
+.heroActions :global(.quiet-button) {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+
+.portalGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.portalCard {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cardIndex {
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.cardIcon {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-control);
+  display: grid;
+  place-items: center;
+  color: var(--ui-accent-text);
+  background: var(--ui-raised);
+}
+
+.cardBody {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.cardBody h2 {
+  margin: 0;
+  color: var(--ui-text-strong);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.cardBody > p {
+  margin: 0;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.featureList {
+  margin-top: 6px;
+  display: grid;
+  gap: 8px;
+}
+
+.featureItem {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-control);
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  color: var(--ui-text);
+  background: var(--ui-raised);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.featureItem:hover {
+  border-color: rgb(var(--ui-accent-rgb) / 48%);
+  background: var(--ui-hover-surface);
+}
+
+.featureIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+}
+
+.featureText {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.featureText strong {
+  color: var(--ui-text-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.featureText small {
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.featureArrow {
+  color: var(--ui-muted);
+}
+
+.cardFooter {
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quickLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quickPill {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-secondary);
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.quickPill:hover {
+  color: var(--ui-text-strong);
+  background: var(--ui-hover);
+}
+
+.phaseBadge {
+  padding: 3px 8px;
+  border: 1px solid rgb(var(--ui-accent-rgb) / 32%);
+  border-radius: 999px;
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.cardAction {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text-strong);
+  background: var(--ui-raised);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cardAction:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-soft);
+}
+
+.projectsSection {
+  padding-top: 8px;
+  display: grid;
+  gap: 14px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sectionHeader h2 {
+  margin: 0 0 4px;
+  color: var(--ui-text-strong);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sectionHeader p {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.pipelineStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  overflow: hidden;
+}
+
+.pipelineStep {
+  min-width: 0;
+  padding: 12px 14px;
+  border-right: 1px solid var(--ui-line);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.pipelineStep:last-child {
+  border-right: 0;
+}
+
+.stepCode {
+  flex: 0 0 auto;
+  color: var(--ui-accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pipelineStep > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.pipelineStep strong {
+  color: var(--ui-text-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pipelineStep small {
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.emptyProjects {
+  padding: 20px;
+  border: 1px dashed var(--ui-line-strong);
+  border-radius: var(--ui-radius-panel);
+  background: var(--ui-panel);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.emptyProjects > div:first-child {
+  min-width: 0;
+  max-width: 660px;
+  display: grid;
+  gap: 5px;
+}
+
+.emptyProjects strong {
+  color: var(--ui-text-strong);
+  font-size: 13px;
+}
+
+.emptyProjects p {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.emptyActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .portalGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pipelineStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pipelineStep:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .pipelineStep:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--ui-line);
+  }
+}
+
+@media (max-width: 720px) {
+  .container {
+    padding: 18px 14px 36px;
+    gap: 18px;
+  }
+
+  .portalCard {
+    padding: 16px;
+  }
+
+  .heroActions {
+    width: 100%;
+  }
+
+  .heroActions :global(.primary-button),
+  .heroActions :global(.quiet-button) {
+    flex: 1 1 140px;
+    min-height: 42px;
+    font-size: 13px;
+  }
+
+  .pipelineStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pipelineStep {
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  .pipelineStep:last-child {
+    border-bottom: 0;
+  }
+
+  .cardAction,
+  .emptyActions :global(.quiet-button) {
+    min-height: 40px;
+  }
+}
