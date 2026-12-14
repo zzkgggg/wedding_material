@@ -1,5 +1,6 @@
-/* SekerGallery graphite UI. Usage and exceptions: docs/visual-style.md. */
+/* SekerGallery graphite & light studio UI. Usage and exceptions: docs/visual-style.md. */
 :root {
+  color-scheme: dark;
   --ui-bg: #111214;
   --ui-panel: #17181b;
   --ui-raised: #202226;
@@ -7,12 +8,16 @@
   --ui-selected: #2a2d31;
   --ui-line: rgb(255 255 255 / 8%);
   --ui-line-subtle: rgb(255 255 255 / 4%);
+  --ui-line-strong: rgb(255 255 255 / 14%);
   --ui-border-strong: #42464c;
   --ui-hover: rgb(255 255 255 / 4%);
+  --ui-hover-surface: #27292e;
   --ui-selected-tint: rgb(255 255 255 / 9%);
   --ui-text: #f0f1f3;
+  --ui-text-strong: #f7f7f8;
   --ui-secondary: #bec4cb;
   --ui-muted: #969ca5;
+  --ui-placeholder: #626770;
   --ui-accent: #94a5b4;
   --ui-accent-rgb: 148 165 180;
   --ui-accent-text: #c6d2dc;
@@ -20,8 +25,18 @@
   --ui-accent-soft: rgb(148 165 180 / 12%);
   --ui-on-accent: #111820;
   --ui-success: #9bc5ac;
+  --ui-success-soft: rgb(66 153 99 / 14%);
   --ui-warning: #cbb48d;
   --ui-danger: #d19a9e;
+  --ui-danger-text: #e8a0a0;
+  --ui-danger-soft: rgb(160 51 51 / 10%);
+  --ui-danger-hover: rgb(160 51 51 / 16%);
+  --ui-danger-border: rgb(219 101 101 / 35%);
+  --ui-mobile-bg: #09090b;
+  --ui-mobile-panel: #1c1c20;
+  --ui-mobile-raised: #242428;
+  --ui-badge-bg: #25272c;
+  --ui-overlay-backdrop: rgb(12 13 15 / 88%);
   --ui-radius-control: 5px;
   --ui-radius-panel: 6px;
   --ui-space-1: 4px;
@@ -34,6 +49,7 @@
   --ui-font-title: 17px;
   --ui-control-height: 30px;
   --ui-shadow-popover: 0 8px 28px rgb(0 0 0 / 32%);
+  --ui-shadow-tab: 0 1px 2px rgb(0 0 0 / 28%);
   /* Existing shared components consume aliases. Portals inherit them from root too. */
   --eagle-bg: var(--ui-bg);
   --eagle-panel: var(--ui-panel);
@@ -42,4 +58,46 @@
   --eagle-text: var(--ui-text);
   --eagle-muted: var(--ui-muted);
   --eagle-accent: var(--ui-accent);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ui-bg: #f5f6f8;
+  --ui-panel: #fbfcfd;
+  --ui-raised: #ffffff;
+  --ui-input: #ffffff;
+  --ui-selected: #e6e9ee;
+  --ui-line: rgb(15 23 42 / 10%);
+  --ui-line-subtle: rgb(15 23 42 / 5%);
+  --ui-line-strong: rgb(15 23 42 / 16%);
+  --ui-border-strong: #b8c0ca;
+  --ui-hover: rgb(15 23 42 / 5%);
+  --ui-hover-surface: #eceff3;
+  --ui-selected-tint: rgb(15 23 42 / 9%);
+  --ui-text: #16181d;
+  --ui-text-strong: #0e1014;
+  --ui-secondary: #3d434d;
+  --ui-muted: #646c78;
+  --ui-placeholder: #8a929e;
+  --ui-accent: #4c6478;
+  --ui-accent-rgb: 76 100 120;
+  --ui-accent-text: #2f4659;
+  --ui-accent-hover: #3d5467;
+  --ui-accent-soft: rgb(76 100 120 / 12%);
+  --ui-on-accent: #ffffff;
+  --ui-success: #2a7a4f;
+  --ui-success-soft: rgb(42 122 79 / 12%);
+  --ui-warning: #8f6420;
+  --ui-danger: #b93c40;
+  --ui-danger-text: #a42c30;
+  --ui-danger-soft: rgb(185 60 64 / 8%);
+  --ui-danger-hover: rgb(185 60 64 / 14%);
+  --ui-danger-border: rgb(185 60 64 / 32%);
+  --ui-mobile-bg: #f4f5f7;
+  --ui-mobile-panel: #ffffff;
+  --ui-mobile-raised: #f0f2f5;
+  --ui-badge-bg: #eaedf1;
+  --ui-overlay-backdrop: rgb(245 246 248 / 88%);
+  --ui-shadow-popover: 0 8px 28px rgb(15 23 42 / 12%), 0 1px 3px rgb(15 23 42 / 8%);
+  --ui-shadow-tab: 0 1px 2px rgb(15 23 42 / 10%);
 }

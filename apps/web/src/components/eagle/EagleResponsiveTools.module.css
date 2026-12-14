@@ -25,11 +25,11 @@
 .sheet {
   composes: surface from './EagleSurface.module.css';
   --eagle-text: var(--ui-text);
-  --eagle-muted: #a6a6ad;
-  --eagle-line: rgb(255 255 255 / 12%);
-  --eagle-bg: #19191c;
-  --eagle-panel: #242427;
-  --eagle-accent: #6fa1ff;
+  --eagle-muted: var(--ui-muted);
+  --eagle-line: var(--ui-line);
+  --eagle-bg: var(--ui-bg);
+  --eagle-panel: var(--ui-panel);
+  --eagle-accent: var(--ui-accent);
   position: fixed;
   inset: max(70px, calc(env(safe-area-inset-top) + 62px)) 14px auto auto;
   box-sizing: border-box;
@@ -57,7 +57,7 @@
   margin: 0;
   font-size: 13px;
   font-weight: 500;
-  color: #b9bac0;
+  color: var(--ui-muted);
 }
 .sheet header button {
   min-width: 44px;

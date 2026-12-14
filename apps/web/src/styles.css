@@ -9,7 +9,6 @@
     sans-serif;
   color: var(--ui-text);
   background: var(--ui-bg);
-  color-scheme: dark;
   font-synthesis: none;
   font-size: var(--ui-font-body);
   line-height: 1.5;
@@ -112,7 +111,7 @@ select:focus-visible {
   border-radius: var(--ui-radius-control);
   display: grid;
   place-items: center;
-  background: #08090a;
+  background: var(--ui-input);
   box-shadow: inset 0 0 0 1px var(--ui-line);
 }
 
@@ -139,7 +138,7 @@ select:focus-visible {
 .auth-intro h1 {
   max-width: 620px;
   margin: 16px 0 18px;
-  color: #f7f7f8;
+  color: var(--ui-text-strong);
   font-size: clamp(36px, 4vw, 58px);
   line-height: 1.06;
   letter-spacing: -0.055em;
@@ -148,7 +147,7 @@ select:focus-visible {
 .auth-intro > div:last-child > p:last-child {
   max-width: 520px;
   margin: 0;
-  color: #92969e;
+  color: var(--ui-muted);
   font-size: clamp(16px, 1.6vw, 20px);
   line-height: 1.7;
 }
@@ -187,7 +186,7 @@ select:focus-visible {
 .password-form label {
   display: grid;
   gap: 8px;
-  color: #b5b8be;
+  color: var(--ui-secondary);
   font-size: 13px;
   font-weight: 600;
 }
@@ -199,11 +198,11 @@ select:focus-visible {
   width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
   outline: 0;
   color: var(--ui-text);
-  background: var(--ui-bg);
+  background: var(--ui-input);
   transition:
     border-color 140ms ease,
     box-shadow 140ms ease;
@@ -211,7 +210,7 @@ select:focus-visible {
 
 .auth-card input::placeholder,
 .token-create-form input::placeholder {
-  color: #5f636b;
+  color: var(--ui-placeholder);
 }
 
 .auth-card input:focus,
@@ -265,11 +264,11 @@ select:focus-visible {
 }
 
 .auth-error {
-  color: #ed9b9b;
+  color: var(--ui-danger-text);
 }
 
 .auth-success {
-  color: #8dcba5;
+  color: var(--ui-success);
 }
 
 .standalone-eagle-shell {
@@ -316,13 +315,13 @@ select:focus-visible {
 .quiet-button,
 .icon-button,
 .danger-icon-button {
-  border: 1px solid var(--ui-selected-tint);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  color: #b9bcc2;
+  color: var(--ui-secondary);
   background: var(--ui-raised);
   cursor: pointer;
 }
@@ -335,8 +334,8 @@ select:focus-visible {
 
 .quiet-button:hover,
 .icon-button:hover {
-  color: #fff;
-  background: #27292e;
+  color: var(--ui-text-strong);
+  background: var(--ui-hover-surface);
 }
 
 .account-content {
@@ -363,20 +362,20 @@ select:focus-visible {
   padding: 0 12px;
   border: 0;
   border-radius: var(--ui-radius-control);
-  color: #8f949c;
+  color: var(--ui-muted);
   background: transparent;
   cursor: pointer;
   font-size: 12px;
 }
 
 .account-section-tabs button:hover {
-  color: #e1e3e6;
+  color: var(--ui-text);
 }
 
 .account-section-tabs button[aria-selected='true'] {
-  color: #f2f3f4;
+  color: var(--ui-text-strong);
   background: var(--ui-selected);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
+  box-shadow: var(--ui-shadow-tab);
 }
 
 .account-panel {
@@ -408,7 +407,7 @@ select:focus-visible {
 }
 
 .setting-row strong {
-  color: #dedfe2;
+  color: var(--ui-text);
   font-size: 12px;
   font-weight: 500;
 }
@@ -469,7 +468,7 @@ select:focus-visible {
 }
 
 .privacy-switch-row strong {
-  color: #e5e7ea;
+  color: var(--ui-text);
   font-size: 13px;
 }
 
@@ -483,7 +482,7 @@ select:focus-visible {
   width: 38px;
   height: 22px;
   margin: 0;
-  border: 1px solid rgb(255 255 255 / 12%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: 999px;
   position: relative;
   flex: 0 0 auto;
@@ -499,26 +498,26 @@ select:focus-visible {
   position: absolute;
   top: 2px;
   left: 2px;
-  background: #aeb2b9;
+  background: var(--ui-muted);
   transition:
     transform 140ms ease,
     background 140ms ease;
 }
 
 .privacy-switch-row input:checked {
-  border-color: rgb(117 172 255 / 45%);
-  background: #2d568e;
+  border-color: var(--ui-accent);
+  background: var(--ui-accent);
 }
 
 .privacy-switch-row input:checked::after {
   transform: translateX(16px);
-  background: #fff;
+  background: var(--ui-on-accent);
 }
 
 .privacy-duration-field {
   display: grid;
   gap: 6px;
-  color: #b5b8be;
+  color: var(--ui-secondary);
   font-size: 12px;
   font-weight: 600;
 }
@@ -526,9 +525,9 @@ select:focus-visible {
 .privacy-duration-field select {
   min-height: 36px;
   padding: 0 10px;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
-  color: #e0e2e5;
+  color: var(--ui-text);
   background: var(--ui-raised);
 }
 
@@ -564,7 +563,7 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #e5e7ea;
+  color: var(--ui-text);
   font-size: 13px;
 }
 
@@ -585,10 +584,10 @@ select:focus-visible {
 .privacy-tag-editor > input {
   min-height: 36px;
   padding: 0 10px;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
   outline: none;
-  color: #e0e2e5;
+  color: var(--ui-text);
   background: var(--ui-raised);
 }
 
@@ -613,13 +612,13 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #b9bdc3;
+  color: var(--ui-secondary);
   cursor: pointer;
   font-size: 11px;
 }
 
 .privacy-tag-list label:hover {
-  background: rgb(255 255 255 / 5%);
+  background: var(--ui-hover);
 }
 
 .privacy-tag-list label:has(input:checked) {
@@ -667,13 +666,13 @@ select:focus-visible {
   display: grid;
   align-content: center;
   gap: 3px;
-  color: #b5b8be;
+  color: var(--ui-secondary);
   font-size: 12px;
   font-weight: 600;
 }
 
 .account-field-note strong {
-  color: #d7d9dd;
+  color: var(--ui-text);
   font-size: 12px;
 }
 
@@ -717,7 +716,7 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #0e0f11;
+  background: var(--ui-input);
 }
 
 .token-value input {
@@ -726,7 +725,7 @@ select:focus-visible {
   padding: 0;
   border: 0;
   outline: 0;
-  color: #d7d9dd;
+  color: var(--ui-text);
   background: transparent;
   font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -778,7 +777,7 @@ select:focus-visible {
 .token-item {
   min-width: 0;
   padding: 10px 2px;
-  border-bottom: 1px solid rgb(255 255 255 / 6%);
+  border-bottom: 1px solid var(--ui-line);
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   gap: 9px;
@@ -795,7 +794,7 @@ select:focus-visible {
   border-radius: var(--ui-radius-control);
   display: grid;
   place-items: center;
-  color: #a3a6ad;
+  color: var(--ui-muted);
   background: var(--ui-raised);
 }
 
@@ -822,31 +821,31 @@ select:focus-visible {
 }
 
 .token-status-active {
-  color: #9bd2ae;
-  background: rgb(66 153 99 / 14%);
+  color: var(--ui-success);
+  background: var(--ui-success-soft);
 }
 
 .token-status-expired,
 .token-status-revoked {
-  color: #92969e;
-  background: rgb(255 255 255 / 6%);
+  color: var(--ui-muted);
+  background: var(--ui-hover);
 }
 
 .token-item p {
   margin: 4px 0 0;
-  color: #747981;
+  color: var(--ui-muted);
   font-size: 11px;
   line-height: 1.4;
 }
 
 .danger-icon-button {
-  color: #bd8181;
+  color: var(--ui-danger);
   background: transparent;
 }
 
 .danger-icon-button:hover:not(:disabled) {
-  color: #eea0a0;
-  background: rgb(199 78 78 / 10%);
+  color: var(--ui-danger-text);
+  background: var(--ui-danger-soft);
 }
 
 .danger-icon-button:disabled {
@@ -1231,7 +1230,7 @@ select:focus-visible {
 }
 
 .auth-offline-card p {
-  color: #aeb3bc;
+  color: var(--ui-muted);
 }
 
 .photo-private-people > div {
@@ -1262,7 +1261,7 @@ select:focus-visible {
 /* Shared small-screen surfaces, including account and authentication subpages. */
 @media (max-width: 720px) {
   :root {
-    background: #09090b;
+    background: var(--ui-mobile-bg);
   }
   button:focus-visible,
   a:focus-visible,
@@ -1271,7 +1270,7 @@ select:focus-visible {
     outline-color: var(--ui-accent);
   }
   .account-page {
-    background: #09090b;
+    background: var(--ui-mobile-bg);
     padding: 20px 16px 100px;
     gap: 20px;
   }
@@ -1292,8 +1291,8 @@ select:focus-visible {
   }
   .account-panel {
     border-radius: var(--ui-radius-panel);
-    background: #1c1c20;
-    border-color: rgb(255 255 255 / 10%);
+    background: var(--ui-mobile-panel);
+    border-color: var(--ui-line-strong);
   }
   .account-page {
     grid-auto-rows: max-content;
@@ -1313,7 +1312,7 @@ select:focus-visible {
     border-radius: var(--ui-radius-control);
     background: var(--ui-accent);
     border-color: var(--ui-accent);
-    color: #101827;
+    color: var(--ui-on-accent);
     font-weight: 500;
   }
   .primary-button:hover:not(:disabled) {
@@ -1330,7 +1329,7 @@ select:focus-visible {
     display: grid;
     place-items: center;
     padding: 28px 20px;
-    background: #09090b;
+    background: var(--ui-mobile-bg);
   }
   .auth-intro {
     display: none;
@@ -1340,8 +1339,8 @@ select:focus-visible {
     margin: 0;
     padding: 28px;
     border-radius: var(--ui-radius-panel);
-    background: #1c1c20;
-    border-color: rgb(255 255 255 / 12%);
+    background: var(--ui-mobile-panel);
+    border-color: var(--ui-line-strong);
   }
   .auth-card input,
   .account-panel input,
@@ -1365,10 +1364,10 @@ select:focus-visible {
   .photo-collections select {
     min-height: 42px;
     border-radius: var(--ui-radius-panel);
-    border-color: rgb(255 255 255 / 12%);
+    border-color: var(--ui-line-strong);
   }
   .photo-person-card {
-    background: #1c1c20;
+    background: var(--ui-mobile-panel);
     border-radius: var(--ui-radius-panel);
   }
 }

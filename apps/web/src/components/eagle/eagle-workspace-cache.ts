@@ -19,7 +19,8 @@ export type EagleLibraryView =
   | 'VECTOR_UNCLASSIFIED'
   | 'PROCESSING'
   | 'AGENT_REVIEW'
-  | 'ACCOUNT';
+  | 'ACCOUNT'
+  | 'APPEARANCE';
 
 // Normalized page IDs and their entities must have the same lifetime. Keep only
 // workspaces that still have a list in React Query; its existing GC bounds idle use.

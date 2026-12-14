@@ -582,7 +582,7 @@
 }
 .empty {
   padding: 28px;
-  border: 1px dashed rgb(255 255 255 / 10%);
+  border: 1px dashed var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
   color: var(--ui-muted);
   text-align: center;
@@ -595,12 +595,12 @@
   font-size: 11px;
 }
 .error {
-  color: #ffb6b9;
-  background: rgb(232 95 100 / 12%);
+  color: var(--ui-danger-text);
+  background: var(--ui-danger-soft);
 }
 .notice {
-  color: #9cdbb3;
-  background: rgb(73 182 117 / 12%);
+  color: var(--ui-success);
+  background: var(--ui-success-soft);
 }
 @media (max-width: 800px) {
   .tagCandidateGrid,
@@ -613,6 +613,6 @@
   .workspace {
     --accent: var(--ui-accent);
     padding: 20px 16px 100px;
-    background: #09090b;
+    background: var(--ui-mobile-bg);
   }
 }

@@ -997,6 +997,17 @@ describe('SekerEaglePage', () => {
     expect(screen.getByRole('navigation', { name: '素材库导航' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '设置' })).toBeInTheDocument();
     expect(screen.getByTestId('embedded-account-view')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: '设置功能' })).getByRole('button', {
+        name: '背景',
+      }),
+    );
+    expect(await screen.findByTestId('appearance-settings')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /浅色（Light）/ }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    fireEvent.click(screen.getByRole('radio', { name: /深色（Dark）/ }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('opens asset processing from the pending workspace', async () => {

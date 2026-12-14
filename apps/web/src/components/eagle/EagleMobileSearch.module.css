@@ -9,12 +9,12 @@
   margin: 0;
   border: 0;
   padding: max(14px, env(safe-area-inset-top)) 14px 24px;
-  color: #f4f4f6;
-  background: #000;
+  color: var(--ui-text);
+  background: var(--ui-mobile-bg);
   overflow: auto;
 }
 .dialog::backdrop {
-  background: #000;
+  background: var(--ui-mobile-bg);
 }
 .dialog header {
   display: flex;
@@ -30,8 +30,8 @@
   min-height: 46px;
   border-radius: 28px;
   padding: 0 16px;
-  background: #202023;
-  color: #88888f;
+  background: var(--ui-mobile-panel);
+  color: var(--ui-muted);
 }
 .dialog input {
   width: 100%;
@@ -41,7 +41,7 @@
   font-size: 15px;
   border: 0;
   outline: 0;
-  color: #f4f4f6;
+  color: var(--ui-text);
   background: transparent;
 }
 .dialog button {
@@ -91,10 +91,10 @@
 .suggestions button {
   min-height: 42px;
   padding: 8px 22px;
-  border: 0;
+  border: 1px solid var(--ui-line);
   border-radius: 24px;
-  color: #eeeef2;
-  background: #242426;
+  color: var(--ui-text);
+  background: var(--ui-mobile-panel);
   font-size: 15px;
 }
 .history {
@@ -110,7 +110,7 @@
   display: grid;
   gap: 12px;
   border: 0;
-  color: #eeeef2;
+  color: var(--ui-text);
   background: transparent;
   font-size: 14px;
   text-align: center;
@@ -121,8 +121,8 @@
   place-items: center;
   height: 84px;
   border-radius: 18px;
-  color: #666670;
-  background: #1c1c1f;
+  color: var(--ui-muted);
+  background: var(--ui-mobile-panel);
 }
 .content p {
   margin: 12px;

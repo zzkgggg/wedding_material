@@ -158,6 +158,11 @@ const EagleVectorWorkspace = lazy(() =>
 const EagleBatchPhotoEdit = lazy(() =>
   import('./EagleBatchPhotoEdit').then((module) => ({ default: module.EagleBatchPhotoEdit })),
 );
+const AppearanceSettings = lazy(() =>
+  import('../settings/AppearanceSettings').then((module) => ({
+    default: module.AppearanceSettings,
+  })),
+);
 
 interface SekerEaglePageProps {
   ownerId: string;
@@ -1900,6 +1905,7 @@ export function SekerEaglePage({
               activeView={libraryView}
               items={[
                 ...(accountView ? [{ view: 'ACCOUNT' as const, label: t('账号') }] : []),
+                { view: 'APPEARANCE', label: t('背景') },
                 { view: 'VECTOR_TAGS', label: t('人工标签推荐') },
               ]}
               onSelect={changeLibraryView}
@@ -1907,6 +1913,10 @@ export function SekerEaglePage({
           ) : null}
           {libraryView === 'ACCOUNT' ? (
             accountView
+          ) : libraryView === 'APPEARANCE' ? (
+            <AsyncViewBoundary>
+              <AppearanceSettings />
+            </AsyncViewBoundary>
           ) : libraryView === 'PROCESSING' ? (
             <AsyncViewBoundary>
               <EagleTaskCenter

@@ -568,6 +568,6 @@
   .section {
     --accent: var(--ui-accent);
     padding: 20px 16px 100px;
-    background: #09090b;
+    background: var(--ui-mobile-bg);
   }
 }

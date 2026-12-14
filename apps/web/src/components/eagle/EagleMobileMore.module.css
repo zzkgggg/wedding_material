@@ -4,14 +4,14 @@
   min-height: 0;
   overflow: auto;
   padding: 76px 22px 96px;
-  background: #09090b;
+  background: var(--ui-mobile-bg);
 }
 .identity {
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 22px 0 32px;
-  color: #eee;
+  color: var(--ui-text);
 }
 .identity > div {
   display: flex;
@@ -29,14 +29,14 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #929299;
+  color: var(--ui-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 .actions {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid #ffffff0b;
+  border-top: 1px solid var(--ui-line);
 }
 .actions > button {
   display: flex;
@@ -45,8 +45,8 @@
   min-height: 68px;
   padding: 0 8px;
   border: 0;
-  border-bottom: 1px solid #ffffff0b;
-  color: #efeff1;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-text);
   background: transparent;
   text-align: left;
   font-size: 16px;

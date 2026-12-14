@@ -19,7 +19,7 @@ function getWorkspaceSection(view: EagleLibraryView): EagleWorkspaceSection | nu
   if (view === 'MANUAL_TAGS') return 'TAGS';
   if (view === 'PROCESSING') return 'TASKS';
   if (view === 'VECTOR_REVIEW' || view === 'VECTOR_UNCLASSIFIED') return 'PENDING';
-  if (view === 'VECTOR_TAGS' || view === 'ACCOUNT') return 'SETTINGS';
+  if (view === 'VECTOR_TAGS' || view === 'ACCOUNT' || view === 'APPEARANCE') return 'SETTINGS';
   return null;
 }
 

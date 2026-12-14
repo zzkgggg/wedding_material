@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <script src="/theme-init.js"></script>
     <link rel="icon" type="image/svg+xml" href="/src/assets/seker-gallery-logo.svg" />
     <title>SekerGallery</title>
     <style>
@@ -12,6 +13,11 @@
         margin: 0;
         background: #111214;
         color: #ededee;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body {
+        background: #f5f6f8;
+        color: #16181d;
       }
       .boot {
         width: min(600px, 80vw);
@@ -23,6 +29,9 @@
         margin-bottom: 18px;
         border-radius: 8px;
         background: #25262a;
+      }
+      html[data-theme='light'] .boot span {
+        background: #e2e5ea;
       }
       .boot span:first-child {
         width: 36%;

@@ -9,14 +9,14 @@
 .dialog {
   width: min(960px, calc(100vw - 48px));
   max-height: calc(100dvh - 48px);
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-panel);
   display: grid;
   grid-template-rows: 58px minmax(0, 1fr) 54px;
   overflow: hidden;
-  color: #e7e9ec;
+  color: var(--ui-text);
   background: var(--ui-panel);
-  box-shadow: 0 28px 100px rgb(0 0 0 / 55%);
+  box-shadow: var(--ui-shadow-popover);
 }
 .dialog header {
   padding: 0 19px 0 20px;
@@ -47,14 +47,14 @@
 }
 .dialog h2 {
   margin: 0;
-  color: #eceef0;
+  color: var(--ui-text-strong);
   font-size: 15px;
   font-weight: 680;
   letter-spacing: 0.01em;
 }
 .headerCopy p {
   margin: 0;
-  color: #777d86;
+  color: var(--ui-muted);
   font-size: 11px;
 }
 .closeButton {
@@ -70,8 +70,8 @@
   cursor: pointer;
 }
 .closeButton:hover {
-  color: #c7cbd0;
-  background: rgb(255 255 255 / 6%);
+  color: var(--ui-text);
+  background: var(--ui-hover);
 }
 .body {
   padding: 16px 20px;
@@ -101,14 +101,14 @@
   border-radius: var(--ui-radius-panel);
   display: grid;
   gap: 14px;
-  background: rgb(255 255 255 / 2.5%);
+  background: var(--ui-panel);
 }
 .nameField {
   display: grid;
   gap: 7px;
 }
 .nameField > span {
-  color: #b9bdc4;
+  color: var(--ui-secondary);
   font-size: 12px;
   font-weight: 650;
 }
@@ -116,11 +116,11 @@
 .ratingField select {
   height: 36px;
   padding: 0 11px;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
   outline: 0;
-  color: #e5e7ea;
-  background: #0f1012;
+  color: var(--ui-text);
+  background: var(--ui-input);
 }
 .nameField input:focus {
   border-color: var(--ui-accent);
@@ -139,13 +139,13 @@
 }
 .sectionHeading h3 {
   margin: 0;
-  color: #d8dbe0;
+  color: var(--ui-text);
   font-size: 12px;
   font-weight: 680;
 }
 .sectionHeading p {
   margin: 4px 0 0;
-  color: #707680;
+  color: var(--ui-muted);
   font-size: 10px;
   line-height: 1.4;
 }
@@ -171,7 +171,6 @@
   border-radius: var(--ui-radius-control);
   outline: 0;
   color: var(--ui-accent-text);
-  color-scheme: dark;
   background: rgb(var(--ui-accent-rgb) / 8%);
   font-size: 10px;
   font-weight: 650;
@@ -181,8 +180,8 @@
   box-shadow: 0 0 0 3px rgb(var(--ui-accent-rgb) / 7%);
 }
 .optionalBadge {
-  color: #777d86;
-  background: rgb(255 255 255 / 5%);
+  color: var(--ui-muted);
+  background: var(--ui-hover);
 }
 .tagPickers {
   display: grid;
@@ -198,7 +197,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #aeb2b9;
+  color: var(--ui-secondary);
   font-size: 11px;
   font-weight: 700;
 }
@@ -215,7 +214,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #aeb2b8;
+  color: var(--ui-secondary);
   background: var(--ui-hover);
   cursor: pointer;
   font-size: 11px;
@@ -235,17 +234,16 @@
 .ratingField {
   display: grid;
   gap: 8px;
-  color: #aeb2b9;
+  color: var(--ui-secondary);
   font-size: 11px;
 }
 .ratingField select {
   width: 100%;
   height: 34px;
-  color-scheme: dark;
 }
 .secondaryGroup {
   padding-top: 13px !important;
-  border-top: 1px solid rgb(255 255 255 / 6%) !important;
+  border-top: 1px solid var(--ui-line) !important;
 }
 .secondaryGroup:first-of-type {
   padding-top: 0 !important;
@@ -257,10 +255,10 @@
 .error {
   margin: 0;
   padding: 9px 11px;
-  border: 1px solid rgb(233 140 140 / 22%);
+  border: 1px solid var(--ui-danger-border);
   border-radius: var(--ui-radius-control);
-  color: #e98c8c;
-  background: rgb(233 140 140 / 6%);
+  color: var(--ui-danger-text);
+  background: var(--ui-danger-soft);
   font-size: 11px;
 }
 .dialog footer {
@@ -273,7 +271,7 @@
   background: var(--ui-panel);
 }
 .conditionSummary {
-  color: #777d86;
+  color: var(--ui-muted);
   font-size: 10px;
 }
 .footerActions {
@@ -284,10 +282,10 @@
 .dialog footer button {
   height: 34px;
   padding: 0 13px;
-  border: 1px solid var(--ui-selected-tint);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
-  color: #bfc3c9;
-  background: #24262a;
+  color: var(--ui-secondary);
+  background: var(--ui-raised);
   cursor: pointer;
 }
 .dialog footer .primary {
@@ -333,28 +331,28 @@
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-panel);
 }
 .semanticPanel select {
   color: inherit;
-  background: var(--ui-panel);
+  background: var(--ui-input);
   padding: 9px;
-  border: 1px solid #474b52;
+  border: 1px solid var(--ui-border-strong);
   border-radius: var(--ui-radius-control);
 }
 .semanticPanel > button {
   justify-self: start;
   color: inherit;
-  background: #272a30;
-  border: 1px solid #474b52;
+  background: var(--ui-raised);
+  border: 1px solid var(--ui-border-strong);
   border-radius: var(--ui-radius-control);
   padding: 8px 12px;
   cursor: pointer;
 }
 .semanticPanel p {
   margin: 0;
-  color: #aeb4bf;
+  color: var(--ui-secondary);
   font-size: 12px;
 }
 .semanticPreview {
@@ -378,13 +376,13 @@
   background: rgb(var(--ui-accent-rgb) / 6%);
 }
 .searchPreset strong {
-  color: #e6e9ec;
+  color: var(--ui-text-strong);
   font-size: 12px;
   font-weight: 650;
 }
 .searchPreset p {
   margin: 0;
-  color: #9aa0a8;
+  color: var(--ui-muted);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -394,7 +392,7 @@
   border-radius: var(--ui-radius-control);
   display: grid;
   gap: 8px;
-  background: rgb(255 255 255 / 2%);
+  background: var(--ui-hover);
 }
 .semanticToggle {
   display: flex;
@@ -411,18 +409,18 @@
   gap: 3px;
 }
 .semanticToggle strong {
-  color: #d8dbe0;
+  color: var(--ui-text);
   font-size: 12px;
   font-weight: 650;
 }
 .semanticToggle small {
-  color: #7f858e;
+  color: var(--ui-muted);
   font-size: 10px;
   line-height: 1.45;
 }
 .semanticWarning {
   margin: 0 0 0 24px;
-  color: #d6a85a;
+  color: var(--ui-warning);
   font-size: 10px;
   line-height: 1.45;
 }

@@ -74,11 +74,11 @@
   z-index: 41;
   width: 190px;
   padding: 6px;
-  border: 1px solid rgb(255 255 255 / 11%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: var(--ui-radius-control);
-  color: #d7d9dd;
+  color: var(--ui-text);
   background: var(--ui-raised);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 42%);
+  box-shadow: var(--ui-shadow-popover);
 }
 .menuTitle {
   padding: 6px 7px 8px;
@@ -86,7 +86,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #9ca1a9;
+  color: var(--ui-muted);
   font-size: 11px;
 }
 .editAction {
@@ -98,14 +98,14 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #d7d9dd;
+  color: var(--ui-text);
   background: transparent;
   cursor: pointer;
   font-size: 11px;
 }
 .editAction:hover {
-  color: #fff;
-  background: var(--ui-line);
+  color: var(--ui-text-strong);
+  background: var(--ui-hover);
 }
 .editAction:disabled {
   opacity: 0.5;
@@ -120,14 +120,14 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #d7d9dd;
+  color: var(--ui-text);
   background: transparent;
   cursor: pointer;
   font-size: 11px;
 }
 .deleteAction:hover:not(:disabled) {
-  color: #ff9a9a;
-  background: rgb(227 93 106 / 14%);
+  color: var(--ui-danger-text);
+  background: var(--ui-danger-soft);
 }
 .deleteAction:disabled {
   opacity: 0.5;
@@ -147,17 +147,17 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #c8cbd0;
+  color: var(--ui-secondary);
   background: transparent;
   cursor: pointer;
   font-size: 11px;
 }
 .palette button:hover {
-  color: #fff;
-  background: var(--ui-line);
+  color: var(--ui-text-strong);
+  background: var(--ui-hover);
 }
 .palette button[aria-checked='true'] {
-  color: #fff;
+  color: var(--ui-text-strong);
   background: rgb(var(--ui-accent-rgb) / 11%);
 }
 .palette button:disabled {
@@ -168,7 +168,7 @@
   width: 11px;
   height: 11px;
   margin: 0;
-  border: 1px solid rgb(255 255 255 / 16%);
+  border: 1px solid var(--ui-line-strong);
   border-radius: 50%;
   flex: 0 0 auto;
   background: var(--palette-color);

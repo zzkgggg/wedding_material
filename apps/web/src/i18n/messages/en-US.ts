@@ -1680,4 +1680,17 @@ export const enUS = {
   '上传者：{{value1}}': 'Uploader: {{value1}}',
   仅上传者本人或管理员可删除: 'Only the uploader or an admin can delete this asset',
   '只能删除或清理自己上传的素材。': 'You can only delete or purge assets you uploaded.',
+  背景: 'Background',
+  背景模式: 'Background mode',
+  '深色（Dark）': 'Dark',
+  '浅色（Light）': 'Light',
+  默认: 'Default',
+  '切换网页界面的浅色或深色背景，设置会保存在当前浏览器并立即生效。':
+    'Switch between light and dark backgrounds for the web interface. Saved in this browser and applied immediately.',
+  '查看器大图预览仍保留深色底衬，避免影响图片色彩判断。':
+    'Full-size image viewer keeps a dark backdrop so colour judgement stays accurate.',
+  '低眩光深石墨界面，突出素材色彩与光影细节。':
+    'Low-glare dark graphite workspace that puts asset colour and tonal detail first.',
+  '明亮中性画廊底色，适合日间浏览与方案对照。':
+    'Bright neutral studio gallery backdrop suited for daytime browsing and layout review.',
 } as const;
