@@ -53,3 +53,12 @@ USER node
 # Check the compiled entry dependency in the actual runtime filesystem.
 RUN node -e "require('./apps/api/dist/eagle/eagle-edit-request-body.js')"
 CMD ["node", "apps/api/dist/main.js"]
+
+# The dedicated inbox image is the only runtime that needs the Cloudflare CLI.
+FROM runtime AS wedding
+USER root
+RUN npm install -g cf@1.1.0 && npm cache clean --force
+USER node
+CMD ["node","apps/api/dist/wedding-worker.js"]
+
+FROM runtime AS api

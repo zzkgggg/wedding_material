@@ -1641,3 +1641,122 @@ model EagleDuplicateGroup {
  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
  @@id([ownerId, libraryMode, signature])
 }
+
+model WeddingAccessGrant {
+  ownerId String
+  userId String
+  @@id([ownerId, userId])
+}
+
+model WeddingAgentSettings {
+  ownerId String @id
+  providers Json @default("[]")
+  workerAt DateTime?
+  codexOnline Boolean @default(false)
+  syncReady Boolean @default(false)
+  compatibleReady Boolean @default(false)
+}
+
+model WeddingProject {
+  id String @id @default(uuid())
+  ownerId String
+  name String
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  surveys WeddingQuestionnaire[]
+  outlines WeddingOutline[]
+  runs WeddingRun[]
+  @@index([ownerId, updatedAt])
+}
+
+model WeddingQuestionnaire {
+  id String @id @default(uuid())
+  ownerId String
+  key String
+  submission String
+  etag String
+  name String
+  submittedAt DateTime
+  attachmentCount Int
+  revision String
+  projectId String?
+  project WeddingProject? @relation(fields: [projectId], references: [id])
+  snapshots WeddingSnapshot[]
+  @@unique([ownerId,key])
+  @@unique([ownerId,submission])
+  @@index([ownerId,submittedAt])
+  @@index([projectId])
+}
+
+// A submission revision owns the ordered answers and attachment index atomically.
+model WeddingSnapshot {
+  id String @id
+  surveyId String
+  survey WeddingQuestionnaire @relation(fields:[surveyId], references:[id])
+  createdAt DateTime @default(now())
+  etag String
+  archive String
+  answers Json
+  attachments WeddingAttachment[]
+  @@index([surveyId])
+}
+
+model WeddingAttachment {
+  id String @id
+  snapshotId String
+  snapshot WeddingSnapshot @relation(fields:[snapshotId], references:[id])
+  path String
+  offset Int
+  size Int
+  allowed Boolean
+  image Boolean
+  preview String?
+  @@index([snapshotId])
+}
+
+model WeddingOutline {
+  projectId String
+  project WeddingProject @relation(fields:[projectId], references:[id])
+  version Int
+  basis String
+  provider Json
+  tree Json
+  evidence Json
+  actorId String
+  createdAt DateTime @default(now())
+  @@id([projectId,version])
+}
+
+// DISCUSS runs are also the immutable node conversation and proposal log.
+model WeddingRun {
+  id String @id @default(uuid())
+  ownerId String
+  actorId String
+  authVersion Int
+  projectId String?
+  project WeddingProject? @relation(fields:[projectId], references:[id])
+  nodeId String?
+  kind String
+  workflow String @default("interview-v1")
+  state String @default("QUEUED")
+  stage String @default("排队中")
+  lockKey String? @unique
+  lease String?
+  expiresAt DateTime?
+  baseVersion Int @default(0)
+  basis String @default("")
+  provider Json @default("{}")
+  message String?
+  checkpoint Json @default("{}")
+  result Json @default("{}")
+  error String?
+  appliedVersion Int?
+  createdAt DateTime @default(now())
+  startedAt DateTime?
+  finishedAt DateTime?
+  updatedAt DateTime @updatedAt
+  @@index([state,expiresAt,createdAt])
+  @@index([ownerId,kind,createdAt])
+  @@index([projectId,nodeId,createdAt])
+}

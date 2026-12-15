@@ -63,7 +63,12 @@ const backgroundApiClasses = new Map([
   ['apps/api/src/eagle/eagle-upload-recovery.service.ts', 'EagleUploadRecoveryService'],
 ]);
 // A rule whose target disappears must fail, never pass by skipping.
+const weddingController = 'apps/api/src/wedding/wedding.controller.ts';
 const requiredSources = [
+  weddingController,
+  'apps/api/src/wedding-worker.ts',
+  'apps/api/src/wedding/workflow.ts',
+  'apps/api/src/wedding/sync.ts',
   schemaFile,
   eagleModule,
   executor,
@@ -422,6 +427,21 @@ export function checkLibrarySharing(sources, tests = new Map()) {
     checkRetiredClients(file, tree, report);
     checkDatabaseBatchBudget(file, tree, report);
     checkOperationsBackground(file, tree, report);
+    if (file === weddingController || file === 'apps/api/src/app.module.ts')
+      walk(tree, (node) => {
+        const spec = dependency(node);
+        if (
+          (spec &&
+            ts.isStringLiteral(spec) &&
+            /(?:^|\/)(?:wedding-worker|sync|workflow|providers)$/.test(spec.text)) ||
+          (ts.isCallExpression(node) && node.expression.getText(tree) === 'setInterval')
+        )
+          report(
+            file,
+            'wedding-process',
+            'Wedding jobs and model transports belong in the independent worker.',
+          );
+      });
     checkInheritedControllers(file, tree, report);
     if (file.startsWith('apps/web/src/') || file.startsWith('packages/library-core/src/'))
       walk(tree, (node) => {

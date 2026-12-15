@@ -1,19 +1,21 @@
 # 进程与执行宿主（Process map）
 
-> 状态：现行 | 核验日期：2026-12-13
+> 状态：现行 | 核验日期：2026-12-15 | 对应提交：基于 `36458555` 的 STEP 01 变更
 >
 > 本文说明代码里的各个进程、入口和职责边界。部署与启停步骤见
 > [operations-runbook](operations-runbook.md)。
 
-| 进程           | 代码入口                                   | 运行位置                                           | 启动 / 更新                                                          | 负责                                                                                   | 不负责                                               |
-| -------------- | ------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| API            | `apps/api/src/main.ts`                     | Compose `api`                                      | 构建 API 镜像；本地 `npm run start:dev --workspace @sekereagle/api`  | 认证、owner 隔离、查询、上传受理、任务查询、agent 申请读取与提交                       | 不领取媒体任务、不跑后台轮询、不解码整份原图         |
-| operations     | `apps/api/src/asset-operation-executor.ts` | Compose `operations`（同 API 镜像，独立进程）      | `npm run start:operations --workspace @sekereagle/api`               | 用户批量操作、上传终结、恢复、维护、查重、整理审批的审批执行（`LIBRARY_AGENT_*` 命令） | 不提供 HTTP；不执行媒体渲染                          |
-| share-renderer | `apps/api/src/library-share-renderer.ts`   | Compose `share-renderer`（同 API 镜像，独立进程）  | `node apps/api/dist/library-share-renderer.js`                       | 领取 `LibraryShareRender` 分享图任务；解码/编码并发布永久 `SHARE_JPEG` 衍生图          | 不提供 HTTP；不处理常规图库媒体任务                  |
-| library-reader | `apps/api/src/library-reader.ts`           | 可选 Compose `library-reader`                      | 叠加 `deploy/docker-compose.library-reader.yml`；内部端口 3001       | 可重建的内存读取投影；智能文件夹、语义与颜色等筛选分页                                 | 不拥有业务写入、不跑模型                             |
-| worker         | `apps/worker/src/main.ts`                  | Compose `worker`                                   | 构建 worker 镜像；支持 `EAGLE_PROCESSING_JOB_KINDS` 按需裁剪任务清单 | 领取缩略图、预览、成片、探测、颜色、金字塔、视频、向量、编辑成片、清理任务             | 不改写已提交的业务事实；不提供 HTTP                  |
-| CUDA 向量宿主  | `services/cuda-embedding/sekereagle_cuda`  | 可选独立 GPU 宿主                                  | 配置 `MLX_EMBEDDING_URL` 与 `MLX_EMBEDDING_TOKEN`                    | API 文字搜索与 worker `GENERATE_EMBEDDING` 的图片/文字向量                             | 不持有数据库/S3 凭据、不领取业务队列、不解码库内原图 |
-| gateway / web  | `deploy/docker-compose.yml`、`apps/web`    | Compose `gateway`、`web`（可选叠加 `cloudflared`） | `npm run deploy` 或 `npm run deploy:cloudflare`                      | 同源反向代理、静态网页与 Cloudflare Tunnel 接入                                        | 不承载业务规则                                       |
+| 进程            | 代码入口                                   | 运行位置                                           | 启动 / 更新                                                          | 负责                                                                                   | 不负责                                               |
+| --------------- | ------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| API             | `apps/api/src/main.ts`                     | Compose `api`                                      | 构建 API 镜像；本地 `npm run start:dev --workspace @sekereagle/api`  | 认证、owner 隔离、查询、上传受理、任务查询、agent 申请读取与提交                       | 不领取媒体任务、不跑后台轮询、不解码整份原图         |
+| wedding-worker  | `apps/api/src/wedding-worker.ts`           | 可选 Compose `wedding-worker`                      | [独立叠加文件](wedding-agent.md#配置与启用)                          | 领取 SYNC、GENERATE、DISCUSS，校验授权和租约，读 R2，写私有原件与大纲                  | 不领取图库任务，不将问卷发布为素材                   |
+| 婚策 Mac 执行器 | `scripts/wedding/codex-runner.mjs`         | 已登录 Codex 的 Mac                                | `node scripts/wedding/codex-runner.mjs`                              | 通过本地令牌领取单次结构化调用                                                         | 不持有数据库或收件凭据                               |
+| operations      | `apps/api/src/asset-operation-executor.ts` | Compose `operations`（同 API 镜像，独立进程）      | `npm run start:operations --workspace @sekereagle/api`               | 用户批量操作、上传终结、恢复、维护、查重、整理审批的审批执行（`LIBRARY_AGENT_*` 命令） | 不提供 HTTP；不执行媒体渲染                          |
+| share-renderer  | `apps/api/src/library-share-renderer.ts`   | Compose `share-renderer`（同 API 镜像，独立进程）  | `node apps/api/dist/library-share-renderer.js`                       | 领取 `LibraryShareRender` 分享图任务；解码/编码并发布永久 `SHARE_JPEG` 衍生图          | 不提供 HTTP；不处理常规图库媒体任务                  |
+| library-reader  | `apps/api/src/library-reader.ts`           | 可选 Compose `library-reader`                      | 叠加 `deploy/docker-compose.library-reader.yml`；内部端口 3001       | 可重建的内存读取投影；智能文件夹、语义与颜色等筛选分页                                 | 不拥有业务写入、不跑模型                             |
+| worker          | `apps/worker/src/main.ts`                  | Compose `worker`                                   | 构建 worker 镜像；支持 `EAGLE_PROCESSING_JOB_KINDS` 按需裁剪任务清单 | 领取缩略图、预览、成片、探测、颜色、金字塔、视频、向量、编辑成片、清理任务             | 不改写已提交的业务事实；不提供 HTTP                  |
+| CUDA 向量宿主   | `services/cuda-embedding/sekereagle_cuda`  | 可选独立 GPU 宿主                                  | 配置 `MLX_EMBEDDING_URL` 与 `MLX_EMBEDDING_TOKEN`                    | API 文字搜索与 worker `GENERATE_EMBEDDING` 的图片/文字向量                             | 不持有数据库/S3 凭据、不领取业务队列、不解码库内原图 |
+| gateway / web   | `deploy/docker-compose.yml`、`apps/web`    | Compose `gateway`、`web`（可选叠加 `cloudflared`） | `npm run deploy` 或 `npm run deploy:cloudflare`                      | 同源反向代理、静态网页与 Cloudflare Tunnel 接入                                        | 不承载业务规则                                       |
 
 ## 退役能力在代码中的形态
 

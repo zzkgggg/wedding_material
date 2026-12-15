@@ -101,3 +101,33 @@ settings inspected in Eagle 4.0 Build 23. Local changes are module export, type 
 local-variable scoping, removal of unused arguments and formatting. Upstream: https://github.com/olivierlesnicki/quantize.
 Complete license: `third-party/color-search/quantize-LICENSE.txt`.
 Eagle's application UI and proprietary filter source are not redistributed.
+
+## Wedding workspace
+
+[elkjs](https://github.com/kieler/elkjs) is distributed under the Eclipse Public License 2.0.
+The corresponding source is available from the upstream repository at the version in package-lock.json.
+The optional wedding worker includes [Cloudflare cf 1.1.0](https://github.com/cloudflare/cf) under MIT OR Apache-2.0.
+
+React Flow (@xyflow/react)
+
+MIT License
+
+Copyright (c) 2019-2025 webkid GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

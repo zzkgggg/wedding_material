@@ -26,9 +26,9 @@ const WorkspaceHomePage = lazy(() =>
     default: module.WorkspaceHomePage,
   })),
 );
-const WeddingAgentPlaceholderPage = lazy(() =>
-  import('./components/studio/WeddingAgentPlaceholderPage').then((module) => ({
-    default: module.WeddingAgentPlaceholderPage,
+const WeddingPage = lazy(() =>
+  import('./components/wedding/WeddingPage').then((module) => ({
+    default: module.WeddingPage,
   })),
 );
 const StudioSettingsPage = lazy(() =>
@@ -403,10 +403,7 @@ export function App() {
             </AsyncViewBoundary>
           ) : route === 'AGENT' ? (
             <AsyncViewBoundary>
-              <WeddingAgentPlaceholderPage
-                onBackHome={() => handleNavigate('HOME')}
-                onOpenLibrary={() => openLibrary('ACTIVE')}
-              />
+              <WeddingPage onBackHome={() => handleNavigate('HOME')} />
             </AsyncViewBoundary>
           ) : route === 'SETTINGS' ? (
             <AsyncViewBoundary>

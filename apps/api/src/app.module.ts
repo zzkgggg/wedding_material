@@ -1,3 +1,4 @@
+import { WeddingModule } from './wedding/wedding.controller';
 import { WorkspaceChangesController } from './workspace-changes.controller';
 import { WorkspaceChangesService } from './workspace-changes.service';
 import { CspReportController } from './security/csp-report.controller';
@@ -17,6 +18,7 @@ import { StorageModule } from './storage/storage.module';
     PrismaModule,
     StorageModule,
     AuthModule,
+    WeddingModule,
     EagleModule,
     HealthModule,
   ],

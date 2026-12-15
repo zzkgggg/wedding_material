@@ -1,10 +1,10 @@
 # 路由映射（Route map）
 
-> 状态：现行 | 核验日期：2026-12-13 | 对应提交：`5b765119`
+> 状态：现行 | 核验日期：2026-12-15 | 对应提交：基于 `36458555` 的 STEP 01 变更
 
 ## 一句话
 
-产品只有一个图库：所有业务路由都在 `/api/eagle`（素材库）及认证／健康等支撑前缀下。
+产品只有一个素材图库，使用 `/api/eagle`。婚策工作区使用独立的 `/api/wedding`。
 `/photos`、`/api/photos` 前缀与空继承控制器已随照片图库删除；门禁规则
 `retired-photo-library` 与 `inherited-controllers` 拒绝它们回来（见
 [library-sharing-gate](library-sharing-gate.md)）。
@@ -60,3 +60,12 @@
 - 新增端点时检查可见性、owner、私密和版本守卫；写入口必须复用 operations 队列。
 - gateway `deploy/gateway/nginx.conf` 不含 `/api/photos`；媒体内容路径走 `/api/eagle/assets/...`。
 - `npm run architecture:check` 与 `npm run test:architecture` 覆盖退役路由字符串、能力登记和依赖方向。
+
+## 婚策工作区
+
+网页入口 `/agent`，控制器 `apps/api/src/wedding/wedding.controller.ts`，以下路径基于 `/api/wedding`。契约见 `packages/contracts/openapi.json`。仅浏览器会话，写操作校验来源。访问范围与版本冲突策略见[婚策工作区](wedding-agent.md)。
+
+- 收件使用 `POST sync`、`GET questionnaires`、`GET questionnaires/:id` 和 `GET attachments/:id`。
+- 项目使用 `GET/POST projects`、`PUT projects/:id/questionnaires`。项目下的 `inputs`、`outline`、`versions` 支持 GET，`generate`、`restore` 支持 POST。
+- 节点使用 `GET nodes/:id/messages`、`PATCH nodes/:id`、`POST nodes/:id/discuss`、`POST suggestions/:id/apply`。任务使用 `GET runs/:id` 和 `POST runs/:id/retry`。
+- 管理员维护 `GET/PUT access` 和 `GET/PUT providers`，授权成员可读模型配置。

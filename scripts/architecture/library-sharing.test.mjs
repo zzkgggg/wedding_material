@@ -429,3 +429,15 @@ test('operations host must assemble the one library and its maintenance before s
   ])
     rejectsMutation(executor, mutate, 'operations-background-host');
 });
+
+test('wedding HTTP cannot start job processing, and moving the worker requires registration', () => {
+  const worker = 'apps/api/src/wedding-worker.ts';
+  const sources = new Map(baseline);
+  sources.delete(worker);
+  assert.ok(has(check(sources), 'required-source', worker));
+  rejectsMutation(
+    'apps/api/src/wedding/wedding.controller.ts',
+    (s) => s + "\nimport './workflow';",
+    'wedding-process',
+  );
+});

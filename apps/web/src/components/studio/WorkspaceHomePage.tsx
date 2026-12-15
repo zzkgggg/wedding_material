@@ -159,7 +159,7 @@ export function WorkspaceHomePage({
               </div>
             </div>
             <div className={styles.cardFooter}>
-              <span className={styles.phaseBadge}>{t('专项开发中')}</span>
+              <span className={styles.phaseBadge}>{t('访谈大纲')}</span>
               <button type="button" className={styles.cardAction} onClick={onOpenAgent}>
                 {t('进入婚策 Agent')}
                 <IconArrowRight size={15} aria-hidden="true" />
@@ -175,7 +175,7 @@ export function WorkspaceHomePage({
               <p>{t('按新人项目沉淀问卷、访谈大纲与落地元素设计图，随时接着上次进度继续推进。')}</p>
             </div>
             <button type="button" className="quiet-button" onClick={onOpenAgent}>
-              {t('查看 Agent 规划')}
+              {t('进入婚策 Agent')}
             </button>
           </div>
 
@@ -189,26 +189,6 @@ export function WorkspaceHomePage({
                 </div>
               </div>
             ))}
-          </div>
-
-          <div className={styles.emptyProjects} role="status">
-            <div>
-              <strong>{t('还没有进行中的新人策划案')}</strong>
-              <p>
-                {t(
-                  '婚策 Agent 上线后，每对新人的问卷进度、访谈大纲与元素设计图都会集中展示在这里。现在可以先在素材库沉淀婚礼参考素材。',
-                )}
-              </p>
-            </div>
-            <div className={styles.emptyActions}>
-              <button
-                type="button"
-                className="quiet-button"
-                onClick={() => onOpenLibrary('ACTIVE')}
-              >
-                {t('去素材库整理参考')}
-              </button>
-            </div>
           </div>
         </section>
       </div>

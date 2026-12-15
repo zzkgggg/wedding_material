@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import {
   AbortMultipartUploadCommand,
@@ -184,6 +185,18 @@ export class ObjectStorageService implements OnModuleDestroy {
         throw new ServiceUnavailableException('对象存储暂时不可用，请稍后重试。');
       throw error;
     }
+  }
+
+  async putStream(key: string, body: Readable, length: number, contentType: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentLength: length,
+        ContentType: contentType,
+      }),
+    );
   }
 
   async putObject(key: string, body: Buffer, contentType: string): Promise<void> {

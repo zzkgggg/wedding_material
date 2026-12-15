@@ -1,0 +1,772 @@
+.yw {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-size: 13px;
+  color: var(--ui-text);
+  background: var(--ui-bg);
+  line-height: 1.6;
+}
+.yw * {
+  box-sizing: border-box;
+}
+.yw :is(h1, h2, h3, h4, p) {
+  margin: 0;
+}
+.yw h1 {
+  font-size: 27px;
+  letter-spacing: -0.03em;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.yw h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.yw h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+}
+.yw h4 {
+  font-size: 14px;
+  margin: 18px 0 8px;
+}
+.yw p {
+  color: var(--ui-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.yw small,
+.yw-meta {
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+.yw hr {
+  border: 0;
+  border-top: 1px solid var(--ui-line);
+  margin: 22px 0;
+}
+.yw button:not(.react-flow__controls-button),
+.yw a {
+  border: 1px solid var(--ui-line-strong);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  border-radius: var(--ui-radius-control);
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 7px 11px;
+  font-weight: 500;
+  min-height: 32px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.yw button:hover:not(:disabled),
+.yw a:hover {
+  background: var(--ui-hover-surface);
+  border-color: var(--ui-border-strong);
+}
+.yw button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.yw button.yw-primary {
+  color: var(--ui-on-accent);
+  border-color: transparent;
+  background: var(--ui-accent);
+  font-weight: 600;
+}
+.yw button.yw-primary:hover:not(:disabled) {
+  background: var(--ui-accent-hover);
+}
+.yw button.picked {
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  border-color: var(--ui-line-strong);
+}
+.yw input:not([type='checkbox']),
+.yw textarea,
+.yw select {
+  width: 100%;
+  min-width: 0;
+  background: var(--ui-input);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-control);
+  font: inherit;
+  padding: 7px 10px;
+  line-height: 1.5;
+}
+.yw :is(button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+.yw textarea {
+  resize: vertical;
+  display: block;
+}
+.yw select {
+  width: auto;
+  max-width: 100%;
+  cursor: pointer;
+}
+.yw input[type='checkbox'] {
+  accent-color: var(--ui-accent);
+}
+.yw-row,
+.yw-meta,
+.yw-user,
+.yw-actions,
+.yw-hero,
+.yw-tabs,
+.yw-stages,
+.yw-error,
+.yw-progress,
+.yw-workbar,
+.yw-mobile,
+.yw-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.yw-error,
+.yw-progress {
+  padding: 9px 18px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  font-size: 13px;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+.yw-error {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger-text);
+}
+.yw-inbox {
+  width: min(1180px, 100%);
+  margin: auto;
+  padding: 36px 32px 80px;
+}
+.yw-hero,
+.yw-meta,
+.yw-user {
+  justify-content: space-between;
+}
+.yw-hero {
+  align-items: flex-end;
+  gap: 18px;
+}
+.yw-kicker,
+.yw-subtitle,
+.yw-stages span {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ui-accent-text);
+  letter-spacing: 0.1em;
+}
+.yw-kicker {
+  margin-bottom: 6px;
+}
+.yw-stages {
+  margin: 20px 0 30px;
+  gap: 32px;
+  color: var(--ui-muted);
+  border-bottom: 1px solid var(--ui-line);
+}
+.yw-stages > * {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+.yw-stages strong {
+  border-bottom: 2px solid var(--ui-accent);
+  color: var(--ui-text);
+}
+.yw-stages div span {
+  color: inherit;
+}
+.yw-actions {
+  gap: 12px;
+}
+.yw-tabs {
+  gap: 3px;
+  margin-right: auto;
+  padding: 3px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-line);
+  border-radius: 7px;
+}
+.yw .yw-tabs button {
+  border-color: transparent;
+  color: var(--ui-muted);
+  min-height: 30px;
+  padding: 5px 12px;
+}
+.yw .yw-tabs button.picked {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+.yw-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--ui-muted);
+  width: 250px;
+}
+.yw-search svg {
+  position: absolute;
+  left: 10px;
+}
+.yw .yw-search input {
+  padding-left: 32px;
+}
+.yw-meta {
+  padding: 15px 0;
+}
+.yw-meta i {
+  display: inline-block;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--ui-muted);
+  margin-right: 7px;
+}
+.yw-meta i.online {
+  background: var(--ui-success);
+}
+.yw-table {
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ui-panel);
+  margin-bottom: 15px;
+}
+.yw-line {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 0.8fr 1.3fr 1fr 174px;
+  align-items: center;
+  gap: 10px;
+  padding: 17px 20px;
+  color: var(--ui-secondary);
+  border-top: 1px solid var(--ui-line);
+}
+.yw-line > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.yw-line:hover {
+  background: var(--ui-hover);
+}
+.yw-heading,
+.yw-heading:hover {
+  background: var(--ui-raised);
+  color: var(--ui-muted);
+  font-size: 12px;
+  padding-block: 11px;
+  border-top: 0;
+}
+.yw-heading span:last-child {
+  text-align: right;
+  padding-right: 12px;
+}
+.yw-line .yw-row {
+  justify-content: flex-end;
+}
+.yw .yw-line .yw-row button {
+  font-size: 12px;
+}
+.yw button.yw-name,
+.yw button.yw-link {
+  padding: 0;
+  justify-content: flex-start;
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+.yw button.yw-name {
+  font-size: 14px;
+  font-weight: 600;
+  gap: 10px;
+}
+.yw button.yw-link {
+  color: var(--ui-accent-text);
+}
+.yw-name > span,
+.yw-sources button > span {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  width: 32px;
+  flex: none;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-text);
+  border-radius: 50%;
+  font-size: 13px;
+}
+.yw-name svg {
+  color: var(--ui-muted);
+  flex: none;
+}
+.yw-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  font-size: 11px;
+  border-radius: 20px;
+  background: var(--ui-raised);
+}
+.yw-pill.ready {
+  color: var(--ui-success);
+  background: var(--ui-success-soft);
+}
+.yw-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 50px 20px;
+  gap: 12px;
+  min-height: 240px;
+  color: var(--ui-muted);
+}
+.yw-empty h2 {
+  color: var(--ui-text);
+}
+.yw-empty p {
+  max-width: 330px;
+}
+.yw-dialog {
+  width: min(490px, 95vw);
+  max-height: 90dvh;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line-strong);
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  box-shadow: 0 24px 80px #0004;
+  margin: auto;
+}
+.yw-dialog.large {
+  width: min(810px, 95vw);
+}
+.yw-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.yw-dialog::backdrop {
+  background: rgb(8 10 13 / 55%);
+}
+.yw-dialog header {
+  padding: 13px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--ui-line);
+}
+.yw-dialog header button {
+  border: none;
+  padding: 4px;
+}
+.yw-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.yw-content > p,
+.yw-content > label,
+.yw-content > .yw-row,
+.yw-content > input {
+  display: flex;
+  margin-bottom: 14px;
+}
+.yw-content > label:not(.yw-user) {
+  flex-direction: column;
+  gap: 6px;
+}
+.yw-content pre {
+  font: inherit;
+  white-space: pre-wrap;
+  line-height: 2;
+}
+.yw-field,
+.yw-answer {
+  border: 1px solid var(--ui-line);
+  padding: 14px;
+  border-radius: 7px;
+  background: var(--ui-bg);
+  margin: 10px 0;
+  display: grid;
+  gap: 10px;
+}
+.yw-field .yw-row input:not([type='checkbox']) {
+  flex: 1;
+}
+.yw-field label select {
+  margin-left: 10px;
+}
+.yw-user {
+  padding: 10px;
+  border-bottom: 1px solid var(--ui-line);
+}
+.yw-options {
+  max-height: 240px;
+  display: grid;
+  overflow: auto;
+  margin: 10px 0;
+  gap: 5px;
+}
+.yw-options button {
+  justify-content: flex-start;
+}
+.yw-chapters {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.yw-target .yw-answer {
+  border-color: var(--ui-accent);
+}
+.yw-answer {
+  gap: 2px;
+}
+.yw-answer span {
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.yw-answer small {
+  color: var(--ui-warning);
+}
+.yw-answer p {
+  color: var(--ui-text);
+  font-size: 14px;
+}
+.yw-image img {
+  max-width: 200px;
+  max-height: 160px;
+}
+.yw-full {
+  max-width: 100%;
+  margin: auto;
+  display: block;
+}
+.yw-work {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+.yw-workbar {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-panel);
+}
+.yw-workbar h2 {
+  flex: 1;
+  margin: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yw-columns {
+  display: grid;
+  grid-template-columns: 204px minmax(0, 1fr) clamp(300px, 24vw, 370px);
+  min-height: 0;
+  flex: 1;
+  position: relative;
+}
+.yw-columns aside {
+  background: var(--ui-panel);
+  padding: 19px 16px;
+  overflow: auto;
+  min-width: 0;
+}
+.yw-sources {
+  border-right: 1px solid var(--ui-line);
+}
+.yw-subtitle {
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.yw-sources button {
+  width: 100%;
+  margin-bottom: 9px;
+  font-size: 12px;
+}
+.yw-sources button:has(span) {
+  text-align: left;
+  justify-content: flex-start;
+  padding: 10px 8px;
+  gap: 8px;
+}
+.yw-sources button div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.yw-sources button small {
+  display: block;
+  font-size: 11px;
+  margin-top: 4px;
+}
+.yw-step {
+  line-height: 32px;
+  color: var(--ui-muted);
+}
+.yw-step.done {
+  color: var(--ui-secondary);
+}
+.yw-step span {
+  display: inline-block;
+  width: 22px;
+}
+.yw-step.done span {
+  color: var(--ui-success);
+}
+.yw-map {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.yw-toolbar {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 5;
+  background: var(--ui-bg);
+  border-radius: 6px;
+  padding-right: 6px;
+}
+.yw-map .react-flow {
+  --xy-controls-button-background-color: var(--ui-panel);
+  --xy-controls-button-color: var(--ui-secondary);
+  --xy-controls-button-background-color-hover: var(--ui-raised);
+  --xy-controls-button-border-color: var(--ui-line-strong);
+}
+.yw-map .react-flow__node.yw-node {
+  padding: 8px 11px;
+  text-align: left;
+  width: 174px;
+  height: 78px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-line-strong);
+  color: var(--ui-text);
+  border-radius: 9px;
+  box-shadow: 0 2px 6px #0001;
+}
+.yw-map .react-flow__node.yw-node:is(.topic, .root) {
+  background: var(--ui-raised);
+}
+.yw-map .react-flow__node.yw-node.chosen {
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+.yw-node div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.yw-node strong {
+  font-size: 14px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.yw .yw-fold {
+  padding: 1px;
+  min-height: 19px;
+  color: var(--ui-accent-text);
+}
+.yw-node .react-flow__handle {
+  background: var(--ui-accent);
+  border: 0;
+  width: 6px;
+  height: 6px;
+}
+.yw-list {
+  padding: 62px 14px 20px;
+  height: 100%;
+  overflow: auto;
+}
+.yw-list > div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin: 4px 0;
+}
+.yw-list button {
+  text-align: left;
+}
+.yw-inspector {
+  border-left: 1px solid var(--ui-line);
+  overflow-wrap: anywhere;
+}
+.yw-inspector p {
+  margin-bottom: 12px;
+}
+.yw-inspector .yw-question {
+  color: var(--ui-text);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.yw-inspector button {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.yw button.yw-fact {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 10px;
+  margin: 8px 0;
+  background: var(--ui-bg);
+  line-height: 1.65;
+}
+.yw-fact small {
+  display: block;
+  margin-bottom: 6px;
+}
+.yw-message {
+  margin-bottom: 18px;
+  white-space: pre-wrap;
+}
+.yw-message > p,
+.yw-message details {
+  padding: 11px;
+  background: var(--ui-accent-soft);
+  border-radius: 7px;
+  margin: 10px 0;
+}
+.yw summary {
+  cursor: pointer;
+  color: var(--ui-accent-text);
+}
+.yw-composer {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  margin-top: 14px;
+}
+.yw-mobile,
+.yw button.yw-hide {
+  display: none;
+}
+@media (max-width: 930px) {
+  .yw-inbox {
+    padding: 20px 16px;
+  }
+  .yw .yw-line {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 14px;
+  }
+  .yw-line .yw-row {
+    grid-column: 1/-1;
+  }
+  .yw-line > time {
+    text-align: right;
+  }
+  .yw-heading {
+    display: none;
+  }
+  .yw-workbar {
+    padding: 9px;
+    gap: 5px;
+  }
+  .yw-workbar h2 {
+    flex: 1 1 53%;
+    margin: 0;
+    font-size: 15px;
+  }
+  .yw-workbar button,
+  .yw-workbar select {
+    font-size: 12px;
+    padding: 6px;
+  }
+  .yw-mobile {
+    display: flex;
+    gap: 4px;
+    padding: 7px 10px;
+  }
+  .yw-mobile button {
+    flex: 1;
+  }
+  .yw-columns {
+    display: flex;
+  }
+  .yw-map,
+  .yw-placeholder {
+    flex: 1;
+  }
+  .yw-columns aside {
+    display: none;
+  }
+  .mode-docs .yw-sources {
+    display: block;
+    width: 100%;
+  }
+  .mode-docs :is(.yw-map, .yw-placeholder) {
+    display: none;
+  }
+  .mode-chat .yw-inspector {
+    display: block;
+    position: absolute;
+    inset: 12% 0 0;
+    z-index: 10;
+    box-shadow: 0 -8px 40px #0003;
+    border-radius: 14px 14px 0 0;
+    border: 1px solid var(--ui-line-strong);
+  }
+  .yw button.yw-hide {
+    display: flex;
+    float: right;
+  }
+}
+@media (max-width: 620px) {
+  .yw-search {
+    order: 3;
+    width: 100%;
+  }
+  .yw h1 {
+    font-size: 23px;
+  }
+  .yw-stages {
+    font-size: 12px;
+    gap: 10px;
+    margin: 14px 0 18px;
+  }
+  .yw-stages > * {
+    gap: 4px;
+  }
+  .yw-stages span {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+  .yw-actions {
+    gap: 6px;
+  }
+  .yw-tabs button,
+  .yw-actions button {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .yw-content {
+    padding: 16px;
+  }
+  .yw-workbar select {
+    max-width: 100px;
+  }
+  .yw-workbar h2 {
+    flex-basis: 38%;
+  }
+}

@@ -2,4 +2,17 @@
 export const PERSISTED_MODEL_OWNERS = [
   { id: 'authentication', tables: ['User', 'RefreshToken'] },
   { id: 'deployment', tables: ['AppDeploymentIdentity'] },
+  {
+    id: 'wedding',
+    tables: [
+      'WeddingAccessGrant',
+      'WeddingAgentSettings',
+      'WeddingProject',
+      'WeddingQuestionnaire',
+      'WeddingSnapshot',
+      'WeddingAttachment',
+      'WeddingOutline',
+      'WeddingRun',
+    ],
+  },
 ] as const;
