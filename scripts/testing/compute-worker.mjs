@@ -176,11 +176,7 @@ try {
   });
   const sourceUrl = await listen(sourceServer),
     mediaUrl = await listen(
-      createRemoteMediaServer('media-test-token', 1, false, 'libx264', [
-        'image',
-        'pyramid',
-        'video',
-      ]),
+      createRemoteMediaServer('media-test-token', 1, 'libx264', ['image', 'pyramid', 'video']),
     );
   const fleet = new Fleet({ directory, contract });
   await fleet.initialize([
