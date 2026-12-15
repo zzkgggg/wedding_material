@@ -57,12 +57,15 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     });
     // The shared integration database may hold jobs from earlier fixtures; this test owns the queue.
     await db.uploadFinalizationJob.deleteMany({});
+    // Claims compare against PostgreSQL now(). The host clock can be a few
+    // milliseconds ahead of Docker, leaving a supposedly due job in the future.
+    const [{ readyAt }] = await db.$queryRaw`SELECT now() AS "readyAt"`;
     const completed = [];
 
     // Transient failure: the job returns to the queue with a future availableAt.
     const retrySession = await insertSession(db, owner);
     await db.uploadFinalizationJob.create({
-      data: { uploadSessionId: retrySession, status: 'PENDING', availableAt: new Date() },
+      data: { uploadSessionId: retrySession, status: 'PENDING', availableAt: readyAt },
     });
     let fail = true;
     const upload = {
@@ -108,7 +111,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     fail = false;
     await db.uploadFinalizationJob.update({
       where: { id: job.id },
-      data: { availableAt: new Date() },
+      data: { availableAt: readyAt },
     });
     await executor.tick();
     job = await db.uploadFinalizationJob.findUnique({ where: { uploadSessionId: retrySession } });
@@ -122,7 +125,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     // Terminal failure: ten attempts end the job instead of retrying forever.
     const terminalSession = await insertSession(db, owner);
     await db.uploadFinalizationJob.create({
-      data: { uploadSessionId: terminalSession, status: 'PENDING', availableAt: new Date() },
+      data: { uploadSessionId: terminalSession, status: 'PENDING', availableAt: readyAt },
     });
     const terminalExecutor = new UploadFinalizationExecutor(
       db,
@@ -155,7 +158,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
         status: 'PROCESSING',
         attempts: 1,
         lockedAt: new Date(Date.now() - 6 * 60_000),
-        availableAt: new Date(),
+        availableAt: readyAt,
       },
     });
     const leaseExecutor = new UploadFinalizationExecutor(
@@ -189,7 +192,7 @@ test('upload finalization queue publishes, backs off, fails terminally and takes
     // Aborted sessions leave no queued upload behind.
     const abortedSession = await insertSession(db, owner, MODE, 'ABORTED');
     await db.uploadFinalizationJob.create({
-      data: { uploadSessionId: abortedSession, status: 'PENDING', availableAt: new Date() },
+      data: { uploadSessionId: abortedSession, status: 'PENDING', availableAt: readyAt },
     });
     await leaseExecutor.tick();
     assert.equal(
