@@ -37,6 +37,8 @@ test('indexed material pages and real authenticated HTTP A/B retain identical re
   const ownerId = randomUUID(),
     other = randomUUID();
   let app, server, pool, spaceId;
+  const workspace = { id: 'shared-library-owner' };
+  let rebound = false;
   const saved = { ...process.env };
   try {
     // The photo-era partial order indexes were dropped on purpose with the photo
@@ -273,6 +275,21 @@ test('indexed material pages and real authenticated HTTP A/B retain identical re
       EAGLE_READER_URL: `http://127.0.0.1:${server.address().port}`,
       EAGLE_READER_TOKEN: 'synthetic-reader',
     });
+    // The migration fixture owns the shared workspace, but the synthetic
+    // 60k index belongs to this test. Scope both HTTP paths to that index.
+    const binding = await db.appDeploymentIdentity.findUnique({ where: workspace });
+    if (binding) {
+      assert.equal(
+        binding.value,
+        'legacy-library-owner',
+        'requires the isolated migration fixture',
+      );
+      await db.appDeploymentIdentity.update({
+        where: { ...workspace, value: binding.value },
+        data: { value: ownerId },
+      });
+      rebound = true;
+    }
     const { NestFactory } = requireApi('@nestjs/core');
     const { ValidationPipe } = requireApi('@nestjs/common');
     const cookieParser = requireApi('cookie-parser');
@@ -290,6 +307,12 @@ test('indexed material pages and real authenticated HTTP A/B retain identical re
     const session = await app
       .get(SessionTokenService)
       .createSession(await db.user.findUniqueOrThrow({ where: { id: ownerId } }));
+    const principal = await app.get(SessionTokenService).verifyAccessToken(session.accessToken);
+    assert.equal(
+      principal.libraryOwnerId,
+      ownerId,
+      'HTTP and in-memory reads must share the fixture owner',
+    );
     const cookie = `sekereagle_access=${session.accessToken}`;
     const diagnostics = '/api/admin/eagle-processing/reader-metrics';
     assert.equal((await fetch(origin + diagnostics)).status, 401);
@@ -407,6 +430,15 @@ test('indexed material pages and real authenticated HTTP A/B retain identical re
     assert.ok(!JSON.stringify(metrics).includes(ownerId));
     log(JSON.stringify({ fixture: 'per-action reader metrics', metrics }));
   } finally {
+    const scoped = { ...workspace, value: ownerId };
+    if (rebound) {
+      await db.appDeploymentIdentity.update({
+        where: scoped,
+        data: { value: 'legacy-library-owner' },
+      });
+    } else {
+      await db.appDeploymentIdentity.deleteMany({ where: scoped });
+    }
     if (app) await app.close();
     if (server) {
       server.closeAllConnections();
