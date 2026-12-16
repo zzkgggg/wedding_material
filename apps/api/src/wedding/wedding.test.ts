@@ -1,4 +1,8 @@
 import { test } from 'node:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { inboxEnvironment } from './sync';
 import assert from 'node:assert/strict';
 import { parseAnswers, type FilePart } from './archive';
 import { applyProposal, validateTree, read, providerSchema, type InterviewNode } from './domain';
@@ -135,4 +139,42 @@ test('each model turn rechecks permission, and untrusted responses must match th
   assert.equal(sent, 0);
   await assert.rejects(modelCall(provider, adapter, () => Promise.resolve())(schema, 'test', {}));
   assert.equal(sent, 1);
+});
+
+test('the dedicated cf login is isolated from developer tokens and database secrets', () => {
+  const home = mkdtempSync(join(tmpdir(), 'wedding-cf-'));
+  try {
+    const base = {
+      HOME: home,
+      PATH: '/usr/bin',
+      WEDDING_CF_ACCOUNT_ID: 'account',
+      DATABASE_URL: 'private',
+      CLOUDFLARE_API_TOKEN: 'unrelated',
+    };
+    const oauth = {
+      ...base,
+      WEDDING_CF_AUTH: 'oauth',
+      WEDDING_CONTAINER: '1',
+      WEDDING_CF_TOKEN: 'other',
+    };
+    assert.equal(inboxEnvironment(base), undefined);
+    assert.equal(inboxEnvironment(oauth), undefined);
+    const dir = join(home, '.config/cloudflare/config');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'default.json'), '{}');
+    assert.equal(inboxEnvironment({ ...oauth, WEDDING_CONTAINER: '0' }), undefined);
+    assert.deepEqual(inboxEnvironment(oauth), {
+      HOME: home,
+      PATH: '/usr/bin',
+      CLOUDFLARE_ACCOUNT_ID: 'account',
+    });
+    assert.deepEqual(inboxEnvironment({ ...base, WEDDING_CF_TOKEN: 'dedicated' }), {
+      HOME: home,
+      PATH: '/usr/bin',
+      CLOUDFLARE_ACCOUNT_ID: 'account',
+      CLOUDFLARE_API_TOKEN: 'dedicated',
+    });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

@@ -18,7 +18,7 @@ import {
   type Db,
 } from './wedding/domain';
 import { CodexBridge, Compatible, compatibleReady, ModelError, Offline } from './wedding/providers';
-import { syncInbox } from './wedding/sync';
+import { inboxEnvironment, syncInbox } from './wedding/sync';
 import { PictureError, workflow } from './wedding/workflow';
 
 const expiry = () => new Date(Date.now() + 60000);
@@ -28,7 +28,7 @@ function online() {
   return {
     workerAt: new Date(),
     codexOnline: bridge.online,
-    syncReady: !!(process.env.WEDDING_CF_ACCOUNT_ID && process.env.WEDDING_CF_TOKEN),
+    syncReady: !!inboxEnvironment(),
     compatibleReady: compatibleReady(),
   };
 }

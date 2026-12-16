@@ -1,0 +1,12 @@
+# Mount only a dedicated read-only cf login. The CLI refreshes its own session here.
+services:
+  wedding-worker:
+    environment:
+      WEDDING_CF_AUTH: oauth
+      WEDDING_CF_TOKEN: ''
+    volumes:
+      - type: bind
+        source: ${WEDDING_CF_CONFIG_DIR:?Set a private directory for the dedicated cf login}
+        target: /home/node/.config
+        bind:
+          create_host_path: false

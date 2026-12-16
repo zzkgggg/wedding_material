@@ -1,6 +1,6 @@
 import { spawn, execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { rm, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,18 +34,28 @@ export interface Inbox {
 }
 const bucket = ['--bucket-name', 'survey'];
 const prefix = 'survey_list/';
+// Only the dedicated container's cf profile is mounted. Never fall back to the
+// operator's default login or expose the process environment to the CLI.
+export function inboxEnvironment(env: NodeJS.ProcessEnv = process.env) {
+  const { PATH, HOME, WEDDING_CF_TOKEN, WEDDING_CF_ACCOUNT_ID } = env;
+  if (!WEDDING_CF_ACCOUNT_ID) return;
+  const base = { PATH, HOME, CLOUDFLARE_ACCOUNT_ID: WEDDING_CF_ACCOUNT_ID };
+  if (env.WEDDING_CF_AUTH === 'oauth') {
+    if (
+      env.WEDDING_CONTAINER !== '1' ||
+      !HOME ||
+      !existsSync(join(HOME, '.config/cloudflare/config/default.json'))
+    )
+      return;
+    return base;
+  }
+  if (env.WEDDING_CF_AUTH || !WEDDING_CF_TOKEN) return;
+  return { ...base, CLOUDFLARE_API_TOKEN: WEDDING_CF_TOKEN };
+}
 function cli() {
-  const { PATH, HOME, WEDDING_CF_TOKEN, WEDDING_CF_ACCOUNT_ID } = process.env;
-  if (!WEDDING_CF_TOKEN || !WEDDING_CF_ACCOUNT_ID) throw new Error('未配置收件凭据');
-  return {
-    timeout: Number(process.env.WEDDING_CF_TIMEOUT_MS || 180000),
-    env: {
-      PATH,
-      HOME,
-      CLOUDFLARE_API_TOKEN: WEDDING_CF_TOKEN,
-      CLOUDFLARE_ACCOUNT_ID: WEDDING_CF_ACCOUNT_ID,
-    },
-  };
+  const env = inboxEnvironment();
+  if (!env) throw new Error('未配置收件凭据');
+  return { timeout: Number(process.env.WEDDING_CF_TIMEOUT_MS || 180000), env };
 }
 export const cloudInbox: Inbox = {
   async list(after) {

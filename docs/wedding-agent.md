@@ -1,6 +1,6 @@
 # 婚策创意 Agent · STEP 01
 
-> 状态：功能实现，未发布 | 核验日期：2026-12-16 | 对应提交：基于 `36458555` 的 STEP 01 变更
+> 状态：已在工作室 Mac 本机启用 | 核验日期：2026-12-17 | 对应提交：`718c4f83` 及其只读登录配置变更
 
 ## 从收件到使用
 
@@ -46,6 +46,24 @@ docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/docker-com
 
 回退时先停止 Mac 执行进程及 wedding-worker，再回退应用镜像。保留新增表、历史版本及原始对象，不执行删表或清空收件箱。恢复时先确认工作区、备份和迁移一致，再重启执行器。
 
+## 工作室 Mac 现用配置
+
+网页入口为 [本机婚策工作区](http://localhost:8180/agent)。本机已有基础 Compose 栈。此次启用沿用其 loopback 入口，未启用 Compose 公网隧道。主机登录用户的 `~/.config/yiwan-wedding/` 仅限本人访问。该目录和备份均不入库。
+
+- 在基础 Compose 与婚策叠加文件之后，加载 `deploy/docker-compose.wedding.oauth.yml`。它将 `WEDDING_CF_AUTH` 设为 `oauth`，清空备用 API Token，仅向婚策容器挂载专用的 `WEDDING_CF_CONFIG_DIR`。容器能写入该目录供 cf 续期。不要挂载开发账号目录。
+- 本机 `service.env` 指定账号和独立的 `inbox` 目录，`runner.env` 保存随机桥接令牌。启动助手 `~/.config/yiwan-wedding/compose` 读取这些文件。用 `~/.config/yiwan-wedding/compose ps` 检查状态。升级主站后运行 `~/.config/yiwan-wedding/compose up -d --build --no-deps wedding-worker`。不要把展开后的 Compose 配置发给他人。
+- 运行 `launchctl print "gui/$(id -u)/com.yiwan.studio.wedding-codex"` 查看用户级任务。LaunchAgent 在登录时启动，失败自动重启。后台和执行进程使用回环端口 37921。Mac 休眠、用户注销或 Codex 登录失效会影响模型任务。状态灯只表示进程在线。
+- cf 登录对选定账号具有 R2 读取权限。适配器只访问 `survey` 桶的 `survey_list/`。独立账号配置没有写入权限。Cloudflare 设备授权被撤销时，以下操作只更新专用登录。应由账号所有者在官方页面批准，任何令牌或验证码都不要提交到仓库。
+
+```sh
+W="$HOME/.config/yiwan-wedding"
+"$W/compose" stop wedding-worker
+"$W/compose" run --rm --no-deps --entrypoint cf wedding-worker auth login --force --no-use-keyring --no-browser --scopes account:read workers-r2.read workers-r2-bucket-item.read user:read
+"$W/compose" up -d --no-deps wedding-worker
+```
+
+本机首次收件通过网页登录后触发，新增 4 份独立提交，4 张图片预览可解码。第二次全部跳过，未产生生成或讨论任务。无跨站同步删除。
+
 ## 已验证成本
 
 隔离 PostgreSQL、模拟收件和对象接口，一页 5 份纯文字 ZIP 的对账与发布实测 26 次 Prisma 查询事件、5 个发布事务、5 次 GET、5 次 PUT。无变化再跑 1 次查询，0 个发布事务、0 次正文 GET、0 次对象 PUT。测试只计同步处理，未计 HTTP 认证、队列领取、进度写入和心跳。真实 MinIO 隔离环境另跑 3 份虚构问卷、1 张图片，首次下载 3 包，二次没有新下载。
@@ -54,7 +72,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml -f deploy/docker-com
 
 ## 首版验收口径
 
-- 在一次性数据库和私有 MinIO 上用虚构问卷走完整流程。Cloudflare 真实环境只核对列表元数据，未下载真实问卷。收件正文使用与问卷站协议一致的测试 ZIP。真实外部收件仍需用专用只读凭据做上线前验证。
+- 在一次性数据库和私有 MinIO 上用虚构问卷走完整流程。开发验收使用与问卷站协议一致的测试 ZIP。正式收件单独通过只读登录核验，未把真实问卷提交给模型。
 - 本机 Codex 实测双人问卷加一张授权图片，生成 19 个节点。节点采纳后子节点未重复，手改与恢复均保留历史。另测单人无图排队，Mac 上线后生成 7 个节点。节点数随资料和模型变化。
 - Chrome 窄屏 390 × 610，单人项目重新生成期间观测到 20 次状态请求，列表含首屏共 2 次请求。由「进度」变为「查看」后，滚动位置仍为 100 像素。另以 390 × 844 核对树状列表和讨论抽屉。
 - 使用本地 HTTPS 模拟服务验证兼容接口的鉴权、图片载荷、结构化请求和返回体边界。第三方模型能力、费用和数据处理约定需按实际端点核对。
