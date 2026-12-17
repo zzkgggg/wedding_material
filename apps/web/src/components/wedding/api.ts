@@ -93,6 +93,7 @@ export type Report = {
   failures: { key: string; reason: string }[];
 };
 export type Run = {
+  workflow?: string;
   id: string;
   projectId?: string;
   kind: string;

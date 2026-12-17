@@ -1901,10 +1901,20 @@ export const enUS = {
   去重与排序: 'Deduplicate and order',
   '当前版本 V': 'Current version V',
   '正在布局…': 'Arranging map…',
+  核对问卷与图片: 'Check surveys and images',
+  分析双方与故事: 'Analyze people and stories',
+  整理洞察报告: 'Prepare insights',
+  规划访谈路线: 'Plan the interview',
+  编写主问题和追问: 'Draft questions and follow-ups',
+  审核访谈稿: 'Review the script',
+  已用时: 'Elapsed',
+  '正在重新连接，进度暂未更新': 'Reconnecting to refresh progress',
+  '可离开此页，后台会继续生成。审核完成后，洞察报告和访谈稿会自动显示。':
+    'You can leave this page. The insights and interview script will appear here after review.',
   等待生成: 'Waiting to generate',
   开始一份访谈大纲: 'Start an interview outline',
-  '确认问卷和图片范围后，访谈主题、故事和追问会逐层出现在这里。':
-    'Confirm the sources to see topics, stories and follow-ups appear here in stages.',
+  '确认问卷和图片范围后，系统将生成洞察报告和访谈稿。':
+    'Confirm the sources to generate the insights and interview script.',
   选择生成范围: 'Choose inputs',
   选择节点查看详情与讨论: 'Select a node to see details and discuss',
   内容: 'Content',

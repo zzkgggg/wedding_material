@@ -1,3 +1,4 @@
+import { generating, phaseLabel } from './GenerationProgress';
 import { t } from '../../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -368,9 +369,15 @@ export function WeddingPage({ onBackHome }: { onBackHome: () => void }) {
                         <span>V{p?.version}</span>
                       )}
                       <span>
-                        <small className={'yw-pill' + (p?.version ? ' ready' : '')}>
+                        <small
+                          className={
+                            'yw-pill' + (active(run) ? ' running' : p?.version ? ' ready' : '')
+                          }
+                        >
                           {active(run)
-                            ? status(run, s)
+                            ? [generating(run) ? phaseLabel(run) : '', status(run, s)]
+                                .filter(Boolean)
+                                .join(' ')
                             : run?.error
                               ? t('需重试')
                               : p?.version

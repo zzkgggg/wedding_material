@@ -1,3 +1,4 @@
+import { generating, GenerationProgress } from './GenerationProgress';
 import Preparation from './Preparation';
 import { t } from '../../i18n';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -49,7 +50,10 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
   const { data, error, refetch } = useWedding<State>('projects/' + id + '/outline', 30000);
   const initial = data?.run;
   const running = active(initial);
-  const { data: progress } = useWedding<Run>(running ? 'runs/' + initial!.id : '', 2500);
+  const { data: progress, isError: reconnecting } = useWedding<Run>(
+    running ? 'runs/' + initial!.id : '',
+    2500,
+  );
   const run = progress ?? initial;
   useEffect(() => {
     if (progress && !active(progress)) void refetch();
@@ -79,6 +83,7 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
     settings.providers.find((p) => p.id === (model || outline?.provider.id)) ??
     settings.providers[0];
   const v2 = !!draft?.preparation;
+  const firstGeneration = generating(run) && !outline;
   const reading = v2 && (mode === 'read' || mode === 'report');
   const completed = run?.kind === 'DISCUSS' && run.state === 'DONE' ? run.id : '';
   const inspector = (n: Point) => (
@@ -120,7 +125,7 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
         <button disabled={!outline || !!stale} onClick={() => setModal('preview')}>
           <IconFileText size={16} /> {t('大纲预览')}{' '}
         </button>
-        <button className="yw-primary" onClick={() => setModal('generate')}>
+        <button className="yw-primary" disabled={running} onClick={() => setModal('generate')}>
           <IconWand size={16} />
           {outline ? t('生成新版本') : t('生成访谈大纲')}
         </button>
@@ -149,7 +154,7 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
           </small>
         </div>
       )}
-      {!reading && (!v2 || mode === 'map') && (
+      {!firstGeneration && !reading && (!v2 || mode === 'map') && (
         <div className="yw-mobile">
           {[
             ['docs', t('资料')],
@@ -162,23 +167,33 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
           ))}
         </div>
       )}
-      {run && (active(run) || run.error) && (
-        <div className="yw-progress" role="status">
-          {status(run, settings)}
-          {run.error && (
-            <button
-              onClick={() =>
-                act(async () => {
-                  await api('runs/' + run.id + '/retry', {});
-                  await refresh();
-                })
-              }
-            >
-              {' '}
-              {t('重试')}{' '}
-            </button>
-          )}
-        </div>
+      {generating(run) ? (
+        <GenerationProgress
+          run={run}
+          settings={settings}
+          compact={!!outline}
+          reconnecting={reconnecting}
+        />
+      ) : (
+        run &&
+        (active(run) || run.error) && (
+          <div className="yw-progress" role="status">
+            {status(run, settings)}
+            {run.error && (
+              <button
+                onClick={() =>
+                  act(async () => {
+                    await api('runs/' + run.id + '/retry', {});
+                    await refresh();
+                  })
+                }
+              >
+                {' '}
+                {t('重试')}{' '}
+              </button>
+            )}
+          </div>
+        )
       )}
       {stale && (
         <div className="yw-progress">
@@ -186,7 +201,7 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
           {t('项目问卷已更改，当前大纲引用历史资料。请重新确认后生成新版本。')}{' '}
         </div>
       )}
-      {reading && draft ? (
+      {firstGeneration ? null : reading && draft ? (
         <Preparation
           key={draft.tree[0].id}
           {...{ project, draft, mode, switchMode, act, refresh, openDoc, inspector, select }}
@@ -278,9 +293,13 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
             <div className="yw-empty yw-placeholder">
               <IconWand size={38} stroke={1.2} />
               <h2>{running ? t('等待生成') : t('开始一份访谈大纲')}</h2>
-              <p>{t('确认问卷和图片范围后，访谈主题、故事和追问会逐层出现在这里。')}</p>
+              <p>{t('确认问卷和图片范围后，系统将生成洞察报告和访谈稿。')}</p>
               {!running && (
-                <button className="yw-primary" onClick={() => setModal('generate')}>
+                <button
+                  className="yw-primary"
+                  disabled={running}
+                  onClick={() => setModal('generate')}
+                >
                   {' '}
                   {t('确认生成范围')}{' '}
                 </button>
