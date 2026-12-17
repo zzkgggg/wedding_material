@@ -221,13 +221,36 @@ test('V2 separates planner use from unspecified, refused, and public permissions
   );
   assert.deepEqual(
     views.map((x) => x.display),
-    [false, false, false, false, false, true, false, false],
+    Array(8).fill(false),
   );
   assert.deepEqual(
     views.map((x) => x.common),
     [false, false, false, false, true, true, false, false],
   );
   assert.equal(views[0]!.design, false);
+});
+test('automatic analysis separates non-public material from an explicit refusal, including photos', () => {
+  const rows = [
+    '散步',
+    '不希望公开呈现，可以交给 AI 分析',
+    '不要在婚礼上展示',
+    '请勿交给 AI 分析',
+    '不允许公开，也不同意 AI 分析',
+    '我想保密',
+  ].map((text, i) => ({
+    q: '02.0' + i,
+    chapter: '02',
+    title: '故事',
+    label: '回答',
+    text,
+    allowed: true,
+  }));
+  const groups = classify([...rows, { ...rows[1]!, label: '附件', text: '', fileId: 'image' }]);
+  assert.deepEqual(
+    groups.map((g) => (g.denied ? 'excluded' : g.privateOnly ? 'internal' : 'common')),
+    ['common', 'internal', 'internal', 'excluded', 'excluded', 'excluded'],
+  );
+  assert.equal(groups[1]!.answers[1]!.fileId, 'image');
 });
 test('V2 template covers PRD and scores ordinary leads independently of mandatory confirmations', () => {
   assert.equal(new Set(rules.map((r) => r.id)).size, 30);

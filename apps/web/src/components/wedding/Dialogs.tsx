@@ -7,7 +7,6 @@ import {
   useWedding,
   type Doc,
   type Inputs,
-  type Consent,
   type Project,
   type Settings,
   type Survey,
@@ -99,7 +98,7 @@ export function Reader({ focus, close }: { focus: Focus; close: () => void }) {
                     <small>
                       <IconLock size={12} />{' '}
                       {a.scope === 'internal'
-                        ? t('仅供策划师 · 可授权内部分析')
+                        ? t('仅供策划师 · 仅作 AI 内部参考')
                         : t('不发送给模型')}{' '}
                     </small>
                   )}
@@ -401,36 +400,11 @@ export function Confirm({
   act: RunAction;
   preferred?: string;
 }) {
-  const { data, error, refetch } = useWedding<Inputs>('projects/' + id + '/inputs');
-  const [draft, update] = useState<Consent[]>();
-  const [changed, mark] = useState(false);
-  const entries = draft ?? data?.options.map((o) => o.consent) ?? [];
-  const fields = ['ai', 'common', 'design', 'display'] as const;
-  const labels = [t('AI 分析'), t('共同讨论'), t('设计灵感'), t('公开表达')];
-  function apply(field: (typeof fields)[number], value: boolean, rows: number[]) {
-    update(
-      entries.map((e, i) => {
-        const item = data!.options[i];
-        if (
-          !rows.includes(i) ||
-          item.denied ||
-          (field !== 'ai' && item.privateOnly) ||
-          (field === 'display' && !item.canDisplay)
-        )
-          return e;
-        return {
-          ...e,
-          [field]: value,
-          ...(field === 'ai' && !value ? { common: false } : {}),
-          ...(field === 'common' && value ? { ai: true } : {}),
-        };
-      }),
-    );
-  }
+  const { data, error } = useWedding<Inputs>('projects/' + id + '/inputs');
   const [model, select] = useState(preferred || settings.providers[0].id);
   const provider = settings.providers.find((p) => p.id === model) ?? settings.providers[0];
   return (
-    <Dialog title={t('确认生成范围')} close={close} large>
+    <Dialog title={t('确认生成范围')} close={close}>
       {error?.message}
       {data && (
         <>
@@ -440,116 +414,6 @@ export function Confirm({
               {(s.seat ?? i) ? 'B' : 'A'} · {s.name} {date(s.submittedAt)}
             </p>
           ))}
-          <p>
-            {t(
-              '根据本人同意的范围登记。仅供策划师的资料可单独授权 AI 内部分析，不会写入共同问句。权限变更会停止旧任务，原稿保留为历史版本。',
-            )}
-          </p>
-          {data.project.surveys.map((s) => {
-            const rows = entries
-              .map((e, i) => (e.surveyId === s.id ? i : -1))
-              .filter((i) => i >= 0);
-            return (
-              <details
-                key={s.id}
-                className="iv-permissions"
-                open={(!data.facts && !data.images) || undefined}
-              >
-                <summary>
-                  {s.name} {t('· 分项授权（')}
-                  {rows.filter((i) => entries[i].ai).length}/{rows.length}）
-                </summary>
-                <div className="iv-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{t('全部可选项目')}</th>
-                        {fields.map((field, k) => {
-                          const allowed = rows.filter((i) => {
-                            const o = data.options[i];
-                            return (
-                              !o.denied &&
-                              (field === 'ai' ||
-                                (!o.privateOnly && (field !== 'display' || o.canDisplay)))
-                            );
-                          });
-                          return (
-                            <th key={field}>
-                              <label>
-                                <input
-                                  type="checkbox"
-                                  disabled={!allowed.length}
-                                  checked={
-                                    !!allowed.length && allowed.every((i) => entries[i][field])
-                                  }
-                                  onChange={(e) => apply(field, e.target.checked, allowed)}
-                                />
-                                {labels[k]}
-                              </label>
-                            </th>
-                          );
-                        })}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((i) => {
-                        const o = data.options[i],
-                          c = entries[i];
-                        return (
-                          <tr key={i}>
-                            <td>
-                              {c.group} {o.title}
-                              {o.denied
-                                ? ' ' + t('· 未授权')
-                                : o.privateOnly
-                                  ? ' ' + t('· 内部')
-                                  : ''}
-                            </td>
-                            {fields.map((f, k) => (
-                              <td key={f}>
-                                <input
-                                  type="checkbox"
-                                  aria-label={c.group + ' ' + labels[k]}
-                                  disabled={
-                                    o.denied ||
-                                    (f !== 'ai' && o.privateOnly) ||
-                                    (f === 'display' && !o.canDisplay)
-                                  }
-                                  checked={c[f]}
-                                  onChange={(e) => apply(f, e.target.checked, [i])}
-                                />
-                              </td>
-                            ))}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            );
-          })}
-          {draft ? (
-            <button
-              className="yw-primary"
-              onClick={() =>
-                act(async () => {
-                  await api(
-                    'projects/' + id + '/consents',
-                    { basis: data.project.basis, entries },
-                    'PUT',
-                  );
-                  await refetch();
-                  update(undefined);
-                  mark(true);
-                })
-              }
-            >
-              {t('保存授权并核对范围')}
-            </button>
-          ) : (
-            changed && <small>{t('授权已保存')}</small>
-          )}
           <div className="yw-field">
             <label>
               {' '}
@@ -567,29 +431,37 @@ export function Confirm({
               {data.facts} {t('条文字 ·')} {data.images} {t('张照片')} {t('· 其中')} {data.internal}{' '}
               {t('项仅供内部参考')}{' '}
             </div>
-            <details>
-              <summary>
-                {t('已排除')} {data.excluded.length} {t('项受限资料、权限字段或其他附件')}
-              </summary>
-              {data.excluded.map((x, i) => (
-                <p key={i}>{x}</p>
-              ))}
-            </details>
+            <small>
+              {t(
+                '已按问卷自动筛选。仅供策划师或不公开的内容可供 AI 内部分析，不写入共同访谈问题。',
+              )}
+            </small>
+            {!!data.excluded.length && (
+              <details>
+                <summary>
+                  {t('已排除')} {data.excluded.length} {t('项受限资料或不支持的附件')}
+                </summary>
+                {data.excluded.map((x, i) => (
+                  <p key={i}>{x}</p>
+                ))}
+              </details>
+            )}
           </div>
-          <p>
-            {' '}
-            {t('请确认新人已同意把以上图文发送给')}{' '}
-            {provider.kind === 'codex' ? t('OpenAI（通过本机 Codex）') : provider.name}{' '}
-            {t('处理。将自动分析照片并生成新版本，保留已有大纲。')}{' '}
-          </p>
+          {!data.images && !data.facts ? (
+            <p>{t('问卷中没有可供 AI 分析的资料。')}</p>
+          ) : (
+            <p>
+              {t('请确认新人已同意把以上图文发送给')}{' '}
+              {provider.kind === 'codex' ? t('OpenAI（通过本机 Codex）') : provider.name}{' '}
+              {t('处理。将自动分析照片并生成新版本，保留已有大纲。')}
+            </p>
+          )}
           {provider.kind === 'codex' && !settings.codexOnline && (
             <p>{t('Mac 暂未连接，任务将等待计算节点上线。')}</p>
           )}
           {!!data.images && !provider.vision && <p>{t('此项目需要支持图像的模型。')}</p>}
           <button
-            disabled={
-              !!draft || (!!data.images && !provider.vision) || (!data.images && !data.facts)
-            }
+            disabled={(!!data.images && !provider.vision) || (!data.images && !data.facts)}
             className="yw-primary"
             onClick={() =>
               act(async () => {

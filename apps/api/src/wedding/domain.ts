@@ -210,9 +210,11 @@ export async function material(db: Db, ownerId: string, projectId: string, v2 = 
   const excluded: string[] = [];
   const options = [];
   const saved = project.consents as unknown as Consent[];
-  const both = project.surveys.every((s) =>
-    saved.some((c) => c.surveyId === s.id && c.revision === s.revision && c.common),
-  );
+  // Existing explicit restrictions remain a ceiling for the matching source revision.
+  const both = project.surveys.every((s) => {
+    const previous = saved.filter((c) => c.surveyId === s.id && c.revision === s.revision);
+    return !previous.length || previous.some((c) => c.ai && c.common);
+  });
   for (const survey of project.surveys) {
     const i = survey.seat;
     const s = docs.find((d) => d.surveyId === survey.id)!;
@@ -225,8 +227,8 @@ export async function material(db: Db, ownerId: string, projectId: string, v2 = 
           surveyId: survey.id,
           revision: s.id,
           group: g.group,
-          ai: false,
-          common: false,
+          ai: true,
+          common: true,
           design: false,
           display: false,
         },
@@ -237,7 +239,6 @@ export async function material(db: Db, ownerId: string, projectId: string, v2 = 
         title: g.title,
         privateOnly: g.privateOnly,
         denied: g.denied,
-        canDisplay: g.canDisplay,
       });
       for (const a of g.answers) uses.set(a, { ...c, common: c.common && both });
     }
@@ -246,9 +247,10 @@ export async function material(db: Db, ownerId: string, projectId: string, v2 = 
       const f = a.fileId ? files.get(a.fileId) : undefined;
       const label = `${i === 0 ? 'A' : 'B'} · Q${a.q} ${a.title} / ${a.label}`;
       const rights = uses.get(a)!;
+      if (v2 && a.label.endsWith('分享权限')) continue;
       if (
         v2
-          ? !rights.ai || a.label.endsWith('分享权限') || (a.fileId && !f?.image)
+          ? !rights.ai || (a.fileId && !f?.image)
           : !a.allowed || (a.fileId && (!f?.allowed || !f.image))
       ) {
         excluded.push(label);

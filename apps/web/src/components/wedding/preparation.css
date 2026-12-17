@@ -264,42 +264,9 @@
 .iv-layout.quiet nav {
   display: none;
 }
-.iv-permissions {
-  margin: 14px 0;
-  border: 1px solid var(--ui-line);
-  border-radius: 8px;
-  padding: 10px;
-}
-.iv-permissions summary,
 .iv-private summary {
   cursor: pointer;
   font-weight: 600;
-}
-.iv-scroll {
-  margin-top: 10px;
-  max-height: 38vh;
-  overflow: auto;
-}
-.iv-scroll table {
-  border-collapse: collapse;
-  width: 100%;
-}
-.iv-scroll td,
-.iv-scroll th {
-  font-size: 12px;
-  border-bottom: 1px solid var(--ui-line);
-  padding: 8px 4px;
-  text-align: center;
-  min-width: 65px;
-}
-.iv-scroll :is(th, td):first-child {
-  text-align: left;
-  min-width: 160px;
-}
-.iv-scroll th {
-  position: sticky;
-  top: 0;
-  background: var(--ui-panel);
 }
 @media (max-width: 1000px) {
   .iv-layout {
@@ -366,28 +333,6 @@
   }
 }
 @media (max-width: 620px) {
-  .iv-scroll :is(th, td):first-child {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background: var(--ui-panel);
-    min-width: 110px;
-    max-width: 120px;
-  }
-  .iv-scroll th:first-child {
-    z-index: 2;
-  }
-  .iv-scroll th {
-    z-index: 1;
-  }
-  .iv-scroll th label {
-    display: grid;
-    justify-items: center;
-    gap: 4px;
-  }
-  .iv-scroll :is(th, td) {
-    min-width: 59px;
-  }
   .iv-tools {
     justify-content: center;
   }

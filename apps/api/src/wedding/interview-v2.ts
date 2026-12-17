@@ -386,7 +386,7 @@ export async function prepare(
     }
     review.push(...result.warnings);
   }
-  if (!links.length) review.push('目前未发现可共同追问的有效线索。请检查资料和共同讨论授权。');
+  if (!links.length) review.push('目前未发现可共同追问的有效线索。请核对问卷内容及分享范围。');
   const preparation: Preparation = {
     template: templateVersion,
     chapters,

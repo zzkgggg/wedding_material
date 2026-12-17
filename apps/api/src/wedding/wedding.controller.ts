@@ -483,7 +483,11 @@ export class WeddingController {
             e.group === o.consent.group,
         );
         if (!value) throw new BadRequestException('请核对授权范围');
-        return restrict(value, o);
+        // Older clients can only narrow the effective scope.
+        return restrict(
+          { ...value, ai: value.ai && o.consent.ai, common: value.common && o.consent.common },
+          o,
+        );
       });
       if (values.length !== entries.length) conflict();
       if (

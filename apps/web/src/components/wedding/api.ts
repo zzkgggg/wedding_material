@@ -14,8 +14,6 @@ export type Consent = {
   group: string;
   ai: boolean;
   common: boolean;
-  design: boolean;
-  display: boolean;
 };
 export type Inputs = {
   project: Project;
@@ -23,13 +21,6 @@ export type Inputs = {
   facts: number;
   internal: number;
   excluded: string[];
-  options: {
-    consent: Consent;
-    title: string;
-    denied: boolean;
-    privateOnly: boolean;
-    canDisplay: boolean;
-  }[];
 };
 export type Finding = {
   id: string;

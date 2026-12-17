@@ -202,7 +202,7 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
             </button>
           ))}
           <button onClick={() => setModal('pair')}>{t('调整问卷与项目')}</button>
-          <button onClick={() => setModal('generate')}>{t('管理用途授权')}</button>
+          <button onClick={() => setModal('generate')}>{t('查看生成范围')}</button>
         </div>
       ) : (
         <div className="yw-columns">
@@ -282,7 +282,7 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
               {!running && (
                 <button className="yw-primary" onClick={() => setModal('generate')}>
                   {' '}
-                  {t('选择生成范围')}{' '}
+                  {t('确认生成范围')}{' '}
                 </button>
               )}
             </div>

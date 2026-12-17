@@ -281,7 +281,8 @@ test('wedding intake batches the metadata diff, fences publication and preserves
       status: 409,
     });
     const info = await api.inputs(actor, project.id);
-    assert.equal(info.facts, 0);
+    assert.equal(info.facts, 4);
+    assert.equal(info.internal, 2);
     const entries = info.options.map((o) => ({
       ...o.consent,
       ai: true,
@@ -289,9 +290,7 @@ test('wedding intake batches the metadata diff, fences publication and preserves
       design: true,
       display: true,
     }));
-    const approved = await api.authorize(actor, project.id, { entries, basis: info.project.basis });
-    assert.equal(approved.internal, 2);
-    assert.equal(approved.facts, 4);
+    assert.ok(info.options.every((o) => !o.consent.display && !o.consent.design));
     const mat = await material(db, id, project.id, true);
     assert.ok(!JSON.stringify(mat.evidence).includes('INTERNAL NOTE'));
     assert.ok(
@@ -302,14 +301,21 @@ test('wedding intake batches the metadata diff, fences publication and preserves
     const job = await api.generate(actor, project.id, {
       version: 2,
       workflow: 'interview-v2',
-      confirmedBasis: approved.project.basis,
+      confirmedBasis: info.project.basis,
       provider,
     });
     assert.equal(job.workflow, 'interview-v2');
     await api.authorize(actor, project.id, {
-      entries: info.options.map((o) => o.consent),
-      basis: approved.project.basis,
+      entries: entries.map((e) => ({ ...e, ai: false, common: false })),
+      basis: info.project.basis,
     });
+    const limited = await api.inputs(actor, project.id);
+    assert.equal(limited.facts, 0);
+    const unchanged = await api.authorize(actor, project.id, {
+      entries,
+      basis: limited.project.basis,
+    });
+    assert.equal(unchanged.facts, 0);
     assert.equal((await api.status(actor, job.id)).state, 'FAILED');
     await assert.rejects(api.retry(actor, job.id), { status: 409 });
     await db.weddingAnnotation.deleteMany({ where: { projectId: project.id } });
