@@ -181,7 +181,7 @@ test('the dedicated cf login is isolated from developer tokens and database secr
 
 import { classify, restrict } from './policy';
 import { rules, chapters, score } from './knowledge';
-import { prepare } from './interview-v2';
+import { prepare, groupRoutes } from './interview-v2';
 import type { Answer, Draft } from './domain';
 
 test('V2 separates planner use from unspecified, refused, and public permissions on historical snapshots', () => {
@@ -335,7 +335,7 @@ test('planner-only context is isolated and missing discovery references are asse
     { sections: [{ title: '关键事实', text: '书店', findingIds: ['F2'] }] },
     { items: [{ ...c, findingIds: ['F2'] }] },
     { F3: { ...c, decision: 'skip' } },
-    { paths: [{ candidates: ['C1'], transition: '' }] },
+    { C1: { position: 1, transition: '' } },
     {
       P0: {
         question: point,
@@ -369,4 +369,18 @@ test('planner-only context is isolated and missing discovery references are asse
   );
   assert.equal(draft.preparation.candidates[1]?.decision, 'skip');
   assert.equal(draft.preparation.links[0]?.score, 92);
+});
+
+test('route positions cover sparse candidate IDs exactly once, merge related stories and retain priority after JSONB key sorting', () => {
+  const pending = [{ id: 'C17' }, { id: 'C2' }, { id: 'C48' }];
+  const routes = groupRoutes(pending, {
+    C2: { position: 2, transition: 'later' },
+    C17: { position: 2, transition: 'first in group' },
+    C48: { position: 1, transition: 'first' },
+  });
+  assert.deepEqual(routes, [
+    { candidates: ['C48'], transition: 'first' },
+    { candidates: ['C17', 'C2'], transition: 'first in group' },
+  ]);
+  assert.throws(() => groupRoutes(pending, { C17: { position: 1, transition: '' } }));
 });

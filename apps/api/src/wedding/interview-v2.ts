@@ -36,6 +36,21 @@ const candidate = z.strictObject({
 });
 type Candidate = z.infer<typeof candidate> & { id: string; score: number };
 const route = z.strictObject({ candidates: z.array(z.string()).min(1), transition: z.string() });
+export function groupRoutes(
+  group: { id: string }[],
+  assignments: Record<string, { position: number; transition: string }>,
+) {
+  const ordered = new Map<number, z.infer<typeof route>>();
+  for (const { id } of group) {
+    const entry = assignments[id];
+    if (!entry) throw new ModelError();
+    const { position, transition } = entry;
+    const path = ordered.get(position) ?? { candidates: [], transition };
+    path.candidates.push(id);
+    ordered.set(position, path);
+  }
+  return [...ordered.entries()].sort(([a], [b]) => a - b).map(([, path]) => path);
+}
 type Link = {
   id: string;
   targets: string[];
@@ -217,18 +232,30 @@ export async function prepare(
   const pending = candidates.filter((c) => c.decision !== 'skip').sort((a, b) => b.score - a.score);
   const paths: z.infer<typeof route>[] = [];
   for (const [i, group] of batches(pending).entries()) {
+    // Old checkpoints stored complete paths. Preserve their ordering and branch keys.
+    const previous = cache['routes' + i];
+    if (previous) {
+      const { paths: saved } = z.strictObject({ paths: z.array(route) }).parse(previous);
+      const ids = saved.flatMap((p) => p.candidates);
+      if (ids.length !== group.length || !group.every((c) => ids.includes(c.id)))
+        throw new ModelError();
+      paths.push(...saved);
+      continue;
+    }
+    // IDs are sparse after scoring and skipping. Require one assignment per input
+    // instead of asking the model to reconstruct the set of candidate IDs.
+    const assignment = z.strictObject({
+      position: z.number().int().positive(),
+      transition: z.string(),
+    });
     const result = await stage(
-      'routes' + i,
+      'routeAssignments' + i,
       '合并故事 · 安排转场',
-      z.strictObject({ paths: z.array(route) }),
-      '按 A–I 章节构建自然访谈路线，90 分钟为试访预算。同一故事合并为一条路径，保留必要确认。每个候选 id 出现且仅出现一次。最高优先主目标在前，transition 给出自然转场。',
+      z.strictObject(Object.fromEntries(group.map((c) => [c.id, assignment]))),
+      '按 A–I 章节构建自然访谈路线，90 分钟为试访预算。逐一为每个候选键指定路线顺序 position（从1开始）。同一故事需要合并时使用相同的 position，不同故事必须使用不同的 position。保留必要确认。transition 给出自然转场，同组填写相同的转场。',
       { chapters, group },
-      (v) => {
-        const ids = v.paths.flatMap((p) => p.candidates);
-        return ids.length === group.length && group.every((x) => ids.includes(x.id));
-      },
     );
-    paths.push(...result.paths);
+    paths.push(...groupRoutes(group, result));
   }
   const links: Link[] = [];
   const plans = paths.map((p, i) => {
