@@ -308,6 +308,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/wedding/projects/{id}/preparation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WeddingController_preparation'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/wedding/projects/{id}/outline': {
     parameters: {
       query?: never;
@@ -372,6 +388,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/wedding/projects/{id}/consents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['WeddingController_authorize'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/wedding/projects/{id}/annotations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WeddingController_notes'];
+    put?: never;
+    post: operations['WeddingController_addNote'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/wedding/annotations/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['WeddingController_updateNote'];
+    trace?: never;
+  };
   '/api/wedding/sync': {
     parameters: {
       query?: never;
@@ -398,6 +462,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['WeddingController_generate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/wedding/findings/{id}/revise': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WeddingController_revise'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3756,6 +3836,25 @@ export interface operations {
       };
     };
   };
+  WeddingController_preparation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   WeddingController_outline: {
     parameters: {
       query?: never;
@@ -3839,6 +3938,118 @@ export interface operations {
       };
     };
   };
+  WeddingController_authorize: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          basis: string;
+          entries: {
+            /** Format: uuid */
+            surveyId: string;
+            revision: string;
+            group: string;
+            ai: boolean;
+            common: boolean;
+            design: boolean;
+            display: boolean;
+          }[];
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  WeddingController_notes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  WeddingController_addNote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          projectId: string;
+          version: number;
+          body: string;
+          anchor: string;
+          /** Format: uuid */
+          parentId?: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  WeddingController_updateNote: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          revision: number;
+          body?: string;
+          resolved?: boolean;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   WeddingController_sync: {
     parameters: {
       query?: never;
@@ -3876,6 +4087,8 @@ export interface operations {
         'application/json': {
           version: number;
           confirmedBasis: string;
+          /** @enum {string} */
+          workflow: 'interview-v2';
           provider: {
             id: string;
             name: string;
@@ -3889,6 +4102,34 @@ export interface operations {
     };
     responses: {
       202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  WeddingController_revise: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          projectId: string;
+          version: number;
+          message: string;
+        };
+      };
+    };
+    responses: {
+      201: {
         headers: {
           [name: string]: unknown;
         };
@@ -4003,6 +4244,7 @@ export interface operations {
           purpose: string;
           condition: string;
           stopCondition: string;
+          order?: number;
         };
       };
     };

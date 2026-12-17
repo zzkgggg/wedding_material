@@ -13,6 +13,7 @@ export const PERSISTED_MODEL_OWNERS = [
       'WeddingAttachment',
       'WeddingOutline',
       'WeddingRun',
+      'WeddingAnnotation',
     ],
   },
 ] as const;

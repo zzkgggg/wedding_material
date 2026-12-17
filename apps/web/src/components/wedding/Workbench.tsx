@@ -1,3 +1,4 @@
+import Preparation from './Preparation';
 import { t } from '../../i18n';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {
@@ -40,6 +41,7 @@ type Props = {
   confirmed: () => void;
 };
 export function Workbench({ id, settings, back, openDoc, act, generate, confirmed }: Props) {
+  const [mode, switchMode] = useState('read');
   const [panel, setPanel] = useState('map');
   const [selected, select] = useState('');
   const [modal, setModal] = useState(generate ? 'generate' : '');
@@ -76,6 +78,24 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
   const provider =
     settings.providers.find((p) => p.id === (model || outline?.provider.id)) ??
     settings.providers[0];
+  const v2 = !!draft?.preparation;
+  const reading = v2 && (mode === 'read' || mode === 'report');
+  const completed = run?.kind === 'DISCUSS' && run.state === 'DONE' ? run.id : '';
+  const inspector = (n: Point) => (
+    <Inspector
+      completed={completed}
+      key={n.id}
+      point={n}
+      project={project}
+      draft={draft!}
+      openDoc={openDoc}
+      act={act}
+      refresh={refresh}
+      disabled={running || !!stale}
+      editable={!stale && draft === outline}
+      provider={outline?.provider.name}
+    />
+  );
   return (
     <div className={'yw-work mode-' + panel}>
       <div className="yw-workbar">
@@ -97,25 +117,51 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
         <button onClick={() => setModal('versions')} disabled={!outline}>
           <IconHistory size={16} /> {t('历史版本')}{' '}
         </button>
-        <button disabled={!outline} onClick={() => setModal('preview')}>
+        <button disabled={!outline || !!stale} onClick={() => setModal('preview')}>
           <IconFileText size={16} /> {t('大纲预览')}{' '}
         </button>
-        <button className="yw-primary" disabled={running} onClick={() => setModal('generate')}>
+        <button className="yw-primary" onClick={() => setModal('generate')}>
           <IconWand size={16} />
           {outline ? t('生成新版本') : t('生成访谈大纲')}
         </button>
       </div>
-      <div className="yw-mobile">
-        {[
-          ['docs', t('资料')],
-          ['map', t('脑图')],
-          ['chat', t('讨论')],
-        ].map(([k, label]) => (
-          <button key={k} className={panel === k ? 'picked' : ''} onClick={() => setPanel(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {v2 && (
+        <div className="iv-tabs">
+          {[
+            ['report', t('洞察报告')],
+            ['read', t('访谈执行稿')],
+            ['map', t('访谈脑图')],
+            ['docs', t('原始资料')],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              className={mode === key ? 'on' : ''}
+              onClick={() => {
+                switchMode(key);
+                setPanel(key === 'docs' ? 'docs' : 'map');
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <small>
+            V{project.version} · {outline?.provider.name}
+          </small>
+        </div>
+      )}
+      {!reading && (!v2 || mode === 'map') && (
+        <div className="yw-mobile">
+          {[
+            ['docs', t('资料')],
+            ['map', t('脑图')],
+            ['chat', t('讨论')],
+          ].map(([k, label]) => (
+            <button key={k} className={panel === k ? 'picked' : ''} onClick={() => setPanel(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {run && (active(run) || run.error) && (
         <div className="yw-progress" role="status">
           {status(run, settings)}
@@ -140,107 +186,131 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
           {t('项目问卷已更改，当前大纲引用历史资料。请重新确认后生成新版本。')}{' '}
         </div>
       )}
-      <div className="yw-columns">
-        <aside className="yw-sources">
-          <div className="yw-subtitle">{t('原始资料')}</div>
-          {project.surveys.map((s, i) => (
+      {reading && draft ? (
+        <Preparation
+          key={draft.tree[0].id}
+          {...{ project, draft, mode, switchMode, act, refresh, openDoc, inspector, select }}
+          stale={!!stale}
+          busy={running}
+        />
+      ) : v2 && mode === 'docs' ? (
+        <div className="iv-docs">
+          <h2>{t('原始资料')}</h2>
+          {project.surveys.map((s) => (
             <button key={s.id} onClick={() => openDoc(s)}>
-              <span>{i ? 'B' : 'A'}</span>
-              <div>
-                <strong>{s.name}</strong>
-                <small>
-                  {s.attachmentCount} {t('份附件')}
-                </small>
-              </div>
-              <IconChevronRight size={14} />
+              {s.seat ? 'B' : 'A'} · {s.name} <IconChevronRight size={16} />
             </button>
           ))}
-          <button disabled={running} onClick={() => setModal('pair')}>
-            {project.surveys.length === 1 ? t('＋ 关联另一份问卷') : t('调整问卷与项目')}
-          </button>
-          <hr />
-          <div className="yw-subtitle">{t('访谈进度')}</div>
-          {[
-            t('读取问卷'),
-            t('分析图文'),
-            t('建立主干'),
-            t('定位故事'),
-            t('设计主问题'),
-            t('生成追问'),
-            t('去重与排序'),
-          ].map((x, i) => {
-            const points = draft?.tree ?? [];
-            const done =
-              i === 0 ||
-              (i === 1 && !!draft?.evidence.length) ||
-              (i >= 2 &&
-                i < 6 &&
-                points.some((n) => n.type === ['topic', 'story', 'question', 'followup'][i - 2])) ||
-              (i === 6 && draft === outline && !!outline);
-            return (
-              <div className={'yw-step' + (done ? ' done' : '')} key={x}>
-                <span>{done ? '✓' : '○'}</span>
-                {x}
-              </div>
-            );
-          })}
-          {outline && (
-            <>
-              <hr />
-              <small>
-                {' '}
-                {t('当前版本 V')}
-                {outline.version} · {outline.provider.name}
-              </small>
-            </>
-          )}
-        </aside>
-        {draft && point ? (
-          <Suspense fallback={<div className="yw-empty">{t('正在布局…')}</div>}>
-            <MindMap
-              tree={draft.tree}
-              current={point.id}
-              choose={(key) => {
-                select(key);
-                setPanel('chat');
-              }}
-            />
-          </Suspense>
-        ) : (
-          <div className="yw-empty yw-placeholder">
-            <IconWand size={38} stroke={1.2} />
-            <h2>{running ? t('等待生成') : t('开始一份访谈大纲')}</h2>
-            <p>{t('确认问卷和图片范围后，访谈主题、故事和追问会逐层出现在这里。')}</p>
-            {!running && (
-              <button className="yw-primary" onClick={() => setModal('generate')}>
-                {' '}
-                {t('选择生成范围')}{' '}
+          <button onClick={() => setModal('pair')}>{t('调整问卷与项目')}</button>
+          <button onClick={() => setModal('generate')}>{t('管理用途授权')}</button>
+        </div>
+      ) : (
+        <div className="yw-columns">
+          <aside className="yw-sources">
+            <div className="yw-subtitle">{t('原始资料')}</div>
+            {project.surveys.map((s, i) => (
+              <button key={s.id} onClick={() => openDoc(s)}>
+                <span>{(s.seat ?? i) ? 'B' : 'A'}</span>
+                <div>
+                  <strong>{s.name}</strong>
+                  <small>
+                    {s.attachmentCount} {t('份附件')}
+                  </small>
+                </div>
+                <IconChevronRight size={14} />
               </button>
+            ))}
+            <button disabled={running} onClick={() => setModal('pair')}>
+              {project.surveys.length === 1 ? t('＋ 关联另一份问卷') : t('调整问卷与项目')}
+            </button>
+            <hr />
+            <div className="yw-subtitle">{t('访谈进度')}</div>
+            {[
+              t('读取问卷'),
+              t('分析图文'),
+              t('建立主干'),
+              t('定位故事'),
+              t('设计主问题'),
+              t('生成追问'),
+              t('去重与排序'),
+            ].map((x, i) => {
+              const points = draft?.tree ?? [];
+              const done =
+                i === 0 ||
+                (i === 1 && !!draft?.evidence.length) ||
+                (i >= 2 &&
+                  i < 6 &&
+                  points.some(
+                    (n) => n.type === ['topic', 'story', 'question', 'followup'][i - 2],
+                  )) ||
+                (i === 6 && draft === outline && !!outline);
+              return (
+                <div className={'yw-step' + (done ? ' done' : '')} key={x}>
+                  <span>{done ? '✓' : '○'}</span>
+                  {x}
+                </div>
+              );
+            })}
+            {outline && (
+              <>
+                <hr />
+                <small>
+                  {' '}
+                  {t('当前版本 V')}
+                  {outline.version} · {outline.provider.name}
+                </small>
+              </>
             )}
-          </div>
-        )}
-        <aside className="yw-inspector">
-          <button className="yw-hide" onClick={() => setPanel('map')}>
-            <IconX size={16} /> {t('收起')}{' '}
-          </button>
-          {point && draft ? (
-            <Inspector
-              key={point.id + ':' + project.version}
-              point={point}
-              project={project}
-              draft={draft}
-              openDoc={openDoc}
-              act={act}
-              refresh={refresh}
-              disabled={running || !!stale}
-              editable={!running && draft === outline}
-              provider={outline?.provider.name}
-            />
+          </aside>
+          {draft && point ? (
+            <Suspense fallback={<div className="yw-empty">{t('正在布局…')}</div>}>
+              <MindMap
+                links={draft.preparation?.links}
+                tree={draft.tree}
+                current={point.id}
+                choose={(key) => {
+                  select(key);
+                  setPanel('chat');
+                }}
+              />
+            </Suspense>
           ) : (
-            <div className="yw-empty">{t('选择节点查看详情与讨论')}</div>
+            <div className="yw-empty yw-placeholder">
+              <IconWand size={38} stroke={1.2} />
+              <h2>{running ? t('等待生成') : t('开始一份访谈大纲')}</h2>
+              <p>{t('确认问卷和图片范围后，访谈主题、故事和追问会逐层出现在这里。')}</p>
+              {!running && (
+                <button className="yw-primary" onClick={() => setModal('generate')}>
+                  {' '}
+                  {t('选择生成范围')}{' '}
+                </button>
+              )}
+            </div>
           )}
-        </aside>
-      </div>
+          <aside className="yw-inspector">
+            <button className="yw-hide" onClick={() => setPanel('map')}>
+              <IconX size={16} /> {t('收起')}{' '}
+            </button>
+            {point && draft ? (
+              <Inspector
+                completed={completed}
+                key={point.id + ':' + project.version}
+                point={point}
+                project={project}
+                draft={draft}
+                openDoc={openDoc}
+                act={act}
+                refresh={refresh}
+                disabled={running || !!stale}
+                editable={!stale && draft === outline}
+                provider={outline?.provider.name}
+              />
+            ) : (
+              <div className="yw-empty">{t('选择节点查看详情与讨论')}</div>
+            )}
+          </aside>
+        </div>
+      )}
       {modal === 'pair' && (
         <PairDialog project={project} close={close} done={() => void refresh()} act={act} />
       )}
@@ -257,13 +327,14 @@ export function Workbench({ id, settings, back, openDoc, act, generate, confirme
       {modal === 'versions' && (
         <Versions project={project} close={close} act={act} refresh={refresh} disabled={running} />
       )}
-      {modal === 'preview' && outline && (
+      {modal === 'preview' && outline && !stale && (
         <Preview content={markdown(project.name, outline)} close={close} />
       )}
     </div>
   );
 }
 function Inspector({
+  completed,
   point: p,
   project,
   draft,
@@ -275,6 +346,7 @@ function Inspector({
   provider,
 }: {
   point: Point;
+  completed: string;
   project: Project;
   draft: Draft;
   openDoc: Props['openDoc'];
@@ -286,11 +358,17 @@ function Inspector({
 }) {
   const [editing, edit] = useState(false);
   const [fields, change] = useState(p);
+  const [original, begin] = useState(project.version);
+  useEffect(() => {
+    if (!editing) change(p);
+  }, [p, editing]);
   const [input, set] = useState('');
   const { data: history, error } = useWedding<Message[]>(
     draft && project.version && editable
       ? 'nodes/' + p.id + '/messages?projectId=' + project.id
       : '',
+    false,
+    project.version + ':' + completed,
   );
   const base = { projectId: project.id, version: project.version };
   function send(message: string) {
@@ -303,7 +381,7 @@ function Inspector({
   const labels = {
     title: t('标题'),
     content: t('内容'),
-    purpose: t('目的 / 备注'),
+    purpose: t('提问目的'),
     condition: t('触发条件'),
     stopCondition: t('停止条件'),
   };
@@ -327,6 +405,18 @@ function Inspector({
               </label>
             ))}
           </div>
+          <label>
+            {t('同级顺序')}
+            <input
+              type="number"
+              min={1}
+              value={fields.order + 1}
+              onChange={(e) =>
+                change({ ...fields, order: Math.max(0, Number(e.target.value) - 1) })
+              }
+            />
+          </label>
+          {original !== project.version && <p>{t('版本已变化，请复制草稿并重新核对。')}</p>}
           <div className="yw-row">
             <button
               onClick={() => {
@@ -344,7 +434,16 @@ function Inspector({
                   const { title, content, purpose, condition, stopCondition } = fields;
                   await api(
                     'nodes/' + p.id,
-                    { ...base, title, content, purpose, condition, stopCondition },
+                    {
+                      ...base,
+                      version: original,
+                      order: fields.order,
+                      title,
+                      content,
+                      purpose,
+                      condition,
+                      stopCondition,
+                    },
                     'PATCH',
                   );
                   edit(false);
@@ -376,7 +475,14 @@ function Inspector({
               ),
           )}
           <div className="yw-row">
-            <button disabled={!editable} onClick={() => edit(true)}>
+            <button
+              disabled={!editable}
+              onClick={() => {
+                begin(project.version);
+                change(p);
+                edit(true);
+              }}
+            >
               {' '}
               {t('修改内容')}{' '}
             </button>

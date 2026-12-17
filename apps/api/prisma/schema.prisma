@@ -1664,6 +1664,9 @@ model WeddingProject {
   version Int @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  consents Json @default("[]")
+  consentEpoch Int @default(0)
+  annotations WeddingAnnotation[]
   surveys WeddingQuestionnaire[]
   outlines WeddingOutline[]
   runs WeddingRun[]
@@ -1671,6 +1674,7 @@ model WeddingProject {
 }
 
 model WeddingQuestionnaire {
+  seat Int @default(0)
   id String @id @default(uuid())
   ownerId String
   key String
@@ -1716,6 +1720,7 @@ model WeddingAttachment {
 }
 
 model WeddingOutline {
+  preparation Json?
   projectId String
   project WeddingProject @relation(fields:[projectId], references:[id])
   version Int
@@ -1759,4 +1764,21 @@ model WeddingRun {
   @@index([state,expiresAt,createdAt])
   @@index([ownerId,kind,createdAt])
   @@index([projectId,nodeId,createdAt])
+}
+
+model WeddingAnnotation {
+  id String @id @default(uuid())
+  projectId String
+  project WeddingProject @relation(fields:[projectId], references:[id])
+  anchor String
+  version Int
+  parentId String?
+  authorId String
+  author String
+  body String
+  resolved Boolean @default(false)
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([projectId,createdAt])
 }

@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { Prisma, WeddingRun } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import { classify, restrict, type Consent } from './policy';
+import type { Preparation } from './interview-v2';
 import { z } from 'zod';
 
 export type Db = Prisma.TransactionClient;
@@ -42,6 +44,7 @@ export type Evidence = {
   q: string;
   label: string;
   text: string;
+  uses?: Consent;
   kind: 'fact' | 'observation';
   fileId?: string;
 };
@@ -64,7 +67,12 @@ export const nodeSchema = point.extend({
   origin: z.enum(['agent', 'human']),
 });
 export type InterviewNode = z.infer<typeof nodeSchema>;
-export type Draft = { tree: InterviewNode[]; evidence: Evidence[]; done?: string[] };
+export type Draft = {
+  tree: InterviewNode[];
+  evidence: Evidence[];
+  done?: string[];
+  preparation?: Preparation | null;
+};
 export function validateTree(nodes: unknown, evidence: Evidence[]) {
   const tree = read(z.array(nodeSchema), nodes);
   const byId = new Map(tree.map((n) => [n.id, n]));
@@ -161,21 +169,34 @@ export const surveySelect = {
   revision: true,
   name: true,
   submittedAt: true,
+  seat: true,
   attachmentCount: true,
   projectId: true,
 } as const;
 export async function projectData(db: Db, ownerId: string, id: string) {
   const p = await db.weddingProject.findFirst({
     where: { ownerId, id },
-    include: { surveys: { where: { ownerId }, select: surveySelect, orderBy: { id: 'asc' } } },
+    include: {
+      surveys: {
+        where: { ownerId },
+        select: surveySelect,
+        orderBy: [{ seat: 'asc' }, { id: 'asc' }],
+      },
+    },
   });
   if (!p) throw new NotFoundException();
   const basis = createHash('sha256')
-    .update(JSON.stringify(p.surveys.map((s) => s.revision)))
+    .update(
+      JSON.stringify(
+        p.consentEpoch
+          ? [p.consentEpoch, ...p.surveys.map((s) => s.revision)]
+          : p.surveys.map((s) => s.revision),
+      ),
+    )
     .digest('hex');
   return { ...p, basis };
 }
-export async function material(db: Db, ownerId: string, projectId: string) {
+export async function material(db: Db, ownerId: string, projectId: string, v2 = false) {
   const project = await projectData(db, ownerId, projectId);
   const docs = await db.weddingSnapshot.findMany({
     where: { survey: { ownerId, projectId }, id: { in: project.surveys.map((s) => s.revision) } },
@@ -187,17 +208,55 @@ export async function material(db: Db, ownerId: string, projectId: string) {
   const evidence: Evidence[] = [];
   const images: Evidence[] = [];
   const excluded: string[] = [];
-  for (const [i, s] of docs.entries()) {
+  const options = [];
+  const saved = project.consents as unknown as Consent[];
+  const both = project.surveys.every((s) =>
+    saved.some((c) => c.surveyId === s.id && c.revision === s.revision && c.common),
+  );
+  for (const survey of project.surveys) {
+    const i = survey.seat;
+    const s = docs.find((d) => d.surveyId === survey.id)!;
+    const uses = new Map<Answer, Consent>();
+    for (const g of classify(s.answers as Answer[])) {
+      const c = restrict(
+        saved.find(
+          (x) => x.surveyId === survey.id && x.revision === s.id && x.group === g.group,
+        ) ?? {
+          surveyId: survey.id,
+          revision: s.id,
+          group: g.group,
+          ai: false,
+          common: false,
+          design: false,
+          display: false,
+        },
+        g,
+      );
+      options.push({
+        consent: c,
+        title: g.title,
+        privateOnly: g.privateOnly,
+        denied: g.denied,
+        canDisplay: g.canDisplay,
+      });
+      for (const a of g.answers) uses.set(a, { ...c, common: c.common && both });
+    }
     const files = new Map(s.attachments.map((f) => [f.id, f]));
     for (const [index, a] of (s.answers as Answer[]).entries()) {
       const f = a.fileId ? files.get(a.fileId) : undefined;
       const label = `${i === 0 ? 'A' : 'B'} · Q${a.q} ${a.title} / ${a.label}`;
-      if (!a.allowed || (a.fileId && (!f?.allowed || !f.image))) {
+      const rights = uses.get(a)!;
+      if (
+        v2
+          ? !rights.ai || a.label.endsWith('分享权限') || (a.fileId && !f?.image)
+          : !a.allowed || (a.fileId && (!f?.allowed || !f.image))
+      ) {
         excluded.push(label);
         continue;
       }
       const item: Evidence = {
         id: `${i === 0 ? 'A' : 'B'}${index + 1}`,
+        ...(v2 ? { uses: rights } : {}),
         revision: s.id,
         surveyId: s.surveyId,
         q: a.q,
@@ -209,7 +268,7 @@ export async function material(db: Db, ownerId: string, projectId: string) {
       else evidence.push(item);
     }
   }
-  return { project, evidence, images, excluded };
+  return { project, evidence, images, excluded, options };
 }
 export async function ensureActor(db: Db, ownerId: string, actorId: string, authVersion: number) {
   const user = await db.user.findFirst({
@@ -240,7 +299,8 @@ export async function saveVersion(
     where: { id: projectId, ownerId, version: baseVersion },
     data: { version: { increment: 1 } },
   });
-  if (!updated.count) conflict();
+  // Compare again under the project row lock shared with assignment and consent edits.
+  if (!updated.count || (await projectData(db, ownerId, projectId)).basis !== basis) conflict();
   const version = baseVersion + 1;
   await db.weddingOutline.create({
     data: {
@@ -249,6 +309,7 @@ export async function saveVersion(
       basis,
       actorId,
       provider: json(provider),
+      ...(draft.preparation ? { preparation: json(draft.preparation) } : {}),
       tree: json(tree),
       evidence: json(draft.evidence),
     },

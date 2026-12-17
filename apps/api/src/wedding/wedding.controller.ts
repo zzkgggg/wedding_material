@@ -25,6 +25,7 @@ import type { SchemaObject } from '@nestjs/swagger';
 import { Prisma, type WeddingRun } from '@prisma/client';
 import type { Response } from 'express';
 import { Readable } from 'node:stream';
+import { classify, consent, restrict } from './policy';
 import { z } from 'zod';
 import { AccessAuthGuard } from '../auth/access-auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
@@ -47,6 +48,7 @@ import {
   saveVersion,
   surveySelect,
   type Db,
+  type Answer,
   type Draft,
   type Provider,
 } from './domain';
@@ -97,7 +99,7 @@ const projectSelect = {
   name: true,
   version: true,
   updatedAt: true,
-  surveys: { select: surveySelect, orderBy: { id: 'asc' } },
+  surveys: { select: surveySelect, orderBy: { seat: 'asc' } },
   runs: { select: summary, orderBy: { createdAt: 'desc' }, take: 1 },
 } as const;
 const active = ['RUNNING', 'QUEUED'];
@@ -110,6 +112,7 @@ async function current(db: Db, ownerId: string, id: string, version?: number) {
   if (!outline) throw new NotFoundException();
   return {
     project,
+    preparation: outline.preparation as unknown as Draft['preparation'],
     outline,
     tree: outline.tree as unknown as Draft['tree'],
     evidence: outline.evidence as unknown as Draft['evidence'],
@@ -142,9 +145,21 @@ const syncBody = z.strictObject({
     .regex(/^survey_list\/[^/\\]+\.zip$/)
     .optional(),
 });
+const consentsBody = z.strictObject({ basis: z.string(), entries: z.array(consent) });
+const noteBody = revision.extend({
+  body: z.string().trim().min(1),
+  anchor: z.string(),
+  parentId: z.uuid().optional(),
+});
+const noteEdit = z.strictObject({
+  revision: z.number().int(),
+  body: z.string().trim().min(1).optional(),
+  resolved: z.boolean().optional(),
+});
 const generateBody = z.strictObject({
   version: z.number().int(),
   confirmedBasis: z.string(),
+  workflow: z.literal('interview-v2'),
   provider: providerSchema,
 });
 const discussBody = revision.extend({ message: z.string().trim().min(1) });
@@ -154,6 +169,7 @@ const editBody = revision.extend({
   purpose: z.string(),
   condition: z.string(),
   stopCondition: z.string(),
+  order: z.number().int().nonnegative().optional(),
 });
 @ApiCookieAuth('cookie')
 @ApiTags('Wedding')
@@ -269,10 +285,17 @@ export class WeddingController {
       },
     });
     if (!doc) throw new NotFoundException();
+    const privacy = new Map(
+      classify(doc.answers as unknown as Answer[]).flatMap((g) =>
+        g.answers.map(
+          (a) => [a, g.denied ? 'denied' : g.privateOnly ? 'internal' : 'normal'] as const,
+        ),
+      ),
+    );
     return {
       ...survey,
       revision: doc.id,
-      answers: doc.answers,
+      answers: Array.from(privacy, ([a, scope]) => ({ ...a, scope })),
       attachments: doc.attachments.map((f) => ({ ...f, preview: !!f.preview })),
     };
   }
@@ -342,8 +365,18 @@ export class WeddingController {
         if (await tx.weddingRun.count({ where: { projectId: id, state: { in: active } } }))
           throw new ConflictException('请等待当前任务完成。');
       }
+      const prior = id ? (await projectData(tx, ownerId, id)).surveys : [];
+      const first = prior.find((s) => ids.includes(s.id));
       const project = id
-        ? await tx.weddingProject.update({ where: { id, ownerId }, data: { name } })
+        ? await tx.weddingProject.update({
+            where: { id, ownerId },
+            data: {
+              name,
+              ...(prior.length !== ids.length || prior.some((s) => !ids.includes(s.id))
+                ? { consents: [], consentEpoch: { increment: 1 } }
+                : {}),
+            },
+          })
         : await tx.weddingProject.create({ data: { ownerId, name } });
       if (id)
         await tx.weddingQuestionnaire.updateMany({
@@ -355,9 +388,18 @@ export class WeddingController {
         data: { projectId: project.id },
       });
       if (count !== ids.length) throw new NotFoundException('问卷不可用或已经关联其他项目。');
+      for (const [index, key] of ids.entries()) {
+        const seat = first ? (key === first.id ? first.seat : 1 - first.seat) : index;
+        await tx.weddingQuestionnaire.update({ where: { id: key, ownerId }, data: { seat } });
+      }
       return projectData(tx, ownerId, project.id);
     });
   }
+  @Get('projects/:id/preparation')
+  preparation(@CurrentPrincipal() u: AuthPrincipal, @Param('id') id: string) {
+    return this.outline(u, id);
+  }
+
   @Get('projects/:id/outline')
   async outline(@CurrentPrincipal() u: AuthPrincipal, @Param('id') id: string) {
     const ownerId = owner(u);
@@ -372,7 +414,8 @@ export class WeddingController {
         select: summary,
       }),
     ]);
-    return { project, outline, run, stale: !!outline && outline.basis !== project.basis };
+    const stale = !!outline && outline.basis !== project.basis;
+    return { project, outline, run, stale };
   }
   @Get('projects/:id/versions')
   async versions(@CurrentPrincipal() u: AuthPrincipal, @Param('id') id: string) {
@@ -394,6 +437,7 @@ export class WeddingController {
         where: { projectId_version: { projectId: id, version: target } },
       });
       if (!snapshot) throw new NotFoundException();
+      if (snapshot.basis !== (await projectData(tx, ownerId, id)).basis) conflict();
       return saveVersion(
         tx,
         { ...snapshot, actorId: u.sub, ownerId, baseVersion: version },
@@ -403,8 +447,121 @@ export class WeddingController {
   }
   @Get('projects/:id/inputs')
   async inputs(@CurrentPrincipal() u: AuthPrincipal, @Param('id') id: string) {
-    const { project, images, evidence, excluded } = await material(this.db, owner(u), id);
-    return { project, images: images.length, facts: evidence.length, excluded };
+    const { project, images, evidence, excluded, options } = await material(
+      this.db,
+      owner(u),
+      id,
+      true,
+    );
+    return {
+      project,
+      images: images.length,
+      facts: evidence.length,
+      excluded,
+      options,
+      internal: [...images, ...evidence].filter((e) => !e.uses?.common).length,
+    };
+  }
+  @Put('projects/:id/consents')
+  @bodyContract(consentsBody)
+  async authorize(
+    @CurrentPrincipal() u: AuthPrincipal,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const { basis, entries } = read(consentsBody, body);
+    const ownerId = owner(u);
+    await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "WeddingProject" WHERE id=${id} AND "ownerId"=${ownerId} FOR UPDATE`;
+      const { project, options } = await material(tx, ownerId, id, true);
+      if (basis !== project.basis) conflict();
+      const values = options.map((o) => {
+        const value = entries.find(
+          (e) =>
+            e.surveyId === o.consent.surveyId &&
+            e.revision === o.consent.revision &&
+            e.group === o.consent.group,
+        );
+        if (!value) throw new BadRequestException('请核对授权范围');
+        return restrict(value, o);
+      });
+      if (values.length !== entries.length) conflict();
+      if (
+        values.some(
+          (v, i) => JSON.stringify(v) !== JSON.stringify(consent.parse(options[i]!.consent)),
+        )
+      ) {
+        await tx.weddingProject.update({
+          where: { id, ownerId },
+          data: { consentEpoch: { increment: 1 }, consents: json(values) },
+        });
+        await tx.weddingRun.updateMany({
+          where: { projectId: id, ownerId, state: { in: active } },
+          data: {
+            state: 'FAILED',
+            lease: null,
+            lockKey: null,
+            checkpoint: {},
+            error: '授权变更，请重新生成。',
+          },
+        });
+      }
+    });
+    return this.inputs(u, id);
+  }
+  @Get('projects/:id/annotations')
+  async notes(@CurrentPrincipal() u: AuthPrincipal, @Param('id') id: string) {
+    await projectData(this.db, owner(u), id);
+    const items = await this.db.weddingAnnotation.findMany({
+      where: { projectId: id },
+      orderBy: { createdAt: 'asc' },
+    });
+    return items.map((n) => ({ ...n, mine: n.authorId === u.sub }));
+  }
+  @Post('projects/:id/annotations')
+  @bodyContract(noteBody)
+  async addNote(
+    @CurrentPrincipal() u: AuthPrincipal,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const data = read(noteBody, body);
+    if (data.projectId !== id) throw new NotFoundException();
+    const { tree, preparation } = await current(this.db, owner(u), id, data.version);
+    if (
+      !tree.some((n) => n.id === data.anchor) &&
+      !preparation?.findings.some((f) => tree[0]!.id + '-' + f.id === data.anchor)
+    )
+      throw new NotFoundException();
+    if (
+      data.parentId &&
+      !(await this.db.weddingAnnotation.findFirst({
+        where: { id: data.parentId, projectId: id, anchor: data.anchor, parentId: null },
+      }))
+    )
+      throw new NotFoundException();
+    return this.db.weddingAnnotation.create({
+      data: { ...data, authorId: u.sub, author: u.username },
+    });
+  }
+  @Patch('annotations/:id')
+  @bodyContract(noteEdit)
+  async updateNote(
+    @CurrentPrincipal() u: AuthPrincipal,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const { revision, body: text, resolved } = read(noteEdit, body);
+    const old = await this.db.weddingAnnotation.findFirst({
+      where: { id, project: { ownerId: owner(u) } },
+    });
+    if (!old || (text !== undefined && old.authorId !== u.sub)) throw new NotFoundException();
+    const changed = await this.db.weddingAnnotation.updateMany({
+      where: { id, revision },
+      data: { body: text, resolved, revision: { increment: 1 } },
+    });
+    if (!changed.count) conflict();
+    return changed;
   }
   @Post('sync')
   @bodyContract(syncBody)
@@ -422,17 +579,40 @@ export class WeddingController {
     @Body() body: unknown,
   ) {
     const args = read(generateBody, body);
-    const { project, images, evidence } = await material(this.db, owner(u), id);
+    const { project, images, evidence } = await material(this.db, owner(u), id, true);
     if (!images.length && !evidence.length) throw new BadRequestException('没有获准发送的资料。');
     if (images.length && !args.provider.vision)
       throw new BadRequestException('请选择支持图片的模型。');
     if (args.confirmedBasis !== project.basis || args.version !== project.version) conflict();
     return this.queue(u, {
       kind: 'GENERATE',
+      workflow: args.workflow,
       projectId: id,
       baseVersion: project.version,
       basis: project.basis,
       provider: args.provider,
+    });
+  }
+  @Post('findings/:id/revise')
+  @bodyContract(discussBody)
+  async revise(
+    @CurrentPrincipal() u: AuthPrincipal,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const { projectId, version, message } = read(discussBody, body);
+    const { project, outline, preparation } = await current(this.db, owner(u), projectId, version);
+    if (!preparation?.findings.some((x) => x.id === id)) throw new NotFoundException();
+    if (project.basis !== outline.basis) conflict();
+    return this.queue(u, {
+      kind: 'REVISE',
+      workflow: 'interview-v2',
+      projectId,
+      nodeId: id,
+      message,
+      baseVersion: version,
+      basis: project.basis,
+      provider: read(providerSchema, outline.provider),
     });
   }
   @Post('nodes/:id/discuss')
@@ -449,6 +629,7 @@ export class WeddingController {
     if (outline.basis !== project.basis) conflict();
     return this.queue(u, {
       kind: 'DISCUSS',
+      workflow: outline.preparation ? 'interview-v2' : 'interview-v1',
       projectId,
       nodeId: id,
       baseVersion: version,
@@ -461,6 +642,7 @@ export class WeddingController {
     u: AuthPrincipal,
     data: {
       kind: string;
+      workflow?: string;
       projectId?: string;
       nodeId?: string;
       baseVersion?: number;
@@ -502,9 +684,12 @@ export class WeddingController {
   async status(@CurrentPrincipal() u: AuthPrincipal, @Param('id') id: string) {
     const run = await this.db.weddingRun.findFirst({
       where: { id, ownerId: owner(u) },
-      select: { ...summary, checkpoint: true, result: true },
+      select: { ...summary, checkpoint: true, result: true, basis: true },
     });
     if (!run) throw new NotFoundException();
+    if (run.projectId && run.basis !== (await projectData(this.db, owner(u), run.projectId)).basis)
+      return { ...run, result: {}, checkpoint: {} };
+    if (run.workflow === 'interview-v2') return { ...run, checkpoint: {} };
     return run;
   }
   @Post('runs/:id/retry')
@@ -544,10 +729,17 @@ export class WeddingController {
     @Param('id') id: string,
     @Query('projectId') projectId: string,
   ) {
-    const { tree } = await current(this.db, owner(u), read(z.uuid(), projectId));
+    const { tree, project } = await current(this.db, owner(u), read(z.uuid(), projectId));
     if (!tree.some((n) => n.id === id)) throw new NotFoundException();
     return this.db.weddingRun.findMany({
-      where: { ownerId: owner(u), projectId, nodeId: id, kind: 'DISCUSS', state: 'DONE' },
+      where: {
+        ownerId: owner(u),
+        projectId,
+        basis: project.basis,
+        nodeId: id,
+        kind: 'DISCUSS',
+        state: 'DONE',
+      },
       orderBy: { createdAt: 'asc' },
       select: { id: true, message: true, result: true, baseVersion: true, appliedVersion: true },
     });
@@ -558,14 +750,28 @@ export class WeddingController {
     const { projectId, version, ...change } = read(editBody, body);
     const ownerId = owner(u);
     return this.db.$transaction(async (tx) => {
-      const { outline, tree, evidence } = await current(tx, ownerId, projectId, version);
+      const { outline, tree, evidence, preparation, project } = await current(
+        tx,
+        ownerId,
+        projectId,
+        version,
+      );
       const node = tree.find((n) => n.id === id);
       if (!node) throw new NotFoundException();
+      if (project.basis !== outline.basis) conflict();
+      if (change.order !== undefined) {
+        const list = tree
+          .filter((n) => n.parentId === node.parentId && n.id !== id)
+          .sort((a, b) => a.order - b.order);
+        list.splice(change.order, 0, node);
+        list.forEach((n, i) => (n.order = i));
+        change.order = node.order;
+      }
       Object.assign(node, change, { origin: 'human' });
       return saveVersion(
         tx,
         { ...outline, ownerId, baseVersion: version, actorId: u.sub },
-        { tree, evidence },
+        { tree, evidence, preparation },
       );
     });
   }
@@ -574,14 +780,51 @@ export class WeddingController {
     const ownerId = owner(u);
     return this.db.$transaction(async (tx) => {
       const run = await tx.weddingRun.findFirst({
-        where: { id, ownerId, kind: 'DISCUSS', state: 'DONE', appliedVersion: null },
+        where: {
+          id,
+          ownerId,
+          kind: { in: ['DISCUSS', 'REVISE'] },
+          state: 'DONE',
+          appliedVersion: null,
+        },
       });
       if (!run) throw new NotFoundException();
       const { projectId, version } = expected(run);
-      const { project, tree, evidence } = await current(tx, ownerId, projectId, version);
+      const { project, tree, evidence, preparation } = await current(
+        tx,
+        ownerId,
+        projectId,
+        version,
+      );
       if (project.basis !== run.basis) conflict();
-      const changed = applyProposal(tree, run.nodeId!, run.result, evidence);
-      const saved = await saveVersion(tx, { ...run, actorId: u.sub }, { tree: changed, evidence });
+      let changed = tree;
+      if (run.kind === 'REVISE' && preparation) {
+        const f = preparation.findings.find((x) => x.id === run.nodeId)!;
+        f.text = run.message!;
+        f.human = true;
+        f.inference = '';
+        f.gap = '';
+        const result = run.result as unknown as {
+          changes: { id: string; content: string }[];
+          paragraphs: { index: number; text: string }[];
+        };
+        for (const x of result.changes) tree.find((n) => n.id === x.id)!.content = x.content;
+        for (const x of result.paragraphs) preparation.report[x.index]!.text = x.text;
+      } else changed = applyProposal(tree, run.nodeId!, run.result, evidence);
+      if (preparation) {
+        preparation.links = preparation.links.filter((l) => changed.some((n) => n.id === l.id));
+        if (
+          changed.some((n) =>
+            n.evidenceIds.some((e) => !evidence.find((x) => x.id === e)?.uses?.common),
+          )
+        )
+          conflict();
+      }
+      const saved = await saveVersion(
+        tx,
+        { ...run, actorId: u.sub },
+        { tree: changed, evidence, preparation },
+      );
       await tx.weddingRun.update({ where: { id }, data: { appliedVersion: saved.version } });
       return saved;
     });

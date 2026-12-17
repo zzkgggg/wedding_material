@@ -1,0 +1,394 @@
+.iv-tabs,
+.iv-tools,
+.iv-docs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.iv-docs {
+  margin: 40px auto;
+  flex-direction: column;
+}
+.iv-tabs {
+  padding: 0 22px;
+  gap: 25px;
+  background: var(--ui-panel);
+  border-bottom: 1px solid var(--ui-line);
+}
+.yw .iv-tabs button:not(.react-flow__controls-button) {
+  font-size: 14px;
+  padding: 12px 1px;
+  border: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ui-muted);
+  background: none;
+}
+.yw .iv-tabs button.on:not(.react-flow__controls-button) {
+  border-bottom-color: var(--ui-accent);
+  color: var(--ui-text);
+  font-weight: 600;
+}
+.iv-tabs small {
+  margin-left: auto;
+}
+.iv-layout {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) clamp(290px, 24vw, 390px);
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.iv-layout nav,
+.iv-side {
+  background: var(--ui-panel);
+  min-height: 0;
+  padding: 24px 17px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-right: 1px solid var(--ui-line);
+}
+.iv-layout nav strong {
+  display: block;
+  margin: 0 10px 16px;
+  letter-spacing: 0.06em;
+}
+.yw .iv-layout nav button:not(.react-flow__controls-button) {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  border: 0;
+  margin-bottom: 4px;
+  padding: 10px;
+  letter-spacing: 0.02em;
+}
+.iv-layout nav small {
+  display: block;
+  margin: 28px 10px;
+  line-height: 2;
+}
+.iv-side {
+  border-right: none;
+  border-left: 1px solid var(--ui-line);
+  padding: 22px;
+  line-height: 1.8;
+}
+.iv-side p {
+  margin: 9px 0;
+}
+.iv-side textarea {
+  margin: 9px 0;
+}
+.iv-side .iv-thread {
+  margin-bottom: 8px;
+  text-align: left;
+}
+.iv-dismiss {
+  float: right;
+}
+.iv-note {
+  border-left: 2px solid var(--ui-accent);
+  padding-left: 12px;
+  margin: 12px 0;
+}
+.iv-note.resolved {
+  opacity: 0.65;
+  border-color: var(--ui-line);
+}
+.iv-notes {
+  border-bottom: 1px solid var(--ui-line);
+  margin: 20px 0;
+  padding-bottom: 18px;
+}
+.iv-center {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  min-width: 0;
+}
+.iv-tools {
+  justify-content: flex-end;
+  padding: 10px 22px;
+}
+.iv-paper {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+.iv-measure {
+  max-width: 790px;
+  padding: 10px clamp(16px, 3vw, 48px) 35vh;
+  margin: auto;
+}
+.iv-measure section {
+  padding-top: 14px;
+  margin: 0 0 32px;
+}
+.iv-measure h2 {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 22px;
+  letter-spacing: 0.025em;
+  font-weight: 600;
+  margin-bottom: 17px;
+}
+.iv-measure h2 small {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.iv-measure article {
+  overflow-wrap: anywhere;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-line);
+  border-radius: 14px;
+  padding: 24px 26px;
+  margin: 14px 0;
+}
+.iv-measure article.selected {
+  border-color: var(--ui-accent);
+}
+.iv-measure .iv-branch {
+  background: transparent;
+  border-width: 0 0 0 2px;
+  border-radius: 0;
+  padding: 4px 0 4px 16px;
+}
+.iv-measure .iv-report {
+  font-size: 16px;
+  line-height: 2;
+  color: var(--ui-text);
+}
+.iv-measure .iv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--ui-secondary);
+}
+.iv-meta b,
+.iv-condition,
+.iv-meta em {
+  color: var(--ui-accent-text);
+}
+.iv-meta em {
+  background: var(--ui-accent-soft);
+  font-size: 12px;
+  font-style: normal;
+  padding: 1px 8px;
+  border-radius: 12px;
+}
+.iv-measure .iv-transition {
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-muted);
+}
+.yw .iv-measure button.iv-question:not(.react-flow__controls-button) {
+  width: 100%;
+  font-size: clamp(18px, 1.6vw, 23px);
+  font-weight: 500;
+  line-height: 1.8;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 9px 0;
+  border: none;
+  background: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.yw .iv-measure .iv-branch button.iv-question:not(.react-flow__controls-button) {
+  font-size: 17px;
+}
+.iv-measure .yw-row {
+  margin-top: 10px;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.yw .iv-measure .yw-row button:not(.react-flow__controls-button) {
+  font-size: 12px;
+  padding: 4px 9px;
+  color: var(--ui-secondary);
+  min-height: 30px;
+}
+.iv-more {
+  padding-top: 14px;
+}
+.iv-more p,
+.iv-condition {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.iv-more .iv-stop {
+  color: var(--ui-accent-text);
+}
+.iv-layout .iv-private {
+  padding: 14px 16px;
+  margin: 16px 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, #bc914f 11%, var(--ui-panel));
+  line-height: 1.85;
+}
+.iv-cards {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.iv-cards figure {
+  margin: 10px 0;
+  width: 45%;
+  max-width: 260px;
+}
+.iv-cards figure div {
+  display: flex;
+  background-size: cover;
+  border-radius: 8px;
+  overflow: hidden;
+  aspect-ratio: 1.59;
+}
+.iv-cards span {
+  flex: 1;
+}
+.iv-cards figcaption {
+  margin: 5px 0;
+  color: var(--ui-secondary);
+  font-size: 12px;
+}
+.iv-layout.quiet {
+  grid-template-columns: 1fr;
+}
+.iv-layout.quiet nav {
+  display: none;
+}
+.iv-permissions {
+  margin: 14px 0;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.iv-permissions summary,
+.iv-private summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.iv-scroll {
+  margin-top: 10px;
+  max-height: 38vh;
+  overflow: auto;
+}
+.iv-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.iv-scroll td,
+.iv-scroll th {
+  font-size: 12px;
+  border-bottom: 1px solid var(--ui-line);
+  padding: 8px 4px;
+  text-align: center;
+  min-width: 65px;
+}
+.iv-scroll :is(th, td):first-child {
+  text-align: left;
+  min-width: 160px;
+}
+.iv-scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--ui-panel);
+}
+@media (max-width: 1000px) {
+  .iv-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .iv-layout nav {
+    padding: 6px 10px;
+    display: flex;
+    overflow: auto;
+    white-space: nowrap;
+    gap: 6px;
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .iv-layout nav strong,
+  .iv-layout nav small,
+  .iv-tabs small {
+    display: none;
+  }
+  .iv-layout nav button {
+    flex-shrink: 0;
+    max-width: max-content;
+  }
+  .iv-layout .iv-side {
+    display: none;
+  }
+  .iv-layout.inspecting .iv-side {
+    display: block;
+    position: absolute;
+    bottom: 0;
+    inset-inline: 0;
+    max-height: 70%;
+    box-shadow: 0 -8px 32px #0002;
+    z-index: 3;
+    border-radius: 18px 18px 0 0;
+    border-top: 1px solid var(--ui-line);
+  }
+  .iv-dismiss {
+    position: sticky;
+    top: 0;
+  }
+  .iv-tabs {
+    gap: 10px;
+    padding: 0 10px;
+    justify-content: space-between;
+  }
+  .iv-tools {
+    padding: 8px;
+  }
+  .iv-measure article {
+    padding: 17px;
+  }
+  .iv-measure h2 {
+    font-size: 19px;
+  }
+  .iv-layout.quiet {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .iv-measure {
+    padding-top: 0;
+  }
+  .yw .iv-tabs button:not(.react-flow__controls-button) {
+    font-size: 13px;
+  }
+}
+@media (max-width: 620px) {
+  .iv-scroll :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--ui-panel);
+    min-width: 110px;
+    max-width: 120px;
+  }
+  .iv-scroll th:first-child {
+    z-index: 2;
+  }
+  .iv-scroll th {
+    z-index: 1;
+  }
+  .iv-scroll th label {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+  }
+  .iv-scroll :is(th, td) {
+    min-width: 59px;
+  }
+  .iv-tools {
+    justify-content: center;
+  }
+}

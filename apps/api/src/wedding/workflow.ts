@@ -22,6 +22,7 @@ import {
   type InterviewNode,
 } from './domain';
 import { modelCall, ModelError, Offline, type WeddingModelProvider } from './providers';
+import { prepare, revise } from './interview-v2';
 import { renderPreview } from './sync';
 
 export class PictureError extends Error {}
@@ -73,7 +74,7 @@ export async function previewBytes(
     where: {
       id: e.fileId!,
       image: true,
-      allowed: true,
+      ...(run.workflow === 'interview-v2' && e.uses?.ai ? {} : { allowed: true }),
       snapshotId: e.revision,
       snapshot: {
         survey: { ownerId: run.ownerId, projectId: run.projectId, revision: e.revision },
@@ -130,11 +131,12 @@ export async function workflow(
 ) {
   const provider = providerSchema.parse(run.provider);
   const call = modelCall(provider, adapter, verify);
-  if (run.kind === 'DISCUSS') {
+  if (run.kind === 'DISCUSS' || run.kind === 'REVISE') {
     const snapshot = await db.weddingOutline.findUniqueOrThrow({
       where: { projectId_version: { projectId: run.projectId!, version: run.baseVersion } },
     });
     const draft = snapshot as unknown as Draft;
+    if (run.kind === 'REVISE') return revise(draft, run.nodeId!, run.message!, call);
     const history = await db.weddingRun.findMany({
       where: {
         projectId: run.projectId,
@@ -177,10 +179,16 @@ export async function workflow(
     }
     return { proposal };
   }
-  const { project, evidence, images } = await material(db, run.ownerId, run.projectId!);
+  const { project, evidence, images } = await material(
+    db,
+    run.ownerId,
+    run.projectId!,
+    run.workflow === 'interview-v2',
+  );
   if (run.basis !== project.basis || (images.length && !provider.vision)) throw new ModelError();
   const previous = run.checkpoint as unknown as Partial<Draft>;
   const draft: Draft = {
+    ...previous,
     tree: previous.tree ?? [],
     evidence: previous.evidence ?? evidence,
     done: previous.done ?? [],
@@ -246,11 +254,18 @@ export async function workflow(
   }
   const seen = new Set(draft.evidence.map((e) => e.id));
   for (const batch of chunks(
-    images.filter((e) => !seen.has(e.id)),
+    images.filter((e) => !seen.has(e.id) && !e.uses?.common),
     () => 1,
     Number(process.env.WEDDING_IMAGE_BATCH || 4),
   ))
     await inspect(batch);
+  for (const batch of chunks(
+    images.filter((e) => !seen.has(e.id) && e.uses?.common),
+    () => 1,
+    Number(process.env.WEDDING_IMAGE_BATCH || 4),
+  ))
+    await inspect(batch);
+  if (run.workflow === 'interview-v2') return prepare(draft, call, save);
   // Split model contexts internally. Each lower layer follows only the parent references.
   const budget = Number(process.env.WEDDING_CONTEXT_CHARS || 40000);
   const root = tree[0]!;

@@ -433,6 +433,13 @@ test('operations host must assemble the one library and its maintenance before s
 test('wedding HTTP cannot start job processing, and moving the worker requires registration', () => {
   const worker = 'apps/api/src/wedding-worker.ts';
   const sources = new Map(baseline);
+  sources.delete('apps/api/src/wedding/interview-v2.ts');
+  assert.ok(has(check(sources), 'required-source', 'apps/api/src/wedding/interview-v2.ts'));
+  rejectsMutation(
+    'apps/api/src/wedding/wedding.controller.ts',
+    (s) => s + "\nimport './interview-v2';",
+    'wedding-process',
+  );
   sources.delete(worker);
   assert.ok(has(check(sources), 'required-source', worker));
   rejectsMutation(

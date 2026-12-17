@@ -178,3 +178,172 @@ test('the dedicated cf login is isolated from developer tokens and database secr
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+import { classify, restrict } from './policy';
+import { rules, chapters, score } from './knowledge';
+import { prepare } from './interview-v2';
+import type { Answer, Draft } from './domain';
+
+test('V2 separates planner use from unspecified, refused, and public permissions on historical snapshots', () => {
+  const field = (label: string, text: string): Answer => ({
+    q: '05.03',
+    title: '物件',
+    chapter: '05',
+    label,
+    text,
+    allowed: false,
+  });
+  const rows = [
+    '仅供策划师了解',
+    '仅供策划师了解（未授权）',
+    '暂时没想好',
+    '我想保密',
+    '可以作为设计灵感',
+    '可以考虑在婚礼展示',
+  ].map((s, i) => field('素材' + (i + 1) + ' · 分享权限', s));
+  const all = {
+    group: '',
+    revision: '',
+    surveyId: '',
+    ai: true,
+    common: true,
+    design: true,
+    display: true,
+  };
+  const views = classify([
+    ...rows,
+    field('素材7 · 附件', ''),
+    { ...field('回避', '家人'), q: '06.03' },
+  ]).map((g) => restrict(all, g));
+  assert.deepEqual(
+    views.map((x) => x.ai),
+    [true, false, false, false, true, true, false, true],
+  );
+  assert.deepEqual(
+    views.map((x) => x.display),
+    [false, false, false, false, false, true, false, false],
+  );
+  assert.deepEqual(
+    views.map((x) => x.common),
+    [false, false, false, false, true, true, false, false],
+  );
+  assert.equal(views[0]!.design, false);
+});
+test('V2 template covers PRD and scores ordinary leads independently of mandatory confirmations', () => {
+  assert.equal(new Set(rules.map((r) => r.id)).size, 30);
+  assert.equal(
+    chapters.reduce((sum, c) => sum + c.minutes, 0),
+    90,
+  );
+  assert.deepEqual(
+    [
+      [5, 5, 5, 4, 5],
+      [5, 4, 5, 4, 5],
+      [5, 5, 4, 4, 5],
+    ].map(score),
+    [97, 93, 92],
+  );
+});
+test('planner-only context is isolated and missing discovery references are assessed separately', async () => {
+  const src = { label: '题目', q: '03.02', surveyId: 'a', revision: '1', kind: 'fact' as const };
+  const uses = {
+    surveyId: 'a',
+    revision: '1',
+    group: 'x',
+    ai: true,
+    common: true,
+    display: false,
+    design: false,
+  };
+  const root = {
+    id: 'r',
+    type: 'root' as const,
+    parentId: null,
+    title: '访谈',
+    content: '',
+    order: 0,
+    origin: 'agent' as const,
+    condition: '',
+    purpose: '',
+    stopCondition: '',
+    evidenceIds: [],
+    inference: '',
+    gap: '',
+    priority: 'normal' as const,
+  };
+  const input: Draft = {
+    tree: [root],
+    evidence: [
+      { ...src, id: 'A1', uses, text: '旧书店' },
+      { ...src, id: 'A2', uses: { ...uses, common: false }, text: 'PRIVATE' },
+    ],
+  };
+  const f = {
+    subject: 'A',
+    text: '独立记录',
+    inference: '',
+    gap: '',
+    depth: 2,
+    evidenceIds: ['A1'],
+  };
+  const c = {
+    ratings: [5, 5, 4, 4, 5],
+    targets: ['D1'],
+    title: '故事',
+    decision: 'ask',
+    gain: '意义',
+    reason: '待了解',
+  };
+  const point = {
+    title: '书店',
+    content: '记得哪个画面？',
+    purpose: '',
+    condition: '',
+    stopCondition: '已有画面',
+    priority: 'high',
+    evidenceIds: ['A1'],
+    gap: '',
+    inference: '',
+  };
+  const responses: unknown[] = [
+    { notes: [{ ...f, text: 'PRIVATE', evidenceIds: ['A2'] }], avoid: [] },
+    { items: [f, f] },
+    ...Array.from({ length: 4 }, () => ({ items: [] })),
+    { sections: [{ title: '关键事实', text: '书店', findingIds: ['F2'] }] },
+    { items: [{ ...c, findingIds: ['F2'] }] },
+    { F3: { ...c, decision: 'skip' } },
+    { paths: [{ candidates: ['C1'], transition: '' }] },
+    {
+      P0: {
+        question: point,
+        followups: [
+          { ...point, parent: 0, condition: '提起书店' },
+          { ...point, parent: 1, condition: '提起旧书' },
+        ],
+      },
+    },
+    { warnings: [], unsafe: false },
+  ];
+  const requests: string[] = [];
+  const call = modelCall(
+    { id: 'codex', kind: 'codex', vision: true, name: 'Codex', model: '' },
+    {
+      invoke: async (x) => {
+        requests.push(x.prompt);
+        return responses.shift();
+      },
+    },
+    async () => {},
+  );
+  const { draft } = await prepare(input, call, async () => {});
+  assert.equal(responses.length, 0);
+  assert.equal(draft.tree[4]?.parentId, draft.tree[3]?.id);
+  assert.ok(requests[0]!.includes('PRIVATE'));
+  assert.ok(
+    !JSON.stringify([...requests.slice(1), draft.tree, draft.preparation.report]).includes(
+      'PRIVATE',
+    ),
+  );
+  assert.equal(draft.preparation.candidates[1]?.decision, 'skip');
+  assert.equal(draft.preparation.links[0]?.score, 92);
+});

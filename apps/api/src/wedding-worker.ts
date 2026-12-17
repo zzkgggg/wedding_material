@@ -38,7 +38,7 @@ export async function claim(db: PrismaService, kind: 'sync' | 'model', mac: bool
     WeddingRun[]
   >`UPDATE "WeddingRun" SET "lease"=${lease},"expiresAt"=${expiry()},"state"='RUNNING',"updatedAt"=NOW(),"startedAt"=COALESCE("startedAt",NOW()),"stage"='读取资料'
  WHERE id=(SELECT id FROM "WeddingRun" WHERE (state='QUEUED' OR (state='RUNNING' AND "expiresAt"<NOW()))
- AND ((${kind}='sync' AND kind='SYNC') OR (${kind}='model' AND kind IN ('GENERATE','DISCUSS') AND (${mac} OR provider->>'kind'='compatible')))
+ AND ((${kind}='sync' AND kind='SYNC') OR (${kind}='model' AND kind IN ('GENERATE','DISCUSS','REVISE') AND (${mac} OR provider->>'kind'='compatible')))
  ORDER BY "createdAt" LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`;
   return rows[0];
 }

@@ -68,6 +68,7 @@ const requiredSources = [
   weddingController,
   'apps/api/src/wedding-worker.ts',
   'apps/api/src/wedding/workflow.ts',
+  'apps/api/src/wedding/interview-v2.ts',
   'apps/api/src/wedding/sync.ts',
   schemaFile,
   eagleModule,
@@ -433,7 +434,7 @@ export function checkLibrarySharing(sources, tests = new Map()) {
         if (
           (spec &&
             ts.isStringLiteral(spec) &&
-            /(?:^|\/)(?:wedding-worker|sync|workflow|providers)$/.test(spec.text)) ||
+            /(?:^|\/)(?:wedding-worker|sync|workflow|interview-v2|providers)$/.test(spec.text)) ||
           (ts.isCallExpression(node) && node.expression.getText(tree) === 'setInterval')
         )
           report(

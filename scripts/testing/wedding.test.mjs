@@ -265,6 +265,55 @@ test('wedding intake batches the metadata diff, fences publication and preserves
     });
     await assert.rejects(api.apply(actor, suggestion.id), { status: 409 });
     assert.equal((await api.outline(actor, project.id)).outline.tree[0].title, '手动修订');
+    const stranger = { ...actor, libraryOwnerId: other };
+    const note = await api.addNote({ ...actor, username: 'planner' }, project.id, {
+      anchor: 'r',
+      projectId: project.id,
+      version: 2,
+      body: 'INTERNAL NOTE',
+    });
+    await assert.rejects(api.notes(stranger, project.id), { status: 404 });
+    await assert.rejects(api.updateNote(stranger, note.id, { revision: 1, resolved: true }), {
+      status: 404,
+    });
+    await api.updateNote(actor, note.id, { revision: 1, resolved: true });
+    await assert.rejects(api.updateNote(actor, note.id, { revision: 1, body: 'stale' }), {
+      status: 409,
+    });
+    const info = await api.inputs(actor, project.id);
+    assert.equal(info.facts, 0);
+    const entries = info.options.map((o) => ({
+      ...o.consent,
+      ai: true,
+      common: true,
+      design: true,
+      display: true,
+    }));
+    const approved = await api.authorize(actor, project.id, { entries, basis: info.project.basis });
+    assert.equal(approved.internal, 2);
+    assert.equal(approved.facts, 4);
+    const mat = await material(db, id, project.id, true);
+    assert.ok(!JSON.stringify(mat.evidence).includes('INTERNAL NOTE'));
+    assert.ok(
+      mat.evidence
+        .filter((e) => e.text === 'RESTRICTED')
+        .every((e) => !e.uses.common && !e.uses.display),
+    );
+    const job = await api.generate(actor, project.id, {
+      version: 2,
+      workflow: 'interview-v2',
+      confirmedBasis: approved.project.basis,
+      provider,
+    });
+    assert.equal(job.workflow, 'interview-v2');
+    await api.authorize(actor, project.id, {
+      entries: info.options.map((o) => o.consent),
+      basis: approved.project.basis,
+    });
+    assert.equal((await api.status(actor, job.id)).state, 'FAILED');
+    await assert.rejects(api.retry(actor, job.id), { status: 409 });
+    await db.weddingAnnotation.deleteMany({ where: { projectId: project.id } });
+
     const changed = files[0];
     changed.etag = 'v2';
     assert.equal((await sync()).changed, 1);

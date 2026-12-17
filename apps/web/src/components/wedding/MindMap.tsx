@@ -17,13 +17,16 @@ import { IconChevronDown, IconChevronRight, IconFocus2 } from '@tabler/icons-rea
 const elk = new ELK();
 export default function MindMap({
   tree,
+  links,
   current,
   choose,
 }: {
   tree: Point[];
+  links?: { id: string; targets: string[] }[];
   current?: string;
   choose: (id: string) => void;
 }) {
+  const [relations, toggleRelations] = useState(false);
   const [list, setList] = useState(() => window.innerWidth < 620);
   const [closed, collapse] = useState<string[]>([]);
   const [positions, layout] = useState<Record<string, { x: number; y: number }>>({});
@@ -127,6 +130,20 @@ export default function MindMap({
         ),
       },
     }));
+  const also: Edge[] =
+    relations && links
+      ? links.flatMap((x, i) =>
+          links
+            .slice(i + 1)
+            .filter((y) => y.targets.some((k) => x.targets.includes(k)))
+            .map((y) => ({
+              id: x.id + '-' + y.id,
+              source: x.id,
+              target: y.id,
+              style: { strokeDasharray: '5 4', stroke: 'var(--ui-accent)' },
+            })),
+        )
+      : [];
   function locate() {
     const xy = current ? positions[current] : null;
     if (xy) void view.current?.setCenter(xy.x + 87, xy.y + 39, { zoom: 1, duration: 240 });
@@ -135,6 +152,11 @@ export default function MindMap({
     <section className="yw-map">
       <div className="yw-toolbar">
         <button onClick={() => setList(!list)}>{list ? t('查看脑图') : t('树状列表')}</button>
+        {links && !list && (
+          <button className={relations ? 'picked' : ''} onClick={() => toggleRelations(!relations)}>
+            {t('关联线')}
+          </button>
+        )}
         {!list && (
           <button aria-label={t('定位选中节点')} onClick={locate}>
             <IconFocus2 size={16} />
@@ -159,7 +181,7 @@ export default function MindMap({
         !!nodes.length && (
           <ReactFlow
             nodes={nodes}
-            edges={edges.filter((e) => positions[e.target] && positions[e.source])}
+            edges={[...edges, ...also].filter((e) => positions[e.target] && positions[e.source])}
             onInit={(rf) => {
               view.current = rf;
             }}

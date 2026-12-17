@@ -8,7 +8,67 @@ export type Provider = {
   model: string;
   vision: boolean;
 };
+export type Consent = {
+  surveyId: string;
+  revision: string;
+  group: string;
+  ai: boolean;
+  common: boolean;
+  design: boolean;
+  display: boolean;
+};
+export type Inputs = {
+  project: Project;
+  images: number;
+  facts: number;
+  internal: number;
+  excluded: string[];
+  options: {
+    consent: Consent;
+    title: string;
+    denied: boolean;
+    privateOnly: boolean;
+    canDisplay: boolean;
+  }[];
+};
+export type Finding = {
+  id: string;
+  subject: string;
+  text: string;
+  inference: string;
+  gap: string;
+  depth: number;
+  axis: string;
+  internal: boolean;
+  human?: boolean;
+  evidenceIds: string[];
+};
+export type Preparation = {
+  chapters: { id: string; title: string; minutes: number }[];
+  template: string;
+  findings: Finding[];
+  report: { title: string; text: string; findingIds: string[] }[];
+  review: string[];
+  candidates: {
+    title: string;
+    score: number;
+    findingIds: string[];
+    decision: string;
+    reason: string;
+    ratings: number[];
+  }[];
+  links: {
+    id: string;
+    score: number;
+    mandatory: boolean;
+    findingIds: string[];
+    targets: string[];
+    transition: string;
+    gain: string;
+  }[];
+};
 export type Fact = {
+  uses?: Consent;
   id: string;
   label: string;
   text: string;
@@ -34,7 +94,7 @@ export type Point = {
   inference: string;
   origin: string;
 };
-export type Draft = { tree: Point[]; evidence: Fact[] };
+export type Draft = { tree: Point[]; evidence: Fact[]; preparation?: Preparation };
 export type Report = {
   added: number;
   changed: number;
@@ -66,6 +126,7 @@ export type Settings = {
   running: Run[];
 };
 export type Survey = {
+  seat?: number;
   id: string;
   revision: string;
   name: string;
@@ -92,6 +153,7 @@ export type Doc = Survey & {
     text: string;
     label: string;
     allowed: boolean;
+    scope?: string;
   }[];
   attachments: { id: string; path: string; image: boolean; preview: boolean; allowed: boolean }[];
 };
@@ -121,9 +183,9 @@ export const api = <T = unknown>(path: string, data?: unknown, method = 'POST') 
     '/api/wedding/' + path,
     data === undefined ? undefined : { method, body: JSON.stringify(data) },
   );
-export function useWedding<T>(path: string, interval: number | false = false) {
+export function useWedding<T>(path: string, interval: number | false = false, epoch?: string) {
   return useQuery<T>({
-    queryKey: ['wedding', path],
+    queryKey: epoch ? ['wedding', path, epoch] : ['wedding', path],
     queryFn: () => api<T>(path),
     enabled: !!path,
     refetchInterval: interval,
@@ -159,7 +221,9 @@ export function hierarchy(tree: Point[]) {
 export function markdown(name: string, draft: Draft) {
   const lines = ['# ' + name + ' ' + t('· 访谈大纲')];
   const groups = hierarchy(draft.tree);
-  const facts = new Map(draft.evidence.map((e) => [e.id, e]));
+  const facts = new Map(
+    draft.evidence.filter((e) => !draft.preparation || e.uses?.common).map((e) => [e.id, e]),
+  );
   function visit(parent: string | null, depth: number) {
     for (const point of groups.get(parent) ?? []) {
       const indent = '  '.repeat(Math.max(0, depth - 2));
@@ -172,6 +236,8 @@ export function markdown(name: string, draft: Draft) {
       const add = (title: string, value: string) => {
         if (value) lines.push(indent + '  ' + title + '　' + value + '  ');
       };
+      const link = draft.preparation?.links.find((l) => l.id === point.id);
+      if (link) lines.push(indent + '  ' + link.targets.join(' / ') + '  ' + link.transition);
       add(t('内容'), point.content);
       add(t('目的'), point.purpose);
       add(t('待确认'), point.gap);
