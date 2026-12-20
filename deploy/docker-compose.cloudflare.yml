@@ -37,7 +37,7 @@ services:
       - ./gateway/nginx.cloudflare.conf.template:/etc/nginx/templates/default.conf.template:ro
 
   cloudflared:
-    image: cloudflare/cloudflared:2025.4.0
+    image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     command: ['tunnel', '--no-autoupdate', 'run']
     environment:
