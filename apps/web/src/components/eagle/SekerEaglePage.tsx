@@ -132,7 +132,11 @@ import { useEagleMasonryLayout } from './eagle-masonry-layout';
 import type { EagleSelectionGesture } from './eagle-selection';
 import { useEagleMetadataDraft } from './useEagleMetadataDraft';
 import { useEagleSelectionController } from './useEagleSelectionController';
-import { useEagleAssetTransferActions, isFileDrag } from './useEagleAssetTransferActions';
+import {
+  useEagleAssetTransferActions,
+  isLibraryTextInput,
+  hasLibraryDialog,
+} from './useEagleAssetTransferActions';
 import type { NormalizedEagleAssetPage } from './eagle-asset-entity-store';
 import { getEagleWorkspaceCache, type EagleLibraryView } from './eagle-workspace-cache';
 import { createEagleQueryKeys } from './eagle-query-keys';
@@ -1106,6 +1110,12 @@ export function SekerEaglePage({
     handleDrop,
   } = useEagleAssetTransferActions({
     libraryView,
+    importBlocked: !!(
+      photoEditing.session ||
+      previewAssetId ||
+      imagePreview.previewImage ||
+      tagPicker
+    ),
     ownerId,
     assets,
     selectedAssetIds,
@@ -1190,6 +1200,13 @@ export function SekerEaglePage({
       }
     }
   };
+  const openAddTags = () => {
+    if (batchTagMutation.isPending || !selectedAssetIds.length || isSelectedAssetReadOnly) return;
+    setAssetContextMenu(null);
+    batchTagMutation.reset();
+    createBatchTagMutation.reset();
+    setTagPicker({ mode: 'add', assetIds: [...selectedAssetIds] });
+  };
   const shortcutState = useRef({
     assets,
     selectedAssetIds,
@@ -1201,7 +1218,7 @@ export function SekerEaglePage({
     tagPickerOpen: tagPicker !== null,
     selectAllAssets,
     openAssetPreview,
-    setTagPicker,
+    openAddTags,
     trashMutation,
     restoreMutation,
     ratingMutation,
@@ -1222,7 +1239,7 @@ export function SekerEaglePage({
     tagPickerOpen: tagPicker !== null,
     selectAllAssets,
     openAssetPreview,
-    setTagPicker,
+    openAddTags,
     trashMutation,
     restoreMutation,
     ratingMutation,
@@ -1234,14 +1251,13 @@ export function SekerEaglePage({
   };
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      const target = event.target;
       if (
-        target instanceof HTMLElement &&
-        target.closest('input, textarea, select, [contenteditable="true"]')
+        event.defaultPrevented ||
+        event.isComposing ||
+        isLibraryTextInput(event.target) ||
+        hasLibraryDialog()
       )
         return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const state = shortcutState.current;
       if (!state.isAssetView || state.tagPickerOpen) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
@@ -1314,10 +1330,16 @@ export function SekerEaglePage({
         });
         return;
       }
-      if (event.key.toLowerCase() === 't' && !event.metaKey && !event.ctrlKey) {
+      if (
+        event.key.toLowerCase() === 't' &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.repeat
+      ) {
         if (state.libraryView !== 'ACTIVE' && state.libraryView !== 'PRIVATE') return;
         event.preventDefault();
-        state.setTagPicker({ mode: 'add', assetIds: [...state.selectedAssetIds] });
+        state.openAddTags();
         return;
       }
       if (event.key.toLowerCase() === 'f' && !event.metaKey && !event.ctrlKey) {
@@ -1640,7 +1662,9 @@ export function SekerEaglePage({
               </button>
             )}
             <div data-dismiss-tools>{selectionToolbar}</div>
-            {libraryView !== 'TRASH' && <EagleImportButton onImport={importFiles} />}
+            {libraryView !== 'TRASH' && (
+              <EagleImportButton onImport={importFiles} showShortcuts={libraryView === 'ACTIVE'} />
+            )}
             <details>
               <summary>{t('图库管理')}</summary>
               <div data-dismiss-tools className={`${styles.sidebar} ${styles.mobileNavigation}`}>
@@ -1803,14 +1827,9 @@ export function SekerEaglePage({
     <main
       inert={photoEditing.session !== null}
       className={styles.page}
-      onDragEnter={handleDragEnter}
-      onDragOver={(event) => {
-        if (isFileDrag(event)) {
-          event.preventDefault();
-        }
-      }}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      onDragEnterCapture={handleDragEnter}
+      onDragLeaveCapture={handleDragLeave}
+      onDropCapture={handleDrop}
     >
       <div
         className={`${styles.workspace} ${!isInspectorOpen || compact ? styles.workspaceWide : ''}`}
@@ -2045,7 +2064,10 @@ export function SekerEaglePage({
                   }}
                 />
                 {isAssetView && !compact && libraryView !== 'TRASH' && (
-                  <EagleImportButton onImport={importFiles} />
+                  <EagleImportButton
+                    onImport={importFiles}
+                    showShortcuts={libraryView === 'ACTIVE'}
+                  />
                 )}
                 {isAssetView && (
                   <div className={styles.searchBox} hidden={compact}>
@@ -2254,7 +2276,7 @@ export function SekerEaglePage({
                                 ? t('回收站是空的')
                                 : libraryView === 'PRIVATE'
                                   ? t('暂无隐私素材')
-                                  : t('把第一份灵感放进来')}
+                                  : t('将图片拖入此处，或直接粘贴图片')}
                           </strong>
                           <p>
                             {search || activeFilterCount || activeSmartFolderId
@@ -2263,8 +2285,18 @@ export function SekerEaglePage({
                                 ? t('移除的素材会暂时保留在这里。')
                                 : libraryView === 'PRIVATE'
                                   ? t('为素材添加已配置的私密标签。')
-                                  : t('将图片、RAW 或相机视频拖入此处。')}
+                                  : t('支持批量上传 · ⌘V / Ctrl+V 粘贴上传')}
                           </p>
+                          {libraryView === 'ACTIVE' &&
+                            !search &&
+                            !activeFilterCount &&
+                            !activeSmartFolderId && (
+                              <EagleImportButton
+                                onImport={importFiles}
+                                showShortcuts
+                                label={t('选择文件上传')}
+                              />
+                            )}
                           {(search || activeFilterCount || activeSmartFolderId) && (
                             <button
                               type="button"
@@ -2432,15 +2464,15 @@ export function SekerEaglePage({
                         type="button"
                         className={styles.tagAdd}
                         aria-label={t('添加人工标签')}
-                        disabled={isSelectedAssetReadOnly}
-                        onClick={() => {
-                          batchTagMutation.reset();
-                          createBatchTagMutation.reset();
-                          setTagPicker({ mode: 'add', assetIds: [...selectedAssetIds] });
-                        }}
+                        disabled={isSelectedAssetReadOnly || batchTagMutation.isPending}
+                        aria-keyshortcuts="T"
+                        onClick={openAddTags}
                       >
                         <IconPlus size={14} />
-                        {' ' + t('添加标签…') + ' '}
+                        {t('添加标签…')}
+                        <kbd aria-hidden="true" className={styles.tagShortcut}>
+                          T
+                        </kbd>
                       </button>
                       {selectedAssetIds.length > 1 && selectedManualTagSummaries.length > 0 && (
                         <button
@@ -2750,15 +2782,14 @@ export function SekerEaglePage({
               role="menuitem"
               aria-label={t('添加标签')}
               disabled={batchTagMutation.isPending}
-              onClick={() => {
-                setAssetContextMenu(null);
-                batchTagMutation.reset();
-                createBatchTagMutation.reset();
-                setTagPicker({ mode: 'add', assetIds: [...selectedAssetIds] });
-              }}
+              aria-keyshortcuts="T"
+              onClick={openAddTags}
             >
               <IconTags size={15} />
-              {' ' + t('添加标签…') + ' '}
+              {t('添加标签…')}
+              <kbd aria-hidden="true" className={styles.tagShortcut}>
+                T
+              </kbd>
             </button>
           )}
           {(libraryView === 'ACTIVE' || libraryView === 'PRIVATE') && (
@@ -2868,6 +2899,12 @@ export function SekerEaglePage({
           title={t('键盘快捷键')}
           description={
             <ul className={styles.shortcutList}>
+              {libraryView === 'ACTIVE' && (
+                <li>
+                  <kbd>⌘/Ctrl + V</kbd>
+                  <span>{t('粘贴上传图片')}</span>
+                </li>
+              )}
               <li>
                 <kbd>⌘/Ctrl + A</kbd>
                 <span>{t('全选已加载素材')}</span>
@@ -3025,8 +3062,8 @@ export function SekerEaglePage({
       {isDragging && (
         <div className={styles.dropOverlay}>
           <IconPlus size={32} />
-          <strong>{t('松手导入素材')}</strong>
-          <span>{t('支持批量图片和 MP4')}</span>
+          <strong>{t('松手即可上传素材')}</strong>
+          <span>{t('支持批量上传图片、RAW 和视频')}</span>
         </div>
       )}
       {previewAsset && (

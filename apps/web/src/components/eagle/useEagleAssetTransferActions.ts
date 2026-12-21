@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type DragEvent } from 'react';
+import { libraryClipboardImages } from '../../lib/library-clipboard';
 import { t } from '../../i18n';
 import { downloadOriginalFiles, saveOriginalFile } from '../../lib/original-file-export';
 import type { EagleAssetListItem } from '../../lib/eagle-api';
@@ -10,12 +11,26 @@ interface TransferContextMenu {
   y: number;
 }
 
-export function isFileDrag(event: DragEvent<HTMLElement>): boolean {
-  return event.dataTransfer?.types?.includes('Files') === true;
+export function isLibraryTextInput(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    !!target.closest(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]',
+    )
+  );
+}
+
+export function hasLibraryDialog() {
+  return !!document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]');
+}
+
+function isFileDrag(data: DataTransfer | null) {
+  return !!(data?.types?.includes('Files') || data?.files?.length);
 }
 
 export function useEagleAssetTransferActions(options: {
   libraryView: EagleLibraryView;
+  importBlocked?: boolean;
   ownerId: string;
   assets: EagleAssetListItem[];
   selectedAssetIds: string[];
@@ -38,7 +53,7 @@ export function useEagleAssetTransferActions(options: {
   } = options;
 
   const dragDepthRef = useRef(0);
-  const importDragActiveRef = useRef(false);
+  const canImport = libraryView === 'ACTIVE' && !options.importBlocked;
   const [isDragging, setIsDragging] = useState(false);
   const [originalFileError, setOriginalFileError] = useState<{
     message: string;
@@ -127,33 +142,88 @@ export function useEagleAssetTransferActions(options: {
     );
   };
 
-  const handleDragEnter = (event: DragEvent<HTMLElement>) => {
-    if (libraryView === 'PROCESSING' || libraryView === 'ACCOUNT') return;
-    if (!isFileDrag(event)) return;
+  const resetDrag = () => {
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+  };
+
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    if (
+      !canImport ||
+      event.defaultPrevented ||
+      !event.clipboardData ||
+      isLibraryTextInput(event.target) ||
+      hasLibraryDialog()
+    )
+      return;
+    const images = libraryClipboardImages(event.clipboardData);
+    if (!images.length) return;
     event.preventDefault();
-    importDragActiveRef.current = true;
+    void importFiles(images);
+  });
+
+  useEffect(() => {
+    // Keep dropped files from replacing the page, including outside the drop zone.
+    const preventFileNavigation = (event: globalThis.DragEvent) => {
+      if (!isFileDrag(event.dataTransfer)) return;
+      event.preventDefault();
+      if (event.type === 'drop') resetDrag();
+    };
+    window.addEventListener('paste', onPaste);
+    window.addEventListener('dragover', preventFileNavigation, true);
+    window.addEventListener('drop', preventFileNavigation, true);
+    window.addEventListener('dragend', resetDrag);
+    window.addEventListener('blur', resetDrag);
+    return () => {
+      window.removeEventListener('paste', onPaste);
+      window.removeEventListener('dragover', preventFileNavigation, true);
+      window.removeEventListener('drop', preventFileNavigation, true);
+      window.removeEventListener('dragend', resetDrag);
+      window.removeEventListener('blur', resetDrag);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isDragging) return;
+    if (!canImport) {
+      resetDrag();
+      return;
+    }
+    // External sources can cancel without a dragleave or dragend. Active drags keep
+    // sending dragover, even while stationary. Only expire the visual feedback.
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(resetDrag, 1500);
+    };
+    refresh();
+    window.addEventListener('dragover', refresh, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('dragover', refresh, true);
+    };
+  }, [canImport, isDragging]);
+
+  const handleDragEnter = (event: DragEvent<HTMLElement>) => {
+    if (!canImport || !isFileDrag(event.dataTransfer) || hasLibraryDialog()) return;
+    event.preventDefault();
     dragDepthRef.current += 1;
     setIsDragging(true);
   };
 
-  const handleDragLeave = (event: DragEvent<HTMLElement>) => {
-    if (!importDragActiveRef.current) return;
-    event.preventDefault();
-    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-    if (dragDepthRef.current === 0) {
-      importDragActiveRef.current = false;
-      setIsDragging(false);
-    }
+  const handleDragLeave = () => {
+    if (dragDepthRef.current > 0 && --dragDepthRef.current === 0) setIsDragging(false);
   };
 
   const handleDrop = (event: DragEvent<HTMLElement>) => {
-    if (libraryView === 'PROCESSING' || libraryView === 'ACCOUNT') return;
-    if (!isFileDrag(event) && event.dataTransfer.files.length === 0) return;
+    if (!isFileDrag(event.dataTransfer)) return;
     event.preventDefault();
-    importDragActiveRef.current = false;
-    dragDepthRef.current = 0;
-    setIsDragging(false);
-    void importFiles([...event.dataTransfer.files]);
+    // Handle external files before folder/filter reorder handlers consume the drop.
+    event.stopPropagation();
+    resetDrag();
+    if (!canImport || hasLibraryDialog()) return;
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length) void importFiles(files);
   };
 
   return {

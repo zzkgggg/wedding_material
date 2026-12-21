@@ -2358,7 +2358,7 @@ describe('SekerEaglePage', () => {
     fireEvent.dragEnter(screen.getByRole('main'), {
       dataTransfer: { types: ['Files'] },
     });
-    expect(screen.getByText('松手导入素材')).toBeInTheDocument();
+    expect(screen.getByText('松手即可上传素材')).toBeInTheDocument();
     fireEvent.drop(screen.getByRole('main'), {
       dataTransfer: { files: [file] },
     });
@@ -2369,6 +2369,64 @@ describe('SekerEaglePage', () => {
         waitForFinalization: false,
       });
     });
+  });
+
+  it('pastes multiple images once from the empty library and leaves links alone', async () => {
+    listEagleAssetsMock.mockResolvedValue({ items: [], nextCursor: null });
+    renderPage();
+    expect(await screen.findByRole('button', { name: '选择文件上传' })).toHaveTextContent(
+      '选择文件上传',
+    );
+    const main = screen.getByRole('main');
+    expect(fireEvent.paste(main, { clipboardData: { types: ['text/uri-list'], files: [] } })).toBe(
+      true,
+    );
+    const files = [new File(['a'], 'A.png'), new File(['b'], 'B.jpg')];
+    expect(fireEvent.paste(main, { clipboardData: { files } })).toBe(false);
+    await waitFor(() => expect(uploadEagleAssetMock).toHaveBeenCalledTimes(2));
+    expect(uploadEagleAssetMock.mock.calls.map(([file]) => file.name)).toEqual(['A.png', 'B.jpg']);
+  });
+
+  it('ignores text input, IME and dialogs, then focuses tag search for a selected image', async () => {
+    renderPage();
+    const card = await screen.findByRole('button', { name: /Owl Reference/ });
+    fireEvent.click(card);
+    const search = screen.getByRole('searchbox', { name: '搜索素材' });
+    const data = { types: ['Files'], files: [new File(['a'], 'A.png')] };
+    expect(fireEvent.paste(search, { clipboardData: data })).toBe(true);
+    fireEvent.keyDown(search, { key: 't' });
+    fireEvent.keyDown(card, { key: 't', isComposing: true });
+    fireEvent.keyDown(card, { key: 't', metaKey: true });
+    expect(screen.queryByRole('dialog', { name: '添加标签' })).not.toBeInTheDocument();
+    fireEvent.keyDown(card, { key: 't' });
+    const picker = await screen.findByRole('dialog', { name: '添加标签' });
+    expect(within(picker).getByRole('searchbox')).toHaveFocus();
+    expect(fireEvent.paste(picker, { clipboardData: data })).toBe(true);
+    expect(fireEvent.drop(card, { dataTransfer: data })).toBe(false);
+    expect(uploadEagleAssetMock).not.toHaveBeenCalled();
+  });
+
+  it('cancels drag feedback and accepts a batch dropped on a card without selecting it', async () => {
+    renderPage();
+    const card = await screen.findByRole('button', { name: /Owl Reference/ });
+    const main = screen.getByRole('main');
+    const dataTransfer = {
+      types: ['Files'],
+      files: [new File(['a'], 'A.png'), new File(['b'], 'B.mp4')],
+    };
+    fireEvent.dragEnter(main, { dataTransfer });
+    fireEvent.dragEnter(card, { dataTransfer });
+    fireEvent.dragLeave(main, { dataTransfer });
+    expect(screen.getByText('松手即可上传素材')).toBeVisible();
+    fireEvent.dragLeave(card, { dataTransfer });
+    expect(screen.queryByText('松手即可上传素材')).toBeNull();
+    fireEvent.dragEnter(card, { dataTransfer });
+    fireEvent.dragEnd(card);
+    expect(screen.queryByText('松手即可上传素材')).toBeNull();
+    expect(fireEvent.drop(card, { dataTransfer: { types: ['text/plain'], files: [] } })).toBe(true);
+    expect(fireEvent.drop(card, { dataTransfer })).toBe(false);
+    await waitFor(() => expect(uploadEagleAssetMock).toHaveBeenCalledTimes(2));
+    expect(card).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('keeps successful duplicate imports silent after the library refreshes', async () => {

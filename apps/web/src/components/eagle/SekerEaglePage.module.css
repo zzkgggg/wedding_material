@@ -919,6 +919,16 @@
   color: var(--ui-secondary);
   background: transparent;
 }
+.tagShortcut {
+  margin-left: auto;
+  padding: 1px 4px;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 4px;
+  color: var(--eagle-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.15;
+}
 .tagEditor .tagAdd:hover {
   border-color: rgb(var(--ui-accent-rgb) / 40%);
   color: var(--ui-accent-text);
@@ -967,7 +977,7 @@
 
 .dropOverlay {
   position: fixed;
-  inset: calc(70px + var(--studio-topbar-height, 0px)) 18px 18px;
+  inset: calc(12px + var(--studio-topbar-height, 0px)) 12px 12px;
   z-index: 20;
   border: 2px dashed rgb(var(--ui-accent-rgb) / 70%);
   border-radius: 16px;

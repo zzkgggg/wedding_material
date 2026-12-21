@@ -61,6 +61,7 @@ it('tracks file drags and imports dropped files', () => {
   const preventDefault = vi.fn();
   const event = {
     preventDefault,
+    stopPropagation: vi.fn(),
     dataTransfer: { types: ['Files'], files: [file] },
   } as unknown as React.DragEvent<HTMLElement>;
 
@@ -73,17 +74,46 @@ it('tracks file drags and imports dropped files', () => {
   expect(result.current.isDragging).toBe(false);
 });
 
-it('ignores file drags while a processing or account view is active', () => {
-  const { result } = renderHook(() =>
-    useEagleAssetTransferActions(makeOptions({ libraryView: 'PROCESSING' })),
-  );
-  const preventDefault = vi.fn();
-  const event = {
-    preventDefault,
-    dataTransfer: { types: ['Files'], files: [] },
-  } as unknown as React.DragEvent<HTMLElement>;
+it.each(['PROCESSING', 'ACCOUNT', 'PRIVATE', 'TRASH', 'MANUAL_TAGS', 'AGENT_REVIEW'])(
+  'blocks external import in %s',
+  (libraryView) => {
+    const importFiles = vi.fn();
+    const { result } = renderHook(() =>
+      useEagleAssetTransferActions(makeOptions({ libraryView, importFiles })),
+    );
+    const preventDefault = vi.fn();
+    const event = {
+      preventDefault,
+      stopPropagation: vi.fn(),
+      dataTransfer: { types: ['Files'], files: [new File(['image'], 'a.png')] },
+    } as unknown as React.DragEvent<HTMLElement>;
+    act(() => result.current.handleDragEnter(event));
+    expect(result.current.isDragging).toBe(false);
+    act(() => result.current.handleDrop(event));
+    expect(preventDefault).toHaveBeenCalled();
+    const paste = new Event('paste', { cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: event.dataTransfer });
+    window.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(false);
+    expect(importFiles).not.toHaveBeenCalled();
+  },
+);
 
+it('clears abandoned external drags when the browser sends no leave or end event', () => {
+  vi.useFakeTimers();
+  const importFiles = vi.fn();
+  const { result } = renderHook(() => useEagleAssetTransferActions(makeOptions({ importFiles })));
+  const event = {
+    preventDefault: vi.fn(),
+    dataTransfer: { types: ['Files'] },
+  } as unknown as React.DragEvent<HTMLElement>;
   act(() => result.current.handleDragEnter(event));
+  expect(result.current.isDragging).toBe(true);
+  act(() => vi.advanceTimersByTime(1000));
+  window.dispatchEvent(new Event('dragover'));
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.isDragging).toBe(true);
+  act(() => vi.advanceTimersByTime(1000));
   expect(result.current.isDragging).toBe(false);
-  expect(preventDefault).not.toHaveBeenCalled();
+  expect(importFiles).not.toHaveBeenCalled();
 });

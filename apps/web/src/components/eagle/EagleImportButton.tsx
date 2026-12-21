@@ -5,7 +5,15 @@ import { t } from '../../i18n';
 import styles from './EagleImportButton.module.css';
 
 const mediaAccept = CAMERA_MEDIA_FORMATS.map((format) => format.extension).join(',');
-export function EagleImportButton({ onImport }: { onImport: (files: File[]) => Promise<void> }) {
+export function EagleImportButton({
+  onImport,
+  showShortcuts,
+  label,
+}: {
+  onImport: (files: File[]) => Promise<void>;
+  showShortcuts: boolean;
+  label?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   return (
@@ -25,14 +33,15 @@ export function EagleImportButton({ onImport }: { onImport: (files: File[]) => P
         }}
       />
       <button
-        className={styles.button}
+        className={label ? undefined : styles.button}
         type="button"
-        aria-label={t('导入')}
-        title={t('导入')}
+        aria-label={label ?? t('导入')}
+        title={showShortcuts ? t('选择文件、拖入素材或粘贴图片（⌘V / Ctrl+V）') : t('导入')}
         aria-controls={id}
         onClick={() => input.current?.click()}
       >
         <IconUpload size={18} aria-hidden="true" />
+        {label}
       </button>
     </>
   );
