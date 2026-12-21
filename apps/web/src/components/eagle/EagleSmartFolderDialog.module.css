@@ -18,7 +18,7 @@
   background: var(--ui-panel);
   box-shadow: var(--ui-shadow-popover);
 }
-.dialog header {
+.dialog > header {
   padding: 0 19px 0 20px;
   border-bottom: 1px solid var(--ui-line);
   display: flex;
